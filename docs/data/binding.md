@@ -1,0 +1,33 @@
+---
+type: reference
+title: "Template and data contracts"
+description: "Separate template declarations, run parameters and repeating records."
+package_version: "1.0.1"
+---
+
+# Template and data contracts
+
+`createReport(template, data, options)` accepts `ReportTemplate`, `DataSource & Record<string, unknown>` and `CreateReportOptions`. Use an inferred object or `satisfies DataSource` to retain an object literal's index compatibility. A bare `FontMap` is also accepted as argument three. Prefer `{ fontMap, resources, workingDirectory, resolveSubreportTemplate }` when combining options.
+
+* Required template keys are `page` and `bands`. Optional `fields` and `parameters` are arrays of `{ name, type }` declarations. Types are `string`, `number`, `boolean`, `date`. Supply correctly typed values yourself. The 1.0.1 layout engine reads `data.parameters` directly. Materialize any `defaultValue` in the input before layout.
+* Required `data.rows` is an array of objects. `data.parameters` is one object shared across the run. Neither is a JSON string. Pass images in `options.resources.images`.
+* Use `rows: [{}]` for a single run of fixed content. `rows: []` selects the [empty-data path](../layout/bands.md). Each row runs every band in `bands.details` in order. A second detail band adds a second section per row.
+* Place shared values such as a date or customer in `param` for use before the first record. Reference `field` inside details. A title is evaluated before the first row becomes current.
+
+Example input for a parent order and a [nested table](../elements/table.md).
+
+```json
+{
+  "parameters": { "company": "North" },
+  "rows": [
+    { "id": "O1", "items": [{ "name": "Pen", "amount": 12 }, { "name": "Ink", "amount": 25 }] }
+  ]
+}
+```
+
+`param.company` is `North`, `field.id` is `O1` and `field.items` is an array. To aggregate items across orders, flatten them into the main rows or use [subreport return values](../elements/subreports.md).
+
+## API reference
+
+* [Page, band and data definitions](../reference/template/structure.md)
+* [Build and edit reports](../reference/reports/create.md)

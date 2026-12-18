@@ -91,6 +91,7 @@ export type {
 export { PathCommand } from './types/index.js'
 
 // Layout engine
+export { preflight, type LayoutIssue, type LayoutIssueCode, type PreflightOptions } from './layout/preflight.js'
 export { layoutText, type TextLayoutOptions, type TextLayoutResult, type LayoutLine } from './layout/text-layout.js'
 export { canBreakGraphemeAt, graphemeBreaks, graphemeClusters } from './layout/grapheme-break.js'
 export { normalizeUnicodeText, type UnicodeNormalizationForm } from './layout/unicode-normalization.js'
@@ -144,7 +145,7 @@ export type {
 
 // Template and render tree types
 export type {
-  ReportTemplate, DataSource, PageSettings, PageTransparencyGroupDef, BandSet, BandDef,
+  ReportTemplate, ParagraphDef, DataSource, PageSettings, PageTransparencyGroupDef, BandSet, BandDef,
   ElementDef, ElementBase, StyleDef, VariableDef, GroupDef, LineSpacingDef,
   Padding, BorderDef,
   StaticTextDef, FormFieldDef, TextFieldDef, LineDef, RectangleDef, EllipseDef,

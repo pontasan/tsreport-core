@@ -1,0 +1,325 @@
+---
+type: reference
+title: "PDF signatures and policy"
+description: "Pass complete PDF bytes and matching key and certificate material to signPdf."
+package_version: "1.0.1"
+---
+
+# PDF signatures and policy
+
+Pass complete PDF bytes and matching key and certificate material to signPdf. Inspect every signed revision. Verify digest, signature and policy outcomes separately.
+
+[Usage guide](../../advanced/signatures.md) · [Import rules](../lookup.md)
+
+## Runtime exports
+
+### verifyPdfSignatures
+
+```text
+function verifyPdfSignatures(bytes: Uint8Array): PdfSignatureVerification[];
+```
+
+### signPdf
+
+```text
+function signPdf(input: PdfSignOptions): Uint8Array;
+```
+
+### preparePdfDocumentTimestamp
+
+```text
+function preparePdfDocumentTimestamp(pdf: Uint8Array, options?: PdfDocumentTimestampOptions): PdfDocumentTimestampPreparation;
+```
+
+### signRsaPkcs1Sha256
+
+```text
+// RSASSA-PKCS1-v1_5 sign (RFC 8017 8.2.1): DigestInfo(SHA-256, digest) padded as 0x00 0x01 0xFF..0xFF 0x00 T, then RSA private-key exponentiation.
+function signRsaPkcs1Sha256(key: RsaPrivateKey, digest: Uint8Array): Uint8Array;
+```
+
+### buildCmsSignedData
+
+```text
+function buildCmsSignedData(key: RsaPrivateKey, certDer: Uint8Array, issuerDer: Uint8Array, serial: bigint, contentDigest: Uint8Array, signingTime: Date, cades?: boolean): Uint8Array;
+```
+
+### parseRsaPrivateKey
+
+```text
+// Parses a PKCS#8 (PrivateKeyInfo) or PKCS#1 (RSAPrivateKey) DER private key and returns the RSA modulus and private exponent.
+function parseRsaPrivateKey(der: Uint8Array): RsaPrivateKey;
+```
+
+## Type-only exports
+
+### PdfSignatureVerification
+
+```text
+interface PdfSignatureVerification {
+  /** Fully qualified signature field name, or null for a document-level dict */
+  fieldName: string | null;
+  subFilter: string;
+  /** /ByteRange pairs as stored (offset, length, ...) */
+  byteRange: number[];
+  /** End offset of the PDF revision protected by this signature. */
+  signedRevisionLength: number;
+  /** Uppercase SHA-1 key used by the document security store /VRI dictionary. */
+  vriKey: string;
+  /** True when the byte ranges cover the entire file except the /Contents hex string gap — i.e. the signature covers the whole revision. */
+  coversWholeDocument: boolean;
+  /** Digest algorithm used over the byte ranges (e.g. "SHA-256") */
+  digestAlgorithm: string;
+  /** Cryptographic signature primitive declared by CMS. */
+  signatureAlgorithm: 'RSA-PKCS1-v1_5' | 'RSA-PSS' | 'DSA' | 'ECDSA' | 'EdDSA';
+  /** CMS SignerIdentifier representation. */
+  signerIdentifier: 'issuer-and-serial' | 'subject-key-identifier';
+  /** Effective RSASSA-PSS parameters, including RFC 4055 defaults. */
+  rsaPssParameters: {
+      hashAlgorithm: string;
+      mgfDigestAlgorithm: string;
+      saltLength: number;
+  } | null;
+  /** True when the byte-range digest matches the signed message digest */
+  digestValid: boolean;
+  /** True when the CMS/RSA signature verifies against the signer certificate */
+  signatureValid: boolean;
+  /** Subject common name of the signer certificate */
+  signerCommonName: string | null;
+  /** DER signer certificate selected by the CMS SignerIdentifier. */
+  signerCertificate: Uint8Array;
+  /** Signing time from the signed attributes, or the /M dictionary entry */
+  signingTime: Date | null;
+  docMdpPermission: number | null;
+  /** FieldMDP transform (ISO 32000-1 12.8.2.4), when present */
+  fieldMdp: {
+      action: 'All' | 'Include' | 'Exclude';
+      fields: string[];
+  } | null;
+  /** Signature field lock policy imported from the indirect /Lock dictionary. */
+  fieldLock: PdfSignatureFieldLock | null;
+  /** Signature field seed constraints imported from the indirect /SV dictionary. */
+  seedValue: PdfSignatureSeedValue | null;
+  /** Whether the actual signature satisfies every required seed constraint. */
+  seedConstraintsValid: boolean | null;
+  /** Usage-rights transform parameters when this signature carries a UR transform. */
+  usageRights: PdfUsageRights | null;
+  /** Whether DocMDP/UR transforms are bound to this dictionary through catalog /Perms. */
+  permissionsValid: boolean;
+  /** True when bytes follow the signed revision — an incremental update was appended after signing (its own legitimacy is governed by DocMDP). */
+  modifiedAfterSigning: boolean;
+}
+```
+
+### PdfSignatureFieldSelection
+
+```text
+type PdfSignatureFieldSelection = {
+  action: 'All';
+} | {
+  action: 'Include' | 'Exclude';
+  fields: string[];
+};
+```
+
+### PdfSignatureFieldLock
+
+```text
+type PdfSignatureFieldLock = PdfSignatureFieldSelection & {
+  /** Lock dictionary permission introduced by PDF 2.0. */
+  permission?: 1 | 2 | 3;
+};
+```
+
+### PdfSignatureSeedConstraint
+
+```text
+type PdfSignatureSeedConstraint = 'Filter' | 'SubFilter' | 'V' | 'Reasons' | 'LegalAttestation' | 'AddRevInfo' | 'DigestMethod';
+```
+
+### PdfCertificateSeedConstraint
+
+```text
+type PdfCertificateSeedConstraint = 'Subject' | 'Issuer' | 'OID' | 'SubjectDN' | 'KeyUsage' | 'URL';
+```
+
+### PdfCertificateSeedValue
+
+```text
+interface PdfCertificateSeedValue {
+  required?: PdfCertificateSeedConstraint[];
+  subjectCertificates?: Uint8Array[];
+  subjectDN?: Array<Record<string, string>>;
+  keyUsage?: string[];
+  issuerCertificates?: Uint8Array[];
+  policyOids?: string[];
+  url?: string;
+  urlType?: string;
+  /** PDF 2.0 signature-policy commitment type identifiers. */
+  signaturePolicyCommitmentTypes?: string[];
+}
+```
+
+### PdfSignatureSeedValue
+
+```text
+interface PdfSignatureSeedValue {
+  required?: PdfSignatureSeedConstraint[];
+  filter?: string;
+  subFilters?: string[];
+  digestMethods?: Array<'SHA1' | 'SHA256' | 'SHA384' | 'SHA512' | 'RIPEMD160' | 'SHA3-256' | 'SHA3-384' | 'SHA3-512' | 'SHAKE256'>;
+  /** 1/2 are defined by PDF 1.5/1.7; 3 denotes PDF 2.0 capability. */
+  version?: 1 | 2 | 3;
+  certificate?: PdfCertificateSeedValue;
+  reasons?: string[];
+  mdpPermission?: 0 | 1 | 2 | 3;
+  timestamp?: {
+      url: string;
+      required?: boolean;
+  };
+  legalAttestations?: string[];
+  addRevInfo?: boolean;
+}
+```
+
+### PdfUsageRights
+
+```text
+interface PdfUsageRights {
+  document?: Array<'FullSave'>;
+  message?: string;
+  annotations?: Array<'Create' | 'Delete' | 'Modify' | 'Copy' | 'Import' | 'Export' | 'Online' | 'SummaryView'>;
+  form?: Array<'FillIn' | 'Import' | 'Export' | 'SubmitStandalone' | 'SpawnTemplate' | 'BarcodePlaintext' | 'Online'>;
+  formEx?: Array<'BarcodePlaintext'>;
+  signature?: Array<'Modify'>;
+  embeddedFiles?: Array<'Create' | 'Delete' | 'Modify' | 'Import'>;
+  restrictOtherHandlers?: boolean;
+}
+```
+
+### RsaPrivateKey
+
+```text
+// RSA private key material (from a PKCS#1 or PKCS#8 parse).
+interface RsaPrivateKey {
+  modulus: bigint;
+  privateExponent: bigint;
+}
+```
+
+### PdfSignOptions
+
+```text
+interface PdfSignOptions {
+  pdf: Uint8Array;
+  privateKeyDer: Uint8Array;
+  /** Password for an RFC 8018 PBES2-encrypted PKCS#8 private key. */
+  privateKeyPassword?: string | Uint8Array;
+  certDer: Uint8Array;
+  signingTime: Date;
+  reason?: string;
+  contactInfo?: string;
+  name?: string;
+  fieldName?: string;
+  /** Signature profile. CAdES adds the ESS signing-certificate-v2 attribute. */
+  subFilter?: PdfLocalSignatureSubFilter;
+  /** CMS digest algorithm. Defaults to SHA-256. */
+  digestAlgorithm?: PdfSignatureDigestAlgorithm;
+  /** Signature primitive. Defaults to the certificate key type. */
+  signatureAlgorithm?: PdfSignatureAlgorithm;
+  /** CMS SignerIdentifier form. Defaults to issuerAndSerialNumber. */
+  signerIdentifier?: 'issuer-and-serial' | 'subject-key-identifier';
+  /** RSASSA-PSS parameters when signatureAlgorithm is rsa-pss. */
+  rsaPss?: PdfRsaPssOptions;
+  fieldLock?: PdfSignatureFieldLock;
+  seedValue?: PdfSignatureSeedValue;
+  docMdpPermission?: 1 | 2 | 3;
+  fieldMdp?: PdfSignatureFieldSelection;
+  usageRights?: PdfUsageRights;
+  /** Selection made from /SV /LegalAttestation when that constraint is required. */
+  legalAttestation?: string;
+  /** Credential source used to satisfy a non-Browser certificate seed /URL constraint. */
+  credentialSourceUrl?: string;
+}
+```
+
+### PdfSignatureDigestAlgorithm
+
+```text
+type PdfSignatureDigestAlgorithm = 'SHA-1' | 'SHA-256' | 'SHA-384' | 'SHA-512' | 'RIPEMD-160' | 'SHA3-256' | 'SHA3-384' | 'SHA3-512' | 'SHAKE256';
+```
+
+### PdfSignatureAlgorithm
+
+```text
+type PdfSignatureAlgorithm = 'rsa-pkcs1-v1_5' | 'rsa-pss' | 'dsa' | 'ecdsa' | 'eddsa';
+```
+
+### PdfLocalSignatureSubFilter
+
+```text
+type PdfLocalSignatureSubFilter = 'adbe.x509.rsa_sha1' | 'adbe.pkcs7.sha1' | 'adbe.pkcs7.detached' | 'ETSI.CAdES.detached';
+```
+
+### PdfRsaPssOptions
+
+```text
+interface PdfRsaPssOptions {
+  /** MGF1 digest. Defaults to the message digest algorithm. */
+  mgfDigestAlgorithm?: PdfSignatureDigestAlgorithm;
+  /** Salt length in bytes. Defaults to the message digest length. */
+  saltLength?: number;
+  /** Exact salt for deterministic external-vector generation. */
+  salt?: Uint8Array;
+}
+```
+
+### PdfDocumentTimestampPreparation
+
+```text
+interface PdfDocumentTimestampPreparation {
+  /** DER TimeStampReq to send to an RFC 3161 timestamp authority. */
+  request: Uint8Array;
+  /** Parsed request fields used to correlate the returned token. */
+  requestInfo: Rfc3161TimestampRequestInfo;
+  /** Digest placed in the request MessageImprint. */
+  messageImprint: Uint8Array;
+  /** Embeds and validates the returned TimeStampToken. */
+  finish(timestampToken: Uint8Array): Uint8Array;
+}
+```
+
+### PdfDocumentTimestampOptions
+
+```text
+interface PdfDocumentTimestampOptions extends Rfc3161RequestOptions {
+  /** Signature field name. Use a distinct name for each timestamp renewal. */
+  fieldName?: string;
+}
+```
+
+## Referenced definitions (no direct import)
+
+### CmsDetachedSignatureVerification
+
+```text
+interface CmsDetachedSignatureVerification {
+  readonly digestAlgorithm: string;
+  readonly signatureAlgorithm: 'RSA-PKCS1-v1_5' | 'RSA-PSS' | 'DSA' | 'ECDSA' | 'EdDSA';
+  readonly signerIdentifier: 'issuer-and-serial' | 'subject-key-identifier';
+  readonly rsaPssParameters: {
+      hashAlgorithm: string;
+      mgfDigestAlgorithm: string;
+      saltLength: number;
+  } | null;
+  readonly digestValid: boolean;
+  readonly signatureValid: boolean;
+  readonly signerCommonName: string | null;
+  readonly signerCertificate: Uint8Array;
+  readonly signingTime: Date | null;
+}
+```
+
+## Referenced contracts
+
+* [Rfc3161RequestOptions, Rfc3161TimestampRequestInfo](time.md)

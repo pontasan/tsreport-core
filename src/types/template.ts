@@ -56,6 +56,10 @@ export interface ReportContext {
 // ─── Top level ───
 
 export interface ReportTemplate {
+  /** Opt into live, parent-paginated subreports and paragraph bands for this report tree. */
+  layoutMode?: 'flow'
+  /** Resolve {{pages}} and {{page:anchor}} in flow paragraphs to a fixed point. */
+  reflow?: { maxPasses?: number }
   name?: string
   page: PageSettings
   columns?: ColumnSettings
@@ -265,7 +269,20 @@ export interface BandSet {
   noData?: BandDef
 }
 
+export interface ParagraphDef {
+  orphans?: number
+  widows?: number
+  japanese?: boolean
+  hangingPunctuation?: boolean
+  float?: { side: 'left' | 'right'; gap?: number; element: ImageDef | SvgElementDef | RectangleDef }
+  footnote?: BandDef
+}
+
 export interface BandDef {
+  /** Paragraph settings inherited by text elements in this band. */
+  paragraph?: ParagraphDef
+  /** Keep this band and the next detail band in the same column when they fit. */
+  keepWithNext?: boolean
   /** Minimum band height (pt) */
   height: number
   /** If true, this band starts on a new page after a page break */
@@ -859,6 +876,7 @@ export interface TabStopDef {
 
 /** Paragraph properties common to text elements */
 interface TextProperties {
+  paragraph?: ParagraphDef
   /**
    * Markup type (per common report behavior).
    * styled: styled text (<style forecolor=... isBold=...>, <b>/<i>/<u>, etc.)
@@ -1510,6 +1528,8 @@ export interface SvgElementDef extends ElementBase {
 }
 
 export interface TableElementDef extends ElementBase {
+  /** Fit text columns to their content under the per-column min/max constraints. */
+  autoWidth?: boolean
   type: 'table'
   columns: TableColumnElementDef[]
   headerRows?: TableRowElementDef[]
@@ -1520,6 +1540,8 @@ export interface TableElementDef extends ElementBase {
 }
 
 export interface TableColumnElementDef {
+  minWidth?: number
+  maxWidth?: number
   width: number
   style?: TableCellStyleDef
 }

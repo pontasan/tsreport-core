@@ -1416,9 +1416,22 @@ function scaledAdvance(baseAdvance: number, letterSpacing: number, wordSpacing: 
 }
 
 /**
- * Computes the line height
+ * Measure a styled span before choosing paragraph breaks.
  */
-function computeLineHeight(
+export function measureLineAdvances(
+  text: string, measurer: TextMeasurer, fontSize: number, options: TextLayoutOptions,
+): Float64Array {
+  const spacing = effectiveLetterSpacing(measurer, fontSize, options.letterSpacing, options.tracking, false)
+  const { advances } = measurer.measureShaped(text, fontSize, false, spacing, options.devicePpem, buildLayoutShapeOptions(options))
+  let i = 0
+  for (const ch of text) {
+    advances[i] = scaledAdvance(advances[i]!, spacing, ch === ' ' ? options.wordSpacing ?? 0 : 0, options.horizontalScale ?? 1)
+    i++
+  }
+  return advances
+}
+
+export function computeLineHeight(
   measurer: TextMeasurer,
   fontSize: number,
   lineSpacing?: LineSpacingDef,

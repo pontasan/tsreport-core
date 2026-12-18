@@ -35,6 +35,8 @@ export interface TableDef {
 }
 
 export interface TableColumnDef {
+  minWidth?: number
+  maxWidth?: number
   /** Column width (pt) */
   width: number
   /** Default cell style for the column */
@@ -119,6 +121,8 @@ export interface TableCellDef extends TableCellStyleDef {
 
 /** Cell placement info (computed while building the occupancy map) */
 interface CellPlacement {
+  resolvedText?: string
+  measured?: ReturnType<typeof layoutText>
   cell: TableCellDef
   column: TableColumnDef
   startCol: number
@@ -246,6 +250,8 @@ function pushBorderLine(
 // ─── Table layout ───
 
 export interface TableLayoutContext {
+  /** Share measured runs between row sizing and final placement within this table. */
+  reuseMeasurements?: boolean
   /** Callback that resolves text from row data */
   resolveExpression?: (expression: string) => string
   /** Text measurer (for text wrapping; fallback when fontMap is not provided) */
@@ -491,8 +497,8 @@ export function layoutTable(
       }
 
       // Cell text
-      let text = cell.text ?? ''
-      if (cell.expression && dataRow) {
+      let text = p.resolvedText ?? cell.text ?? ''
+      if (p.resolvedText === undefined && cell.expression && dataRow) {
         const match = cell.expression.match(/^field\.(\w+)$/)
         if (match) {
           const val = dataRow[match[1]!]
@@ -500,7 +506,7 @@ export function layoutTable(
         } else if (context?.resolveExpression) {
           text = context.resolveExpression(cell.expression)
         }
-      } else if (cell.expression && context?.resolveExpression) {
+      } else if (p.resolvedText === undefined && cell.expression && context?.resolveExpression) {
         text = context.resolveExpression(cell.expression)
       }
 
@@ -604,7 +610,7 @@ export function layoutTable(
           // Final layout: with elementHeight (for vAlign calculation)
           // With fitWidth, enable stretchWithOverflow to prevent text truncation by the height constraint
           const isFitWidth = resolvedStyle.fitWidth === true
-          const result = layoutText(text, cellMeasurer, fontSize, {
+          const result = p.measured ?? layoutText(text, cellMeasurer, fontSize, {
             ...measureOptions,
             elementHeight: layoutH,
             hAlign: resolvedStyle.hAlign,
@@ -930,6 +936,7 @@ function measureCellRequiredHeight(
     text = context.resolveExpression(cell.expression)
   }
 
+  if (context?.reuseMeasurements) p.resolvedText = text
   if (!text) return null
 
   const cellFontId = resolvedStyle.fontId ?? 'default'
@@ -995,6 +1002,8 @@ function measureCellRequiredHeight(
   }
 
   const result = layoutText(text, measurer, fontSize, layoutOptions)
+  if (context?.reuseMeasurements && !resolvedStyle.rotation && !resolvedStyle.shrinkToFit &&
+      (!resolvedStyle.vAlign || resolvedStyle.vAlign === 'top')) p.measured = result
   return result.totalHeight + pad * 2
 }
 

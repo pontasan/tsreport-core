@@ -20,6 +20,9 @@ import type {
 import { evaluateExpression, formatValue } from './expression.js'
 import { parseExpressionSource, type ExpressionAstNode } from '../expression-language.js'
 import { layoutText, type TextLayoutOptions, type LayoutLine } from './text-layout.js'
+import { fitColumns, tableCut, tableWindow } from './flow-table.js'
+import { composeInline } from './flow-inline.js'
+import { composeParagraphs } from './flow-paragraph.js'
 import { getBaseDirection } from './bidi.js'
 import { parseMarkup, type StyledRun } from './markup-parser.js'
 import type { TextMeasurer } from '../measure/text-measurer.js'
@@ -229,9 +232,9 @@ export function createReportBook(
     if (continuous) {
       engine.setPageContext(totalPages, null)
     }
-    engine.runLayout()
-    totalPages += engine.pageCount
-    engines.push(engine)
+    const composed = engine.compose()
+    totalPages += composed.pageCount
+    engines.push(composed)
   }
 
   // After the total page count is fixed, resolve deferred evaluations, build documents, and combine them
@@ -407,7 +410,18 @@ interface AutoEvaluationState {
 
 // ─── Internal: layout engine ───
 
+interface FlowPosition {
+  page: RenderPage
+  number: number
+  column: number
+  y: number
+  consumed: boolean
+}
+
+function byBandPosition(a: ElementDef, b: ElementDef): number { return a.y - b.y || a.x - b.x }
+
 export class LayoutEngine {
+  private spread?: { slots: FlowPosition[]; index: number }
   private template: ReportTemplate
   private dataSource: DataSource
   private fontMap: FontMap | undefined
@@ -497,7 +511,16 @@ export class LayoutEngine {
   // For isPrintRepeatedValues: previous value tracking
   private previousValues: Map<string, string> = new Map()
 
-  // collectMode (for subreports)
+  private flowParent?: LayoutEngine
+  // Bottom reservations belong to a physical page, even when a parallel
+  // subreport returns to a page already visited by another column.
+  private flowReservations?: WeakMap<RenderPage, { left: number; right: number; y: number }[]>
+  private reprinting = false
+  private get flowMode(): boolean {
+    return this.flowParent !== undefined || (this.subreportDepth === 0 && this.template.layoutMode === 'flow')
+  }
+
+  // Collection is retained for templates using the original pagination model.
   private collectMode = false
   private collectedBands: SubreportBand[] = []
   private pendingInlineBandsList: PendingInlineBands[] = []
@@ -558,13 +581,36 @@ export class LayoutEngine {
   }
 
   private getOverflowBottomY(): number {
-    return this.contentBottom
-      - this.getPageFooterHeight()
-      - this.getColumnFooterHeight()
-      - this.getDeferredBottomFooterHeight()
+    let root: LayoutEngine = this
+    while (root.flowParent) root = root.flowParent
+    let bottom = root.contentBottom - root.getPageFooterHeight() - root.getColumnFooterHeight()
+      - root.getDeferredBottomFooterHeight()
+    const reservations = root.flowReservations?.get(this.currentPage)
+    if (reservations) {
+      const left = this.columnX
+      const right = left + this.columnWidth
+      for (const r of reservations) {
+        if (r.left < right && r.right > left) bottom = Math.min(bottom, r.y)
+      }
+    }
+    return bottom
+  }
+
+  private reserveFlowBottom(y: number): void {
+    let root: LayoutEngine = this
+    while (root.flowParent) root = root.flowParent
+    root.flowReservations ??= new WeakMap()
+    let reservations = root.flowReservations.get(this.currentPage)
+    if (!reservations) {
+      reservations = []
+      root.flowReservations.set(this.currentPage, reservations)
+    }
+    const left = this.columnX
+    reservations.push({ left, right: left + this.columnWidth, y })
   }
 
   private getFreshPageAvailableHeight(flowKind: PageFlowKind = this.currentPageFlowKind): number {
+    if (this.flowParent) return this.flowParent.getFreshPageAvailableHeight()
     return this.contentBottom
       - this.contentTop
       - (this.template.bands.pageHeader?.height ?? 0)
@@ -676,9 +722,55 @@ export class LayoutEngine {
     this.initVariables()
   }
 
+  private referencePages?: Map<string, number>
+  private priorCount = 0
+  private references = new Set<string>()
+
+  // Only reference-bearing templates need more than one pass. Every pass owns
+  // a fresh set of counters, accumulators, deferred fields and subreport caches.
+  compose(): LayoutEngine {
+    let engine: LayoutEngine = this
+    if (!this.flowMode || !this.template.reflow) {
+      this.runLayout()
+      return this
+    }
+    const seen = new Set<string>()
+    for (let pass = 0; pass < (this.template.reflow.maxPasses ?? 12); pass++) {
+      engine.runLayout()
+      const pages = new Map<string, number>()
+      for (const name of engine.references) {
+        const anchor = engine.anchors.get(name)
+        if (!anchor) throw new Error('Unresolved page reference: ' + name)
+        pages.set(name, anchor.pageIndex + 1)
+      }
+      const key = JSON.stringify([engine.pageCount, ...pages])
+      if (engine.priorCount === engine.pageCount && engine.referencePages &&
+          key === JSON.stringify([engine.priorCount, ...engine.referencePages])) return engine
+      if (seen.has(key)) throw new Error('Cyclic page references during document reflow')
+      seen.add(key)
+      const next = new LayoutEngine(this.template, this.dataSource, this.fontMap, 0, this.reportResources,
+        this.workingDirectory, this.subreportResolver, this.resolveBareLocalFiles, this.resourceResolver)
+      next.setPageContext(this.pageNumberOffset, this.totalPagesOverride)
+      next.priorCount = engine.pageCount
+      next.referencePages = pages
+      engine = next
+    }
+    throw new Error('Document reflow exceeded maxPasses')
+  }
+
+  private referenceText(text: string): string {
+    let owner: LayoutEngine = this
+    while (owner.flowParent) owner = owner.flowParent
+    if (!owner.template.reflow) return text
+    return text.replace(/\{\{(pages|page:([^{}]+))\}\}/g, function (_, kind, name) {
+      if (kind === 'pages') return String(owner.priorCount)
+      owner.references.add(name)
+      return String(owner.referencePages?.get(name) ?? 0)
+    })
+  }
+
   run(): RenderDocument {
-    this.runLayout()
-    return this.finalizeDocument()
+    return this.compose().finalizeDocument()
   }
 
   /**
@@ -709,7 +801,8 @@ export class LayoutEngine {
       this.startNewPage('data')
       // startNewPage() has already rendered pageHeader + columnHeader on page 2
     } else {
-      this.renderBand(this.template.bands.pageHeader, 'pageHeader', false)
+      // A continued title already opened this page with its running header.
+      if (!this.flowMode || this.pages.length === 1) this.renderBand(this.template.bands.pageHeader, 'pageHeader', false)
       this.columnContentStartY = this.cursorY
       this.currentPageFlowKind = 'data'
       this.renderColumnHeaders()
@@ -742,8 +835,10 @@ export class LayoutEngine {
           // Overflow check based on detail height
           const details = this.template.bands.details ?? []
           let detailH = 0
-          for (let d = 0; d < details.length; d++) detailH += this.estimateBandHeight(details[d]!)
-          if (detailH > 0 && this.needsOverflow(detailH)) {
+          for (const detail of details) {
+            detailH += this.flowMode ? this.flowBandHeight(detail) : this.estimateBandHeight(detail)
+          }
+          if (detailH > 0 && this.needsOverflow(detailH) && (!this.flowMode || this.pageStartConsumed)) {
             this.breakPage()
             this.horizontalRowStartY = this.cursorY
           }
@@ -754,9 +849,7 @@ export class LayoutEngine {
 
         // Render detail bands
         const details = this.template.bands.details ?? []
-        for (const detail of details) {
-          this.renderBand(detail, 'detail')
-        }
+        this.renderDetails(details)
 
         // Track the effective height of this column
         const colHeight = this.cursorY - this.horizontalRowStartY
@@ -772,10 +865,9 @@ export class LayoutEngine {
       } else {
         // Detail bands (traditional vertical printing)
         const details = this.template.bands.details ?? []
-        for (const detail of details) {
-          this.renderBand(detail, 'detail')
-        }
+        this.renderDetails(details)
       }
+      if (this.flowMode) this.rowPendingSnapshot = null
     }
 
     // Horizontal printing: finalize cursorY for the last incomplete row
@@ -816,7 +908,8 @@ export class LayoutEngine {
     // overflow checks reserved less space than it needs: move it to a fresh
     // page when the content already extends into its area.
     const lastFooter = this.template.bands.lastPageFooter
-    if (!skipSummaryFooter && lastFooter && this.cursorY > this.contentBottom - lastFooter.height) {
+    if (!skipSummaryFooter && lastFooter && (this.cursorY > this.contentBottom - lastFooter.height ||
+        this.flowReservations?.has(this.currentPage) && lastFooter.height > this.getPageFooterHeight())) {
       this.breakPage()
     }
     this.finalizePage(true, skipSummaryFooter)
@@ -857,18 +950,19 @@ export class LayoutEngine {
     this.collectMode = true
     this.collectedBands = []
     this.cursorY = 0
+    this.runInlineContent()
+    this.collectMode = false
+    return this.collectedBands
+  }
 
+  private runInlineContent(): void {
     const rows = this.dataSource.rows
 
     // No data rows
     if (rows.length === 0) {
       this.renderNoDataBand()
-      this.resolveDeferredByTime('column')
-      this.resolveDeferredByTime('page')
-      this.resolveDeferredByTime('report')
-      const result = this.collectedBands
-      this.collectMode = false
-      return result
+      this.finishInlineContent()
+      return
     }
 
     // Title
@@ -892,9 +986,8 @@ export class LayoutEngine {
 
       // Detail bands
       const details = this.template.bands.details ?? []
-      for (const detail of details) {
-        this.renderBand(detail, 'detail')
-      }
+      this.renderDetails(details)
+      if (this.flowMode) this.rowPendingSnapshot = null
     }
 
     // Final group footers
@@ -906,15 +999,17 @@ export class LayoutEngine {
     }
     this.renderBand(this.template.bands.summary, 'summary')
 
-    // Page/column finalize does not run in collectMode, so resolve
-    // remaining deferred evaluations (page/column/report level) here
+    this.finishInlineContent()
+  }
+
+  private finishInlineContent(): void {
     this.resolveDeferredByTime('column')
     this.resolveDeferredByTime('page')
     this.resolveDeferredByTime('report')
 
-    const result = this.collectedBands
-    this.collectMode = false
-    return result
+    if (this.flowParent) {
+      for (const deferred of this.deferredEvals) this.flowParent.deferredEvals.push(deferred)
+    }
   }
 
   // ─── Page management ───
@@ -1063,6 +1158,35 @@ export class LayoutEngine {
   private needsOverflow(bandHeight: number): boolean {
     if (this.collectMode) return false
     return this.cursorY + bandHeight > this.getOverflowBottomY() + PAGINATION_EPSILON
+  }
+
+  private renderDetails(details: BandDef[]): void {
+    for (let i = 0; i < details.length; i++) {
+      const detail = details[i]!
+      if (this.flowMode && detail.keepWithNext && i + 1 < details.length && this.pageStartConsumed) {
+        let height = 0
+        for (let j = i; j < details.length; j++) {
+          const linked = details[j]!
+          if (!this.willRenderBand(linked)) continue
+          height += this.flowBandHeight(linked)
+          if (!linked.keepWithNext) break
+        }
+        if (this.needsOverflow(height) && height <= this.getFreshPageAvailableHeight()) this.breakColumnOrPage('detail')
+      }
+      this.renderBand(detail, 'detail')
+    }
+  }
+
+  private flowBandHeight(band: BandDef): number {
+    let bottom = band.height
+    for (const raw of band.elements ?? []) {
+      const elem = this.resolveElementForRender(raw)
+      if (!elem) continue
+      const paragraph = elem.type === 'textField' || elem.type === 'staticText' ? elem.paragraph ?? band.paragraph : undefined
+      const height = paragraph ? this.measureParagraphHeight({ ...band, paragraph }, elem) : elem.y + this.estimateElementHeight(elem)
+      bottom = Math.max(bottom, height)
+    }
+    return bottom + (band.spacingBefore ?? 0) + (band.spacingAfter ?? 0)
   }
 
   private estimateBandHeight(band: BandDef): number {
@@ -1316,6 +1440,10 @@ export class LayoutEngine {
 
   private breakColumnOrPage(bandType: string): void {
     const isColumnBand = COLUMN_BAND_TYPES.has(bandType)
+    if (this.flowMode && this.printOrder === 'horizontal') {
+      this.breakPage()
+      return
+    }
     if (this.columnCount > 1 && isColumnBand && this.currentColumn < this.columnCount - 1) {
       this.breakColumn()
     } else {
@@ -1324,6 +1452,12 @@ export class LayoutEngine {
   }
 
   private breakColumn(): void {
+    if (this.replayBreak(false)) return
+    if (this.flowParent) {
+      this.advanceFlowParent(false, false)
+      this.recordBreak()
+      return
+    }
     // Mid-row break: the footer sees the values before the current row's increment.
     const snapshot = this.rowPendingSnapshot
     const liveVariables = this.variables
@@ -1350,9 +1484,17 @@ export class LayoutEngine {
 
     // Column Header
     this.renderBand(this.template.bands.columnHeader, 'columnHeader', false)
+    this.recordBreak()
   }
 
   private breakPage(nextPageFlowKind: PageFlowKind = this.currentPageFlowKind, resetPageNumber: boolean = false): void {
+    if (this.flowMode && this.reprinting) throw new Error('Repeated group headers exceed the printable area')
+    if (this.replayBreak(true)) return
+    if (this.flowParent) {
+      this.advanceFlowParent(true, resetPageNumber)
+      this.recordBreak()
+      return
+    }
     if (this.collectMode) {
       // Collecting for a subreport: record the break as a marker band so the
       // parent flow performs the actual page break at placement time.
@@ -1371,19 +1513,405 @@ export class LayoutEngine {
     // footer first and only then resets the page number, so the closing page
     // shows its real number while the new page restarts at 1.
     if (resetPageNumber) this.pageNumber = 0
+    const horizontal = this.flowMode && this.printOrder === 'horizontal' && this.columnCount > 1
+    const column = this.currentColumn
     this.startNewPage(nextPageFlowKind)
 
-    // Reprint group headers (during group break processing, only outer groups that are already open)
-    if (nextPageFlowKind === 'data') {
+    this.reprintHeaders()
+    if (horizontal) {
+      this.currentColumn = column
+      this.horizontalRowStartY = this.cursorY
+    }
+    this.recordBreak()
+  }
+
+  private reprintHeaders(): void {
+    if (this.currentPageFlowKind === 'data') {
       const groups = this.template.groups ?? []
       const limit = this.reprintGroupLimit ?? groups.length
       for (let i = 0; i < limit; i++) {
         const group = groups[i]!
         if (group.reprintHeaderOnEachPage && group.header) {
+          this.reprinting = true
           this.renderBand(group.header, 'groupHeader')
+          this.reprinting = false
         }
       }
     }
+  }
+
+  // A flow child owns its data, variables and groups. Its parent owns the
+  // physical page, column, margins and running page decorations.
+  private syncFlowPage(parent: LayoutEngine): void {
+    this.pages = parent.pages
+    this.currentPage = parent.currentPage
+    this.pageNumber = parent.pageNumber
+    this.pageNumberOffset = parent.pageNumberOffset
+    this.currentColumn = parent.currentColumn
+    this.cursorY = parent.cursorY
+    this.pageStartConsumed = parent.pageStartConsumed
+  }
+
+  private advanceFlowParent(page: boolean, resetPageNumber: boolean): void {
+    const parent = this.flowParent!
+    const live = this.variables
+    if (this.rowPendingSnapshot) this.variables = this.rowPendingSnapshot
+    this.resolveDeferredByTime('column')
+    if (page) this.resolveDeferredByTime('page')
+    this.variables = live
+    parent.cursorY = this.cursorY
+    parent.pageStartConsumed = this.pageStartConsumed
+    if (page) parent.breakPage(parent.currentPageFlowKind, resetPageNumber)
+    else parent.breakColumn()
+    this.syncFlowPage(parent)
+    if (page) this.resetPageVariables()
+    this.resetColumnVariables()
+    if (page) this.reprintHeaders()
+  }
+
+  private commitFlowRow(): void {
+    for (let owner: LayoutEngine | undefined = this; owner; owner = owner.flowParent) {
+      owner.rowPendingSnapshot = null
+      owner.pageStartConsumed = true
+    }
+  }
+
+  private renderFlowChild(elem: ElementDef & { type: 'subreport' }, band: BandDef): void {
+    const child = this.createSubreportEngine(elem)
+    if (!child) throw new Error('Cannot resolve flow subreport')
+    const startPage = this.currentPage
+    const startColumn = this.currentColumn
+    const start = this.cursorY
+    this.cursorY += elem.y
+    child.flowParent = this
+    child.syncFlowPage(this)
+    child.contentWidth = elem.width - child.marginLeft - child.marginRight
+    child.marginLeft += this.marginLeft + elem.x
+    child.contentBottom = this.contentBottom
+    child.columnCount = this.columnCount
+    child.printOrder = this.printOrder
+    child.columnWidth = child.contentWidth
+    child.columnSpacing = this.columnWidth + this.columnSpacing - child.columnWidth
+    child.bookmarks = this.bookmarks
+    child.anchors = this.anchors
+    child.currentPageFlowKind = 'data'
+    child.runInlineContent()
+    this.cursorY = child.cursorY
+    if (startPage === this.currentPage && startColumn === this.currentColumn) {
+      this.cursorY = Math.max(this.cursorY, start + Math.max(band.height, elem.y + elem.height))
+    }
+    if (elem.runToBottom) this.cursorY = this.getOverflowBottomY()
+    this.applySubreportReturns(elem, child)
+  }
+
+  // Measure each row once. Keep the header with the first record, the
+  // footer with the final record and row-spanning cells with their rows.
+  private renderFlowTable(elem: ElementDef & { type: 'table' }, bandType: string): void {
+    const { tableDef, context } = this.tableInputs(elem)
+    const rows = this.resolveTableDataRows(elem)
+    if (elem.autoWidth) {
+      if (!this.fontMap) throw new Error('Automatic column sizing requires fonts')
+      tableDef.columns = fitColumns(tableDef, rows, elem.width, this.fontMap)
+    }
+    context.reuseMeasurements = true
+    const table = layoutTable(tableDef, 0, 0, elem.width, rows, context)
+    const groups = table.children as RenderGroup[]
+    const headerCount = tableDef.headerRows?.length ?? 0
+    const stride = tableDef.detailRows?.length ?? 0
+    const limit = headerCount + rows.length * stride
+    const head = groups[headerCount]?.y ?? table.height
+    const headers = groups.slice(0, headerCount)
+    let start = headerCount
+    let moved = false
+    this.cursorY += elem.y
+    do {
+      const room = this.getOverflowBottomY() - this.cursorY + PAGINATION_EPSILON
+      let end = start
+      let height = head
+      let firstStop = start
+      while (end < groups.length) {
+        let stop = end < limit ? end + stride : groups.length
+        for (let i = end; i < stop && i < limit; i++) {
+          const def = tableDef.detailRows![(i - headerCount) % stride]!
+          for (const cell of def.cells) {
+            const last = i + (cell.rowSpan ?? 1)
+            if (last > stop) stop = Math.min(limit, headerCount + Math.ceil((last - headerCount) / stride) * stride)
+          }
+        }
+        if (stop >= limit) stop = groups.length
+        if (end === start) firstStop = stop
+        const bottom = groups[stop]?.y ?? table.height
+        const required = head + bottom - groups[start]!.y
+        if (required > room) break
+        height = required
+        end = stop
+      }
+      if (height > room || (end === start && start < groups.length)) {
+        if (!moved && (this.pageStartConsumed || elem.y > 0)) {
+          this.breakColumnOrPage(bandType)
+          moved = true
+          continue
+        }
+        if (head >= room || firstStop === start) throw new Error('Table header exceeds the printable area')
+        const chunk = groups.slice(start, firstStop)
+        const bottom = groups[firstStop]?.y ?? table.height
+        let offset = groups[start]!.y
+        while (offset < bottom - PAGINATION_EPSILON) {
+          const available = this.getOverflowBottomY() - this.cursorY - head
+          let cut = Math.min(offset + available, bottom)
+          if (firstStop === groups.length && limit < groups.length && cut < bottom) {
+            cut = Math.min(cut, groups[limit]!.y)
+          }
+          let previous: number
+          do {
+            previous = cut
+            cut = tableCut(chunk, 0, offset, previous, this.fontMap)
+          } while (cut < previous)
+          if (cut <= offset + PAGINATION_EPSILON) throw new Error('No common table cell break within the printable area')
+          const window = tableWindow(chunk, offset, cut, head, elem.width)
+          const children = [...headers, window]
+          this.currentPage.children.push({ type: 'group', x: this.columnX + elem.x, y: this.cursorY,
+            width: elem.width, height: head + cut - offset, children })
+          this.cursorY += head + cut - offset
+          this.commitFlowRow()
+          offset = cut
+          if (offset < bottom - PAGINATION_EPSILON) this.breakColumnOrPage(bandType)
+        }
+        start = firstStop
+        if (start === groups.length) break
+        this.breakColumnOrPage(bandType)
+        moved = true
+        continue
+      }
+      const children: RenderNode[] = headers.slice()
+      for (let i = start; i < end; i++) {
+        const row = groups[i]!
+        children.push({ ...row, y: head + row.y - groups[start]!.y })
+      }
+      this.currentPage.children.push({
+        type: 'group', x: this.columnX + elem.x, y: this.cursorY, width: elem.width, height, children,
+      })
+      this.cursorY += height
+      this.commitFlowRow()
+      if (end === groups.length) break
+      start = end
+      this.breakColumnOrPage(bandType)
+      moved = true
+    } while (true)
+  }
+
+  private prepareParagraph(elem: ElementDef, settings: NonNullable<BandDef['paragraph']>) {
+    if (elem.type !== 'textField' && elem.type !== 'staticText') throw new Error('Paragraph requires a text element')
+    if (elem.type === 'textField' && elem.evaluationTime && elem.evaluationTime !== 'now') {
+      throw new Error('Paragraph content must be known at layout time')
+    }
+    const style = this.getStyle(elem)
+    const vertical = style.writingMode === 'vertical-rl' || style.writingMode === 'vertical-lr'
+    if (!this.fontMap || elem.rotation || style.rotation) {
+      throw new Error('Flow paragraphs require measured, unrotated text')
+    }
+    const text = this.referenceText(elem.type === 'staticText' ? elem.text : this.resolveTextFieldText(elem, this.evalExpr(elem.expression)))
+    const inline = vertical || settings.japanese || settings.hangingPunctuation || settings.float ||
+      text.includes('\t') || (elem.markup && elem.markup !== 'none' && /<(ruby|tcy|warichu|sup|sub)>/i.test(text))
+    if (vertical && settings.float) throw new Error('Side floats require horizontal flow')
+    const paragraphs = inline ? composeInline(text, elem, style, this.fontMap, settings)
+      : composeParagraphs(text, elem, style, this.fontMap)
+    return { text, paragraphs, pad: elem.padding ?? style.padding }
+  }
+
+  private measureParagraphHeight(band: BandDef, elem: ElementDef): number {
+    const { paragraphs, pad } = this.prepareParagraph(elem, band.paragraph!)
+    let height = (pad?.top ?? 0) + (pad?.bottom ?? 0)
+    for (const lines of paragraphs) for (const line of lines) height += line.height
+    const settings = band.paragraph!
+    const footnote = settings.footnote
+    return Math.max(band.height, elem.y + Math.max(elem.height, height, settings.float?.element.height ?? 0)) +
+      (footnote && this.willRenderBand(footnote) ? this.estimateBandHeight(footnote) : 0)
+  }
+
+  private renderParagraph(band: BandDef, bandType: string, elem: ElementDef, relocated = false): void {
+    const { float, footnote: note } = band.paragraph!
+    const footnote = this.willRenderBand(note) ? note : undefined
+    const orphans = band.paragraph!.orphans ?? 2
+    const widows = band.paragraph!.widows ?? 2
+    if (!Number.isInteger(orphans) || !Number.isInteger(widows) || orphans < 1 || widows < 1) {
+      throw new Error('Paragraph orphans and widows must be positive integers')
+    }
+    const { text, paragraphs, pad } = this.prepareParagraph(elem, band.paragraph!)
+    let before = elem.y + (pad?.top ?? 0)
+    let used = 0
+    for (let p = 0; p < paragraphs.length; p++) {
+      const lines = paragraphs[p]!
+      let start = 0
+      let moved = relocated && p === 0
+      while (start < lines.length) {
+        const first = p === 0 && start === 0
+        const noteHeight = first && footnote ? this.estimateBandHeight(footnote) : 0
+        const room = this.getOverflowBottomY() - this.cursorY - noteHeight + PAGINATION_EPSILON
+        const figureHeight = first && float ? before + float.element.height : 0
+        let end = start
+        let height = before
+        while (end < lines.length && height + lines[end]!.height <= room) {
+          height += lines[end++]!.height
+        }
+        if (figureHeight > room || (end < lines.length && height < figureHeight)) {
+          if (moved) throw new Error('Float cannot fit with its paragraph')
+          this.breakColumnOrPage(bandType)
+          return this.renderParagraph(band, bandType, elem, true)
+        }
+        if (end === lines.length && p === paragraphs.length - 1) {
+          const required = Math.max(height + (pad?.bottom ?? 0), Math.max(band.height, elem.y + elem.height) - used)
+          if (required <= room) height = required
+          else end--
+        }
+        if (end < lines.length) {
+          end = Math.min(end, lines.length - widows)
+          if (end - start < orphans || band.splitType === 'prevent' && !moved && !start && !p && this.pageStartConsumed) {
+            if (moved) throw new Error('Paragraph line or widow/orphan constraints exceed the printable area')
+            this.breakColumnOrPage(bandType)
+            // A move before the first line changes page variables and conditional styles.
+            if (p === 0 && start === 0) return this.renderParagraph(band, bandType, elem, true)
+            moved = true
+            continue
+          }
+          height = before
+          for (let i = start; i < end; i++) height += lines[i]!.height
+        }
+        if (!p && !start && elem.type === 'textField' && this.shouldSuppressRepeatedText(elem, text)) return
+        const children: RenderNode[] = []
+        if (first) {
+          if ((elem.type === 'staticText' || elem.type === 'textField') && elem.anchorName) {
+            this.anchors.set(elem.anchorName, { pageIndex: this.pages.indexOf(this.currentPage), y: this.cursorY + before })
+          }
+          if (footnote) {
+            const bottom = this.getOverflowBottomY() - noteHeight
+            this.renderFixedBandAt(footnote, bottom, 'groupFooter')
+            this.reserveFlowBottom(bottom)
+          }
+          if (float) {
+            const x = elem.x + (float.side === 'left' ? 0 : elem.width - float.element.width)
+            const figure = this.renderElement({ ...float.element, x, y: before })
+            if (figure) children.push(figure)
+            height = Math.max(height, figureHeight)
+          }
+        }
+        let offset = before
+        for (let i = start; i < end; i++) {
+          for (const node of lines[i]!.nodes) {
+            node.y += offset
+            children.push(node)
+          }
+          offset += lines[i]!.height
+        }
+        this.currentPage.children.push({
+          type: 'group', x: this.columnX, y: this.cursorY, width: this.columnWidth, height, children,
+        })
+        this.commitFlowRow()
+        this.cursorY += height
+        used += height
+        before = 0
+        start = end
+        if (start < lines.length) {
+          this.breakColumnOrPage(bandType)
+          moved = true
+        }
+      }
+    }
+  }
+
+  private position(): FlowPosition {
+    return { page: this.currentPage, number: this.pageNumber, column: this.currentColumn,
+      y: this.cursorY, consumed: this.pageStartConsumed }
+  }
+
+  private resume(position: FlowPosition): void {
+    this.currentPage = position.page
+    this.pageNumber = position.number
+    this.currentColumn = position.column
+    this.cursorY = position.y
+    this.pageStartConsumed = position.consumed
+  }
+
+  // Each parallel lane gets the same starting point. Only the lane crossing
+  // the frontier opens a new physical page and evaluates the parent's footer.
+  private replayBreak(page: boolean): boolean {
+    const spread = this.spread
+    if (!spread) return false
+    let i = spread.index + 1
+    if (page) while (i < spread.slots.length && spread.slots[i]!.page === this.currentPage) i++
+    if (i >= spread.slots.length) return false
+    spread.index = i
+    this.resume(spread.slots[i]!)
+    return true
+  }
+
+  private recordBreak(): void {
+    if (!this.spread) return
+    this.spread.index = this.spread.slots.push(this.position()) - 1
+  }
+
+  private renderComposite(band: BandDef, bandType: string): void {
+    const elements = [...band.elements!].sort(byBandPosition)
+    let previous = 0
+    for (let start = 0; start < elements.length;) {
+      const top = elements[start]!.y
+      this.cursorY += Math.max(0, top - previous)
+      let end = start + 1
+      while (end < elements.length && elements[end]!.y === top) end++
+      const origin = this.position()
+      let latest = origin
+      const saved = this.spread
+      const spread = { slots: [origin], index: 0 }
+      this.spread = spread
+      for (let i = start; i < end; i++) {
+        this.resume(origin)
+        spread.index = 0
+        const raw = elements[i]!
+        const elem = { ...raw, y: 0 }
+        const paragraph = elem.type === 'staticText' || elem.type === 'textField'
+          ? elem.paragraph ?? band.paragraph : undefined
+        this.renderBand({ height: elem.height, splitType: band.splitType, paragraph, elements: [elem] }, bandType, false)
+        previous = Math.max(previous, top + raw.height)
+        if (spread.index === spread.slots.length - 1 &&
+          (this.currentPage !== latest.page || this.currentColumn !== latest.column || this.cursorY > latest.y)) {
+          latest = this.position()
+        }
+      }
+      this.spread = saved
+      this.resume(latest)
+      start = end
+    }
+    this.cursorY += Math.max(0, band.height - previous)
+  }
+
+  private renderFlowBand(band: BandDef, bandType: string): boolean {
+    const elements = band.elements ?? []
+    let hasFlow = !!band.paragraph
+    for (const e of elements) {
+      if (e.type === 'break') return false
+      if (e.type === 'subreport' || e.type === 'table' ||
+          ((e.type === 'textField' || e.type === 'staticText') && e.paragraph)) hasFlow = true
+    }
+    if (!hasFlow) return false
+    if (!elements.length) throw new Error('Missing flow content')
+    if (bandType === 'background' || bandType === 'pageHeader' || bandType === 'columnHeader') {
+      throw new Error('Flow content cannot start in a fixed header or background')
+    }
+    this.cursorY += band.spacingBefore ?? 0
+    if (elements.length > 1) this.renderComposite(band, bandType)
+    else {
+      const elem = this.resolveElementForRender(elements[0]!)
+      if (!elem) return true
+      if (elem.type === 'table') this.renderFlowTable(elem, bandType)
+      else if (elem.type === 'subreport') this.renderFlowChild(elem, band)
+      else if (elem.type === 'staticText' || elem.type === 'textField') {
+        this.renderParagraph({ ...band, paragraph: elem.paragraph ?? band.paragraph }, bandType, elem)
+      } else throw new Error('Paragraph requires text')
+    }
+    this.cursorY += band.spacingAfter ?? 0
+    this.resolveDeferredByTime('band')
+    if (bandType !== 'groupHeader') this.commitFlowRow()
+    return true
   }
 
   // ─── Band rendering ───
@@ -1407,6 +1935,8 @@ export class LayoutEngine {
     if (honorStartNewPage && this.shouldBreakBeforeBand(band, bandType)) {
       this.breakPage()
     }
+
+    if (this.flowMode && !this.collectMode && this.renderFlowBand(band, bandType)) return
 
     // A break element splits the band at its position: elements above the break
     // stay on the current page, elements below continue after the forced break.
@@ -1679,6 +2209,7 @@ export class LayoutEngine {
         height: segEnd - segStart,
         elements: segElements,
         splitType: band.splitType,
+        paragraph: band.paragraph,
         spacingBefore: i === 0 ? band.spacingBefore : 0,
         spacingAfter: isLast ? band.spacingAfter : 0,
       }
@@ -1725,6 +2256,7 @@ export class LayoutEngine {
       reprintElems.push(elem)
     }
 
+    let emptyColumns = 0
     while (segmentStart < layout.effectiveHeight) {
       availableHeight = this.getOverflowBottomY() - this.cursorY
       if (availableHeight <= 0) {
@@ -1732,12 +2264,14 @@ export class LayoutEngine {
         // taller than the printable region) can never hold a segment; breaking
         // again would loop forever creating empty pages. Surface the degenerate
         // geometry instead.
-        if (this.getFreshPageAvailableHeight() <= 0) {
+        if (this.getFreshPageAvailableHeight() <= 0 || emptyColumns >= (this.printOrder === 'horizontal' ? 1 : this.columnCount)) {
           throw new Error('Page content area is non-positive; check page size, margins and footer/header heights')
         }
         this.breakColumnOrPage(bandType)
+        if (this.flowMode) emptyColumns++
         continue
       }
+      emptyColumns = 0
 
       // Reprinted elements sit at the top of overflow segments; the windowed
       // content flows below them.
@@ -1797,6 +2331,7 @@ export class LayoutEngine {
         children,
       }
       this.currentPage.children.push(group)
+      if (this.flowMode && bandType === 'detail' && segmentHeight > 0) this.commitFlowRow()
       this.cursorY += segmentHeight
 
       segmentStart += segmentWindowHeight
@@ -2319,6 +2854,7 @@ export class LayoutEngine {
     }
 
     this.currentPage.children.push(group)
+    if (this.flowMode && bandType === 'detail' && bandEffectiveHeight > 0) this.commitFlowRow()
     return bandEffectiveHeight
   }
 
@@ -2451,6 +2987,7 @@ export class LayoutEngine {
         children: nodes,
       }
       this.currentPage.children.push(group)
+      if (this.flowMode && bandType === 'detail' && segmentHeight > 0) this.commitFlowRow()
       this.cursorY += segmentHeight
 
       if (isLast) return
@@ -2686,7 +3223,7 @@ export class LayoutEngine {
 
     // Register anchor name
     if (hyperlinkElem.anchorName) {
-      const pageIndex = this.pages.length - 1
+      const pageIndex = this.flowMode ? this.pages.indexOf(this.currentPage) : this.pages.length - 1
       this.anchors.set(hyperlinkElem.anchorName, {
         pageIndex: pageIndex >= 0 ? pageIndex : 0,
         y: this.cursorY + elem.y,
@@ -2695,7 +3232,7 @@ export class LayoutEngine {
 
     // Register bookmark
     if (hyperlinkElem.bookmarkLevel) {
-      const pageIndex = this.pages.length - 1
+      const pageIndex = this.flowMode ? this.pages.indexOf(this.currentPage) : this.pages.length - 1
       const label = extractText(node)
       if (label) {
         this.bookmarks.push({
@@ -2875,6 +3412,13 @@ export class LayoutEngine {
       return this.renderAutoTextField(elem, style)
     }
 
+    if (this.flowMode && !this.collectMode && (!elem.evaluationTime || elem.evaluationTime === 'now') &&
+        typeof elem.expression === 'string' && this.referencesTotalPages(elem.expression)) {
+      const node = this.renderResolvedTextFieldNode(elem, style, '')
+      this.deferredEvals.push({ node, expression: elem.expression, elem, style,
+        evaluationTime: 'masterReport', snapshot: this.createEvaluationSnapshot() })
+      return node
+    }
     if ((!elem.evaluationTime || elem.evaluationTime === 'now') && this.collectMode && this.expressionReferencesPageContext(elem.expression)) {
       const placeholder = this.renderResolvedTextFieldNode(elem, style, '')
       this.deferredEvals.push({
@@ -3704,7 +4248,7 @@ export class LayoutEngine {
     return node
   }
 
-  private renderTableElement(elem: ElementDef & { type: 'table' }): RenderNode {
+  private tableInputs(elem: ElementDef & { type: 'table' }): { tableDef: TableDef; context: TableLayoutContext } {
     const tableElem = elem as import('../types/template.js').TableElementDef
 
     // Build TableDef from element definition
@@ -3745,8 +4289,12 @@ export class LayoutEngine {
       },
     }
 
-    // Data rows: subdataset when dataSourceExpression is set, main data source when omitted
-    const rows = this.resolveTableDataRows(tableElem)
+    return { tableDef, context }
+  }
+
+  private renderTableElement(elem: ElementDef & { type: 'table' }): RenderNode {
+    const { tableDef, context } = this.tableInputs(elem)
+    const rows = this.resolveTableDataRows(elem)
 
     // Page spanning: split into pages when the table does not fit in the remaining area
     const availableHeight = this.getOverflowBottomY() - this.cursorY - elem.y
@@ -3900,7 +4448,11 @@ export class LayoutEngine {
       elemHeight: elem.height,
     })
 
-    // returnValues: apply subreport variable values to the parent.
+    this.applySubreportReturns(elem, childEngine)
+    return null
+  }
+
+  private applySubreportReturns(elem: ElementDef & { type: 'subreport' }, childEngine: LayoutEngine): void {
     if (elem.returnValues) {
       const childVars = childEngine.variables
       for (let i = 0; i < elem.returnValues.length; i++) {
@@ -3922,9 +4474,6 @@ export class LayoutEngine {
         }
       }
     }
-
-    // Return null because renderBand places content through placeInlineBands.
-    return null
   }
 
 /**
@@ -4036,7 +4585,7 @@ export class LayoutEngine {
 
       if (isFirst || newValue !== oldValue) {
         // Horizontal print order: reset the column to 0 when a group changes.
-        if (this.printOrder === 'horizontal' && this.currentColumn > 0) {
+        if (!this.flowParent && this.printOrder === 'horizontal' && this.currentColumn > 0) {
           this.cursorY = this.horizontalRowStartY + this.horizontalRowMaxH
           this.currentColumn = 0
         }
@@ -4153,6 +4702,8 @@ export class LayoutEngine {
     // Header height.
     if (group.header) height += this.estimateBandHeight(group.header)
 
+    // Paragraph heights depend on each row's text, even for the same group.
+    const details = this.template.bands.details ?? []
     // Count data rows until the group expression changes from the current position.
     const rows = this.dataSource.rows
     const currentIdx = this.reportRecordCount - 1 // 0-based
@@ -4163,18 +4714,23 @@ export class LayoutEngine {
       const savedRow = this.currentRow
       this.currentRow = rows[i]!
       const val = this.evalExpr(group.expression)
+      const changed = i > currentIdx && val !== currentValue
+      if (this.flowMode && !changed) {
+        for (const detail of details) {
+          if (!this.willRenderBand(detail)) continue
+          height += this.flowBandHeight(detail)
+        }
+      }
       this.currentRow = savedRow
-      if (i > currentIdx && val !== currentValue) break
+      if (changed) break
       rowCount++
     }
 
-    // Detail band height times row count.
-    const details = this.template.bands.details ?? []
-    let detailHeight = 0
-    for (let d = 0; d < details.length; d++) {
-      detailHeight += this.estimateBandHeight(details[d]!)
+    if (!this.flowMode) {
+      let detailHeight = 0
+      for (let d = 0; d < details.length; d++) detailHeight += this.estimateBandHeight(details[d]!)
+      height += rowCount * detailHeight
     }
-    height += rowCount * detailHeight
 
     // Inner group headers and footers.
     for (let inner = groupIndex + 1; inner < groups.length; inner++) {
@@ -4228,10 +4784,17 @@ export class LayoutEngine {
   }
 
   private renderGroupFooter(group: GroupDef): void {
-    if (!group.footer) return
+    if (!group.footer) {
+      if (this.flowMode) this.resolveDeferredByTime('group', group.name)
+      return
+    }
 
     const pos = group.footerPosition ?? 'normal'
     const effectivePos = this.getEffectiveFooterPosition(pos)
+    if (this.flowMode && effectivePos !== 'normal' && !this.willRenderBand(group.footer)) {
+      this.resolveDeferredByTime('group', group.name)
+      return
+    }
 
     // Common report behavior resolves FORCE_AT_BOTTOM immediately inside fillGroupFooter.
     // When a footer whose original position is forceAtBottom is in the deferred queue,
@@ -4245,6 +4808,16 @@ export class LayoutEngine {
 
     if (effectivePos === 'normal') {
       this.renderBand(group.footer, 'groupFooter')
+    } else if (this.flowMode) {
+      // A live child can close before the physical page. Lay out the footer
+      // while its row and subtotal are still in scope, then reserve its area.
+      const height = this.estimateBandHeight(group.footer)
+      if (this.needsOverflow(height)) this.breakPage()
+      if (this.needsOverflow(height)) throw new Error('Group footer exceeds the printable area')
+      const y = this.getOverflowBottomY() - height
+      this.renderFixedBandAt(group.footer, y, 'groupFooter')
+      this.reserveFlowBottom(y)
+      if (effectivePos === 'forceAtBottom') this.cursorY = y
     } else {
       // Save the original position for the hasForceInner check.
       this.deferredBottomFooters.push({ band: group.footer, group, position: pos, dataRow: this.currentRow })
@@ -4375,6 +4948,10 @@ export class LayoutEngine {
         // COLUMN_NUMBER to the master page this band lands on, then defer the actual
         // evaluation to the master report end so TOTAL_PAGES resolves to the final count.
         this.captureMasterPlacement(deferred)
+        remaining.push(deferred)
+      } else if (this.flowParent && time === 'report' && deferred.evaluationTime === 'report') {
+        deferred.snapshot = this.createEvaluationSnapshot()
+        deferred.evaluationTime = 'masterReport'
         remaining.push(deferred)
       } else if (deferred.evaluationTime === time && this.matchesDeferredGroup(deferred, groupName)) {
         this.resolveSingleDeferred(deferred)
@@ -4522,6 +5099,13 @@ export class LayoutEngine {
     return { snapshot, variables, builtins }
   }
 
+  private referencesTotalPages(expression: string): boolean {
+    if (!expression.includes('TOTAL_PAGES')) return false
+    const names = new Set<'PAGE_NUMBER' | 'COLUMN_NUMBER' | 'REPORT_COUNT' | 'TOTAL_PAGES'>()
+    collectAutoExpressionReferences(parseExpressionSource(expression).ast, new Set<string>(), names)
+    return names.has('TOTAL_PAGES')
+  }
+
   private expressionReferencesPageContext(expression: Expression): boolean {
     if (typeof expression !== 'string') return false
     const builtinNames = new Set<'PAGE_NUMBER' | 'COLUMN_NUMBER' | 'REPORT_COUNT' | 'TOTAL_PAGES'>()
@@ -4580,6 +5164,7 @@ export class LayoutEngine {
     for (let i = auto.builtins.length - 1; i >= 0; i--) {
       const target = auto.builtins[i]!
       if (target.time !== time) continue
+      if (this.flowParent && target.name === 'TOTAL_PAGES') continue
       const report = this.syncReportContext()
       auto.snapshot.report[target.name] = report[target.name]
       auto.builtins.splice(i, 1)
