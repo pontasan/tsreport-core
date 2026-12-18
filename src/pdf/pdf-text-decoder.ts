@@ -289,7 +289,7 @@ function createEmbeddedSimpleOutlineSource(
     const name = embedded.getGlyphName(gid)
     if (name !== null && !nameToGid.has(name)) nameToGid.set(name, gid)
   }
-  const unitScale = 1000 / embedded.metrics.unitsPerEm
+  const unitScale = 1000 / embedded.unitsPerEm
   const glyphId = function (code: number): number {
     if (simpleFontIsSymbolic(doc, font)) return symbolicTrueTypeGlyphId(embedded, code)
     const glyphName = simpleFontGlyphName(doc, font, code)
@@ -414,7 +414,7 @@ function createEmbeddedType0OutlineSource(
   // Glyph outlines feed appendGlyphOutline, which assumes the standard
   // 1000-units/em text-space convention; TrueType outlines are in font units
   // (commonly 2048/em) and must be normalized.
-  const unitScale = 1000 / embedded.metrics.unitsPerEm
+  const unitScale = 1000 / embedded.unitsPerEm
   return {
     contains(cid: number): boolean {
       const gid = cidToGid(cid)

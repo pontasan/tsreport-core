@@ -324,6 +324,7 @@ function buildKerxFormat4(
   currGlyph: number,
   actionType: number,
   actionValues: number[],
+  actionIndex = 0,
 ): ArrayBuffer {
   // Layout from state table header start (subtableStart + 12):
   //  0: nClasses=6, classTableOffset=20, stateArrayOffset=30, entryTableOffset=54
@@ -371,8 +372,8 @@ function buildKerxFormat4(
   view.setUint16(s + 54, 0); view.setUint16(s + 56, 0x0000); view.setUint16(s + 58, 0xFFFF)
   // entry 1: mark, go to state 1
   view.setUint16(s + 60, 1); view.setUint16(s + 62, 0x8000); view.setUint16(s + 64, 0xFFFF)
-  // entry 2: perform action 0, back to start
-  view.setUint16(s + 66, 0); view.setUint16(s + 68, 0x0000); view.setUint16(s + 70, 0x0000)
+  // entry 2: perform the selected action, back to start
+  view.setUint16(s + 66, 0); view.setUint16(s + 68, 0x0000); view.setUint16(s + 70, actionIndex)
 
   pos = s + 72
   for (const v of actionValues) {
@@ -767,6 +768,18 @@ describe('kerx table parser', () => {
   })
 
   describe('format 4 (attachment state machine)', () => {
+    it.each([
+      { type: 0, values: [2, 3] },
+      { type: 1, values: [4, 5] },
+      { type: 2, values: [100, -20, 5, 30] },
+    ])('indexes complete format 4 actions for type $type', ({ type, values }) => {
+      const actions = [...new Array<number>(values.length).fill(0), ...values]
+      const buf = buildKerx([buildKerxFormat4(40, 41, type, actions, 1)])
+      expect(parseKerx(new BinaryReader(buf)).getAttachments([40, 41])).toEqual([
+        { markIndex: 0, currentIndex: 1, actionType: type, values },
+      ])
+    })
+
     it('should report anchor point attachments (action type 1)', () => {
       const buf = buildKerx([buildKerxFormat4(40, 41, 1, [2, 3])])
       const table = parseKerx(new BinaryReader(buf))

@@ -447,6 +447,47 @@ describe('shapeText() 統合テスト', () => {
     })
   })
 
+  describe('positioning table selection', () => {
+    const path = resolve(__dirname, 'fixtures/fonts/NotoSansDevanagari-Regular.ttf')
+    const identityMorx = {
+      chains: [],
+      applySubstitutionsTracked(run: { glyphs: number[], clusters: number[] }) { return run },
+    }
+
+    it('positions Indic marks with GPOS after morx when kerx is absent', () => {
+      const font = Font.load(readFileSync(path).buffer as ArrayBuffer)
+      setParsedFontTable(font, 'morx', identityMorx)
+      const shaped = font.shapeText('कृ', { script: 'deva', language: 'hi' })
+      expect(shaped[1]).toMatchObject({ xOffset: -221, yOffset: 0, xAdvance: 0 })
+    })
+
+    it('uses kerx with morx and GPOS with GSUB without stacking attachments', () => {
+      const font = Font.load(readFileSync(path).buffer as ArrayBuffer)
+      const kerx = makeKerxPairTable(0, 0, 0)
+      kerx.getAttachments = function () {
+        return [{ markIndex: 0, currentIndex: 1, actionType: 2, values: [100, 200, 0, 0] }]
+      }
+      setParsedFontTable(font, 'kerx', kerx)
+      const options = { script: 'deva', language: 'hi' }
+      expect(font.shapeText('कृ', options)[1]).toMatchObject({ xOffset: -221, yOffset: 0 })
+      setParsedFontTable(font, 'morx', identityMorx)
+      const shaped = font.shapeText('कृ', options)
+      expect(shaped[1]).toMatchObject({ xOffset: 100 - shaped[0]!.xAdvance, yOffset: 200 })
+    })
+
+    it('prefers kerx over GPOS for Latin without active GSUB', () => {
+      const font = Font.load(readFileSync(ROBOTO_PATH).buffer as ArrayBuffer)
+      const a = font.getGlyphId(0x41)
+      const v = font.getGlyphId(0x56)
+      setParsedFontTable(font, 'kerx', makeKerxPairTable(a, v, -100))
+      setParsedFontTable(font, 'morx', identityMorx)
+      expect(font.shapeText('AV')[0]!.xAdvance).toBe(font.getAdvanceWidth(a) - 50)
+      setParsedFontTable(font, 'morx', null)
+      setParsedFontTable(font, 'gsub', null)
+      expect(font.shapeText('AV')[0]!.xAdvance).toBe(font.getAdvanceWidth(a) - 50)
+    })
+  })
+
   describe('AAT morx consumption', () => {
     // Verifies explicit AAT feature selectors reach the morx fallback when GSUB is absent.
     it('shapeText は aatFeatures を morx feature selector として渡す', () => {

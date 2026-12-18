@@ -1,6 +1,6 @@
 {
   "name": "tsreport-core",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Pure TypeScript report engine: OpenType font parsing and shaping, band-based report layout, barcodes, SVG, and PDF rendering with embedded fonts - zero runtime dependencies",
   "homepage": "https://github.com/pontasan/tsreport-core#readme",
   "bugs": {

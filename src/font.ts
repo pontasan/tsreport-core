@@ -1248,6 +1248,11 @@ export class Font {
     return this.tableManager.hasCmap
   }
 
+  /** Design units from head, independent of optional tables in PDF subsets. */
+  get unitsPerEm(): number {
+    return this.tableManager.head.unitsPerEm
+  }
+
   /** Number of glyphs */
   get numGlyphs(): number {
     return this.tableManager.maxp.numGlyphs
@@ -3387,9 +3392,9 @@ export class Font {
     // HarfBuzz's _hb_apply_morx prefers morx whenever the font has one and the
     // run is horizontal (or the font has no GSUB at all): morx applies for every
     // script, replacing the OpenType substitution stage and the OT complex-script
-    // pipeline, and positioning goes through kerx/kern instead of GPOS. The morx
-    // state machines do their own reordering, so only Unicode normalization runs
-    // first, then cmap → morx → kerx. This matches Apple's shaping, which can
+    // pipeline. Positioning is selected separately. The morx state machines
+    // do their own reordering, so only Unicode normalization runs
+    // first, then cmap → morx. This matches Apple's shaping, which can
     // differ from the font's own GSUB (e.g. Bangla MN's split-O pre-base form,
     // or fi/fl/ff ligatures the GSUB does not form).
     const applyMorx = this.tableManager.morx !== null &&
@@ -3759,14 +3764,20 @@ export class Font {
       }
     }
 
-    const gpos = useMorxForIndic ? null : this.tableManager.gpos
+    // Prefer kerx unless the run uses both GSUB and GPOS. A morx run
+    // without kerx still needs GPOS, including Indic mark attachment.
+    const kerx = this.tableManager.kerx
+    const gpos = kerx !== null && (applyMorx || gsub === null) ? null : this.tableManager.gpos
+    const kerxTable = gpos === null ? kerx : null
+    // Legacy kern can supplement GPOS when it lacks kerning, never kerx.
+    const kernTable = kerx === null && !gpos?.hasKernFeature ? this.tableManager.kern : null
 
     // OpenType shapers have three GDEF-mark advance policies. Myanmar, USE,
     // Tibetan, and Sinhala zero marks before GPOS; the default, Arabic, Thai,
     // and Hebrew shapers zero them after GPOS; Indic, Khmer, and Hangul keep
     // their advances. The timing matters because contextual/cursive positioning
     // observes the advances that exist while its lookups run. AAT substitution
-    // keeps its native advances and is positioned by its own tables.
+    // keeps its native advances.
     let zeroedMarks: Uint8Array | null = null
     let zeroMarksBeforeGpos = false
     const keepsMarkAdvances = !hasSinhala && (
@@ -3774,9 +3785,7 @@ export class Font {
       || complexScript === COMPLEX_KHMER
       || complexScript === COMPLEX_HANGUL
     )
-    const hasNativePositioning = gpos !== null
-      || this.tableManager.kern !== null
-      || this.tableManager.kerx !== null
+    const hasNativePositioning = gpos !== null || kernTable !== null || kerxTable !== null
     if (!applyMorx && gdef !== null && !keepsMarkAdvances
       && (gpos !== null || !hasNativePositioning)) {
       zeroMarksBeforeGpos = hasSinhala
@@ -3789,15 +3798,7 @@ export class Font {
       }
     }
 
-    // 3. GPOS positioning. HarfBuzz chooses the positioning engine independently
-    // of morx substitution: it uses GPOS whenever the font has it, and only an
-    // Indic AAT font (shaped and reordered by morx) positions via kerx/kern
-    // instead. A non-Indic font with morx still positions through GPOS.
-    // HarfBuzz applies the legacy 'kern'/'kerx' tables only when GPOS did not
-    // kern the run: a font whose GPOS has no 'kern' feature (e.g. Arial Black)
-    // still uses its 'kern' table, while one whose GPOS kerns (e.g. Athelas)
-    // ignores the table entirely. Gate every legacy-kern path on this.
-    const useLegacyKern = gpos === null || !gpos.hasKernFeature
+    // 3. GPOS positioning.
     let posAdj: PositionAdjustment[] | null = null
     if (gpos) {
       // Base advances enable absolute cursive-attachment advances; the GPOS
@@ -3849,34 +3850,26 @@ export class Font {
 
     // 4. Build result
     const result: ShapedGlyph[] = []
-    const kerxTableForPositioning = this.tableManager.kerx
     const normalizedCoords = this.tableManager.normalizedCoords
     const aatTupleScalars = normalizedCoords !== null && this.tableManager.gvar !== null
       ? this.tableManager.gvar.getSharedTupleScalars(normalizedCoords)
       : undefined
-    // AAT kerx format 1 contextual kerning runs over the whole glyph run (a
-    // state machine), producing one x-advance adjustment per position. Only AAT
-    // fonts carry a kerx table, so this is skipped for everyone else. Like every
-    // legacy kern/kerx path it is a GPOS fallback: HarfBuzz applies it only when
-    // the run was not positioned by GPOS.
-    const kerxContextual = useLegacyKern && kerxTableForPositioning !== null
-      ? kerxTableForPositioning.applyContextualPositioning(glyphIds, direction, aatTupleScalars, options?.aatBoundary)
+    const kerxContextual = kerxTable !== null
+      ? kerxTable.applyContextualPositioning(glyphIds, direction, aatTupleScalars, options?.aatBoundary)
       : null
     // Legacy AAT 'kern' format-1 state machine positioning (advance + x/y offset
     // per glyph). Positions marks in AAT fonts that carry a 'kern' but no
     // GPOS/kerx (e.g. macOS Mishafi). The state machine runs over the
     // morx-deletion-marker-preserved buffer so its transitions match HarfBuzz;
     // the resulting deltas are mapped back onto the visible (marker-free) glyphs.
-    // Skipped when GPOS positioned the run: HarfBuzz ignores the 'kern' table
-    // entirely once a font has GPOS (the table is a pre-GPOS fallback).
     let kernAdvance: number[] | null = null
     let kernYAdvance: number[] | null = null
     let kernXOffset: number[] | null = null
     let kernYOffset: number[] | null = null
-    if (useLegacyKern && this.tableManager.kern !== null) {
+    if (kernTable !== null) {
       const isRtlKern = hasCursiveJoining || hasRightToLeftScript || isRightToLeftScriptTag(script)
       const buffer = glyphsWithDeletions ?? glyphIds
-      const kd = this.tableManager.kern.applyContextualPositioning(
+      const kd = kernTable.applyContextualPositioning(
         buffer, direction, isRtlKern, aatTupleScalars, options?.aatBoundary,
       )
       if (glyphsWithDeletions === null) {
@@ -3945,22 +3938,15 @@ export class Font {
     // category is known via glyphClusters/baseCps) so kern2's offset lands on the
     // right glyph — applying the whole value to the first advance misplaces marks
     // that sit between the pair.
-    // Only on the true AAT positioning path: HarfBuzz applies kerx / legacy kern
-    // pair kerning only when GPOS did not position the run. A font that carries
-    // GPOS (even alongside morx, e.g. a Latin morx font) is positioned by GPOS,
-    // and its legacy kern/kerx pairs are ignored — applying them would double the
-    // kerning GPOS already produced.
     let pairKernXAdvance: number[] | null = null
     let pairKernYAdvance: number[] | null = null
     let pairKernXOffset: number[] | null = null
     let pairKernYOffset: number[] | null = null
-    if (useLegacyKern && (this.tableManager.kerx !== null || this.tableManager.kern !== null)) {
+    if (kerxTable !== null || kernTable !== null) {
       pairKernXAdvance = new Array<number>(glyphIds.length).fill(0)
       pairKernYAdvance = new Array<number>(glyphIds.length).fill(0)
       pairKernXOffset = new Array<number>(glyphIds.length).fill(0)
       pairKernYOffset = new Array<number>(glyphIds.length).fill(0)
-      const kerxTable = this.tableManager.kerx
-      const kernTable = this.tableManager.kern
       // Run over the buffer as HarfBuzz's kern machine sees it: morx-deleted
       // glyphs are removed only after positioning, so their slots still count.
       // A slot is skipped as a mark iff its source character has the
@@ -3997,8 +3983,7 @@ export class Font {
             )
             pk = adjustment.advance
             crossStream = adjustment.crossStream
-          }
-          if (kernTable !== null && pk === 0 && crossStream === null) {
+          } else if (kernTable !== null) {
             const adjustment = kernTable.getPairAdjustment(
               bufGlyphs[idx]!, bufGlyphs[j]!, direction, aatTupleScalars,
               options?.trackingAdjustment ?? 0,
@@ -4182,10 +4167,8 @@ export class Font {
 
     // AAT kerx format-4 attachment: position a glyph so its anchor/control point
     // aligns with the marked glyph's, resolving anchor indices through the 'ankr'
-    // table (cursive-like mark attachment). HarfBuzz applies kerx only on the AAT
-    // path, i.e. when the font has no GPOS to position marks itself, so this is
-    // gated on the absence of GPOS to avoid double-positioning.
-    if (this.tableManager.kerx !== null && (this.tableManager.gpos === null || useMorxForIndic)) {
+    // table (cursive-like mark attachment).
+    if (kerxTable !== null) {
       this.applyKerxAttachments(result, glyphsWithDeletions ?? glyphIds, direction, options?.aatBoundary)
     }
 
@@ -4200,9 +4183,7 @@ export class Font {
     if (
       direction === 'horizontal'
       && glyphClusters !== null
-      && gpos === null
-      && this.tableManager.kern === null
-      && this.tableManager.kerx === null
+      && !hasNativePositioning
     ) {
       this.applyFallbackMarkPositioning(result, glyphClusters, baseCps)
     }

@@ -8,11 +8,17 @@ import { PdfName, PdfString, PdfRef, PdfStream, type PdfValue, type PdfDict } fr
 
 /** Formats a number without exponential notation (invalid in PDF). */
 export function formatPdfNumber(n: number): string {
-  if (Number.isInteger(n)) return String(n)
-  let s = n.toFixed(6)
-  // Trim trailing zeros and a trailing dot.
-  s = s.replace(/0+$/, '').replace(/\.$/, '')
-  return s
+  if (!Number.isFinite(n)) throw new Error('PDF numbers must be finite')
+  // Rounding a stitching function boundary to zero can change the painted color.
+  const s = String(n)
+  const marker = s.indexOf('e')
+  if (marker < 0) return s
+  const sign = n < 0 ? '-' : ''
+  const digits = s.slice(sign.length, marker).replace('.', '')
+  const point = 1 + Number(s.slice(marker + 1))
+  if (point <= 0) return sign + '0.' + '0'.repeat(-point) + digits
+  if (point >= digits.length) return sign + digits + '0'.repeat(point - digits.length)
+  return sign + digits.slice(0, point) + '.' + digits.slice(point)
 }
 
 function escapeNameBody(name: string): string {

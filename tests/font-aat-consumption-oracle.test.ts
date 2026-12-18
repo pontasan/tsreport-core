@@ -21,7 +21,7 @@ const THONBURI = '/System/Library/Fonts/Supplemental/Thonburi.ttc'      // AAT T
 const TAMILMN = '/System/Library/Fonts/Supplemental/Tamil MN.ttc'       // morx with a type-5 insertion subtable
 const TELUGUMN = '/System/Library/Fonts/Supplemental/Telugu MN.ttc'     // kerx format-4 anchor attachment + ankr
 const BANGLAMN = '/System/Library/Fonts/Supplemental/Bangla MN.ttc'     // Indic shaped via morx (AAT), not GSUB
-const DEVASANGAM = '/System/Library/Fonts/Supplemental/Devanagari Sangam MN.ttc' // kerx format-4 non-zero action index
+const DEVASANGAM = '/System/Library/Fonts/Supplemental/Devanagari Sangam MN.ttc'
 const ROHINGYA = '/System/Library/Fonts/Supplemental/NotoSansHanifiRohingya-Regular.ttf' // cursive-joining USE (SMP)
 const MALAYALAMSANGAM = '/System/Library/Fonts/Supplemental/Malayalam Sangam MN.ttc' // AAT kerx pair kern skips marks
 const CHALKBOARD = '/System/Library/Fonts/Supplemental/ChalkboardSE.ttc' // morx + GSUB Latin: fi/fl live in morx
@@ -337,13 +337,10 @@ describe.skipIf(!existsSync(TELUGUMN))('AAT Indic mark positioning via kerx (mor
   })
 })
 
-describe.skipIf(!existsSync(DEVASANGAM))('kerx format-4 action index scaling (multi-action control table)', () => {
-  it('reads the correct anchor action for a non-zero action index (Devanagari vocalic R)', () => {
+describe.skipIf(!existsSync(DEVASANGAM))('Devanagari positioning after morx substitution', () => {
+  it('attaches vocalic R to ka at the HarfBuzz offset', () => {
     const font = Font.load(readFileSync(DEVASANGAM).buffer as ArrayBuffer, { fontIndex: 0 })
-    // कृ (ka + vocalic R U+0943): glyph 1326 attaches via a kerx format-4 anchor
-    // action whose index is non-zero — the action byte offset must scale by the
-    // per-action field count (×4 here), or the wrong anchor indices are read.
-    // HarfBuzz places 1326 at x-offset -823, y-offset 11.
+    // Older releases use kerx format 4, while 22.0d3e1 uses GPOS mark-to-base.
     const r = font.shapeText('कृ', { script: 'deva', language: 'hi', direction: 'horizontal' })
     const mark = r.find(g => g.glyphId === 1326)!
     expect({ xOffset: mark.xOffset, yOffset: mark.yOffset }).toEqual({ xOffset: -823, yOffset: 11 })
