@@ -174,6 +174,7 @@ interface RenderPath extends RenderTransparencyState {
 ```text
 // Image drawing
 interface RenderImage extends RenderTransparencyState {
+  pdfCmykJpeg?: PdfCmykJpegDef;
   type: 'image';
   /** X coordinate relative to parent (pt) */
   x: number;
@@ -323,6 +324,7 @@ interface RenderLink {
 
 ```text
 interface RenderPdfSourceVector {
+  textRun?: PdfSourceTextRunDef;
   definitions: Array<{
       commands: Uint8Array;
       coords: Float32Array;

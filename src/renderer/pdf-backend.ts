@@ -63,6 +63,9 @@ import {
   type ColrV1PaintOps, type ResolvedColor, type ResolvedColorStop,
 } from './colr-v1-renderer.js'
 import { detectImageFormat } from '../image/image-utils.js'
+import { collectFormPaints, formContentDigest, type FormPaint } from '../pdf/pdf-form-paint.js'
+import type { RenderGroup } from '../types/render.js'
+import { pdfPreviewDigest } from '../pdf/pdf-cmyk-image.js'
 import { parseJpegInfo } from '../image/jpeg-parser.js'
 import { decodeJpegToRgba } from '../image/jpeg-decoder.js'
 import { decodeJpx, type JpxImage } from '../compression/jpx-decoder.js'
@@ -1286,14 +1289,15 @@ export class PdfBackend implements RenderBackend {
 
   // Transparency groups + soft masks (A6.2/A6.3). Captured child ops are
   // materialized into /Group Form XObjects at document serialization time.
-  private opsStack: PdfOp[][] = []
+  private opsStack: { ops: PdfOp[], ctm: PdfMatrix, ctmStack: PdfMatrix[] }[] = []
   private transparencyGroupDefs: TransparencyGroupDef[] = []
   private transparencyGroupStack: TransparencyGroupFrame[] = []
   private pendingSoftMask: PendingSoftMask | null = null
-  private capturingSoftMask: CapturingSoftMask | null = null
+  private softMaskStack: CapturingSoftMask[] = []
   private importedFormDefs: ImportedFormDef[] = []
   private importedFormStack: ImportedFormFrame[] = []
   private importedFormSemanticCounter = 0
+  private sourceFonts = new Map<Record<string, PdfRawValueDef>, string>()
   private sourceVectorDefs: SourceVectorFormDef[] = []
   private sourceVectorDefMap = new Map<string, number>()
 
@@ -1505,6 +1509,7 @@ export class PdfBackend implements RenderBackend {
     this.importedFormDefs = []
     this.importedFormStack = []
     this.importedFormSemanticCounter = 0
+    this.sourceFonts.clear()
     this.sourceVectorDefs = []
     this.sourceVectorDefMap.clear()
     this.gradientPatternDefs = []
@@ -2303,6 +2308,33 @@ export class PdfBackend implements RenderBackend {
     source: RenderPdfSourceVector,
     options: PathPaintOptions,
   ): void {
+    const run = source.textRun
+    if (run !== undefined && (options.fill === undefined || typeof options.fill === 'string' || options.fill.type === 'pdfSpecialColor')
+      && (options.stroke === undefined || typeof options.stroke === 'string' || options.stroke.type === 'pdfSpecialColor')) {
+      if (options.fill === undefined && options.stroke === undefined) return
+      this.pushGraphicsState()
+      if (typeof options.fill === 'string') this.pushFillColor(options.fill)
+      else if (options.fill?.type === 'pdfSpecialColor') this.pushPdfSpecialColor(options.fill, false)
+      if (typeof options.stroke === 'string') this.pushStrokeColor(options.stroke)
+      else if (options.stroke?.type === 'pdfSpecialColor') this.pushPdfSpecialColor(options.stroke, true)
+      if (options.stroke !== undefined) this.appendShapeStrokeStyle(options)
+      this.applyPathOpacity(options.fillOpacity ?? 1, options.strokeOpacity ?? 1)
+      const mode = options.stroke === undefined ? 0 : options.fill === undefined ? 1 : 2
+      let name = this.sourceFonts.get(run.font)
+      if (name === undefined) {
+        name = '/SrcF' + this.sourceFonts.size
+        this.sourceFonts.set(run.font, name)
+      }
+      const items = run.segments.map(function (s) { return typeof s === 'number' ? pn(s) : '<' + bytesToHex(s) + '>' })
+      this.currentOps.push(
+        'BT', name + ' ' + pn(run.size) + ' Tf', mode + ' Tr',
+        pn(run.horizontalScale * 100) + ' Tz', pn(run.rise) + ' Ts',
+        pn(run.charSpacing) + ' Tc', pn(run.wordSpacing) + ' Tw',
+        run.matrix.map(pn).join(' ') + ' Tm', '[' + items.join(' ') + '] TJ', 'ET',
+      )
+      this.popGraphicsState()
+      return
+    }
     const optimizedFill = typeof options.fill === 'string' && !options.stroke
       ? options.fill
       : undefined
@@ -2462,7 +2494,34 @@ export class PdfBackend implements RenderBackend {
     // Only raster images are registered and reused as XObjects
     imName = `/Im${this.imageCounter++}`
     this.imageRefMap.set(imageId, imName)
-    if (format === 'jpeg') {
+    const native = options?.pdfCmykJpeg
+    const source = options?.pdfSourceImage
+    if (source && this.pdfxConformance === undefined && this.pdfaConformance === undefined
+      && format === 'png' && source.previewDigest === pdfPreviewDigest(data)) {
+      this.imageXObjects.push({
+        name: imName, imageId, data: source.data, width: source.width, height: source.height,
+        colorSpace: '', sourceColorSpace: source.colorSpace, bitsPerComponent: source.bitsPerComponent,
+        filter: source.filter, sourceSoftMask: source.softMask,
+      })
+    } else if (native && (native.softMask === undefined || this.pdfxConformance === undefined) && format === 'png' && native.previewDigest === pdfPreviewDigest(data)) {
+      // The PDF dictionary governs sample polarity, independently of APP14.
+      const info = parseJpegInfo(native.data)
+      if (info.components !== 4) throw new Error('DeviceCMYK DCT images require four components')
+      const xobj: ImageXObjectInfo = {
+        sourceSoftMask: native.softMask,
+        name: imName, imageId, data: native.data, width: info.width, height: info.height,
+        colorSpace: 'DeviceCMYK', bitsPerComponent: info.bitsPerComponent, filter: 'DCTDecode',
+      }
+      if (native.decode !== undefined) {
+        if (native.decode.length !== 8 || !native.decode.every(Number.isFinite)) throw new Error('DeviceCMYK Decode requires eight numbers')
+        xobj.decode = '/Decode [' + native.decode.map(pn).join(' ') + ']'
+      }
+      if (native.colorTransform !== undefined) {
+        if (native.colorTransform !== 0 && native.colorTransform !== 1) throw new Error('DCT ColorTransform must be 0 or 1')
+        xobj.decodeParms = '/DecodeParms << /ColorTransform ' + native.colorTransform + ' >>'
+      }
+      this.imageXObjects.push(xobj)
+    } else if (format === 'jpeg') {
       const info = parseJpegInfo(data)
       if (this.pdfxConformance && info.components === 3) {
         // PDF/X-1a forbids DeviceRGB: decode the JPEG and re-encode as CMYK
@@ -3040,56 +3099,96 @@ export class PdfBackend implements RenderBackend {
     this.resetEmittedGraphicsState()
   }
 
+  // Patterns use the enclosing stream's default user space. A transparency
+  // Form starts in local coordinates, even when its invocation is transformed.
+  private beginFormStream(matrix: PdfMatrix): void {
+    this.opsStack.push({ ops: this.currentOps, ctm: this.ctm, ctmStack: this.ctmStack })
+    this.currentOps = []
+    this.ctm = matrix
+    this.ctmStack = []
+    this.resetEmittedGraphicsState()
+  }
+
+  private endFormStream(): PdfOp[] {
+    const ops = this.currentOps
+    const parent = this.opsStack.pop()!
+    this.currentOps = parent.ops
+    this.ctm = parent.ctm
+    this.ctmStack = parent.ctmStack
+    this.resetEmittedGraphicsState()
+    return ops
+  }
+
+  drawFormPaints(group: RenderGroup): boolean {
+    if (this.tagged || this.pdfxConformance !== undefined || this.pdfaConformance !== undefined) return false
+    const start = this.importedFormDefs.length
+    const formIndex = this.registerFormPaints(group)
+    if (formIndex === undefined) {
+      this.importedFormDefs.length = start
+      return false
+    }
+    this.currentOps.push({ type: 'formInvoke', formIndex })
+    return true
+  }
+
+  private registerFormPaints(group: RenderGroup): number | undefined {
+    const form = group.pdfForm!
+    const scope = form.paintScope
+    if (!scope || scope.digest !== formContentDigest(group.children)) return undefined
+    for (const id of Object.keys(scope.images)) {
+      const data = this.images[id]
+      if (!(data instanceof Uint8Array) || pdfPreviewDigest(data) !== scope.images[id]) return undefined
+    }
+    const paints: FormPaint[] = []
+    if (!collectFormPaints(group.children, paints) || paints.length !== scope.count) return undefined
+    for (const paint of paints) {
+      if (paint.child) {
+        const index = this.registerFormPaints(paint.child)
+        if (index === undefined) return undefined
+        paint.formIndex = index
+      }
+    }
+    return this.importedFormDefs.push({ form, paints, ops: [], semanticId: -1 }) - 1
+  }
+
   beginPdfForm(form: PdfFormXObjectDef): void {
     if (this.pdfxConformance !== undefined) {
       if (form.opi !== undefined) throw new Error(`${this.pdfxConformance} forbids OPI Form XObjects`)
       if (form.reference !== undefined) throw new Error(`${this.pdfxConformance} forbids reference Form XObjects`)
     }
-    this.opsStack.push(this.currentOps)
-    this.currentOps = []
-    this.resetEmittedGraphicsState()
+    this.beginFormStream([1, 0, 0, -1, form.bbox[0], form.bbox[3]])
     this.importedFormStack.push({
-      form, ctm: this.ctm, ctmStack: this.ctmStack,
+      form,
       semanticId: this.importedFormSemanticCounter++, mcidCounter: 0,
     })
-    const b = form.bbox
-    this.ctm = [1, 0, 0, -1, b[0], b[3]]
-    this.ctmStack = []
   }
 
   endPdfForm(): void {
     const frame = this.importedFormStack.pop()
     if (frame === undefined) throw new Error('endPdfForm without a matching beginPdfForm')
-    const ops = this.currentOps
-    this.currentOps = this.opsStack.pop()!
-    this.resetEmittedGraphicsState()
-    this.ctm = frame.ctm
-    this.ctmStack = frame.ctmStack
+    const ops = this.endFormStream()
     const formIndex = this.importedFormDefs.length
     this.importedFormDefs.push({ form: frame.form, ops, semanticId: frame.semanticId })
     this.currentOps.push({ type: 'formInvoke', formIndex })
   }
 
-  beginSoftMask(type: 'luminosity' | 'alpha', width: number, height: number, backdrop?: [number, number, number], transferFunction?: 'Identity' | RenderTransferFunction, x = 0, y = 0, colorSpace?: PdfProcessColorSpaceDef, isolated?: boolean, knockout?: boolean): void {
+  beginSoftMask(type: 'luminosity' | 'alpha', width: number, height: number, backdrop?: [number, number, number], transferFunction?: 'Identity' | RenderTransferFunction, x = 0, y = 0, colorSpace?: PdfProcessColorSpaceDef, isolated?: boolean, knockout?: boolean, pdfSource?: import('../types/template.js').FrameSoftMaskDef['pdfSource']): void {
     if (this.pdfaConformance === 'PDF/A-1b' || this.pdfxConformance === 'PDF/X-1a') {
       throw new Error(`${this.pdfaConformance ?? this.pdfxConformance} forbids soft masks`)
     }
-    this.opsStack.push(this.currentOps)
-    this.currentOps = []
-    this.resetEmittedGraphicsState()
-    this.capturingSoftMask = {
+    this.beginFormStream([1, 0, 0, 1, 0, 0])
+    this.softMaskStack.push({
       maskType: type === 'luminosity' ? 'Luminosity' : 'Alpha',
-      width, height, x, y, colorSpace, isolated, knockout, backdrop, transfer: transferFunction,
-    }
+      width: pdfSource?.width ?? width, height: pdfSource?.height ?? height,
+      x: pdfSource?.x ?? x, y: pdfSource?.y ?? y, colorSpace, isolated, knockout,
+      backdrop: pdfSource?.backdrop ?? backdrop, transfer: transferFunction,
+    })
   }
 
   endSoftMask(): void {
-    const cap = this.capturingSoftMask
-    if (cap === null) throw new Error('endSoftMask without a matching beginSoftMask')
-    const ops = this.currentOps
-    this.currentOps = this.opsStack.pop()!
-    this.resetEmittedGraphicsState()
-    this.capturingSoftMask = null
+    const cap = this.softMaskStack.pop()
+    if (cap === undefined) throw new Error('endSoftMask without a matching beginSoftMask')
+    const ops = this.endFormStream()
     const defIndex = this.transparencyGroupDefs.length
     this.transparencyGroupDefs.push({
       ops,
@@ -3110,14 +3209,13 @@ export class PdfBackend implements RenderBackend {
       throw new Error(`${this.pdfaConformance ?? this.pdfxConformance} forbids transparency groups`)
     }
     const flatten = transparencyForbidden
-    this.opsStack.push(this.currentOps)
-    this.currentOps = []
-    this.resetEmittedGraphicsState()
+    this.beginFormStream(flatten ? this.ctm : [1, 0, 0, 1, 0, 0])
     this.transparencyGroupStack.push({
       width, height, x: options.x ?? 0, y: options.y ?? 0,
       isolated: options.isolated,
       knockout: options.knockout,
       opacity: options.opacity,
+      singleMaskedForm: options.singleMaskedForm,
       softMask: options.hasSoftMask ? this.pendingSoftMask : null,
       flatten,
     })
@@ -3127,9 +3225,7 @@ export class PdfBackend implements RenderBackend {
   endTransparencyGroup(): void {
     const frame = this.transparencyGroupStack.pop()
     if (frame === undefined) throw new Error('endTransparencyGroup without a matching beginTransparencyGroup')
-    const ops = this.currentOps
-    this.currentOps = this.opsStack.pop()!
-    this.resetEmittedGraphicsState()
+    const ops = this.endFormStream()
     if (frame.flatten) {
       for (let i = 0; i < ops.length; i++) this.currentOps.push(ops[i]!)
       return
@@ -3139,6 +3235,7 @@ export class PdfBackend implements RenderBackend {
     this.currentOps.push({
       type: 'transparencyInvoke',
       groupIndex: defIndex,
+      singleMaskedForm: frame.singleMaskedForm,
       opacity: frame.opacity,
       softMaskIndex: frame.softMask ? frame.softMask.defIndex : -1,
       softMaskType: frame.softMask ? frame.softMask.maskType : undefined,
@@ -4532,10 +4629,12 @@ export class PdfBackend implements RenderBackend {
           const ids = def.functions.map(emitPdfFunction)
           functionEntry = `/Function ${ids.length === 1 ? `${ids[0]} 0 R` : `[${ids.map(function (id) { return `${id} 0 R` }).join(' ')}]`} `
         }
+        // Color profiles and tint functions can emit indirect streams of their own.
+        const meshColorSpace = def.colorSpace === undefined ? (def.cmyk ? '/DeviceCMYK' : '/DeviceRGB') : shadingColorSpacePdf(def.colorSpace)
         w.beginObj(meshId)
         writeStream(
           meshId, def.data,
-          `/ShadingType ${def.shadingType} /ColorSpace ${def.colorSpace === undefined ? (def.cmyk ? '/DeviceCMYK' : '/DeviceRGB') : shadingColorSpacePdf(def.colorSpace)} `
+          `/ShadingType ${def.shadingType} /ColorSpace ${meshColorSpace} `
           + `/BitsPerCoordinate ${def.bitsPerCoordinate ?? 32} /BitsPerComponent ${def.bitsPerComponent ?? 8} `
           + `${def.shadingType === 5 ? `/VerticesPerRow ${def.verticesPerRow} ` : `/BitsPerFlag ${def.bitsPerFlag ?? 8} `}/Decode [${decodeStr}] ${functionEntry}`
           + `${def.background === undefined ? (def.pdfShading?.background === undefined ? '' : `/Background [${def.pdfShading.background.map(pn).join(' ')}] `) : `/Background [${def.background.map(pn).join(' ')}] `}`
@@ -4733,7 +4832,7 @@ export class PdfBackend implements RenderBackend {
       if (img.imageMask === true) {
         extraDict = `/Subtype /Image /Width ${img.width} /Height ${img.height} /ImageMask true /BitsPerComponent 1 /Filter /${img.filter} `
       } else {
-        const cs = img.colorSpace[0] === '[' ? img.colorSpace : `/${img.colorSpace}`
+        const cs = img.sourceColorSpace !== undefined ? rawPdfValuePdf(img.sourceColorSpace) : img.colorSpace[0] === '[' ? img.colorSpace : `/${img.colorSpace}`
         extraDict = `/Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace ${cs} /BitsPerComponent ${img.bitsPerComponent} /Filter /${img.filter} `
       }
       if (img.decodeParms) extraDict += img.decodeParms + ' '
@@ -4744,6 +4843,7 @@ export class PdfBackend implements RenderBackend {
       if (intent !== undefined) extraDict += `/Intent /${intent} `
       else if (img.intent) extraDict += img.intent + ' '
       extraDict += interpolationEntry
+      if (img.sourceSoftMask !== undefined) extraDict += `/SMask ${rawPdfValuePdf(img.sourceSoftMask)} `
       if (smaskId) extraDict += `/SMask ${smaskId} 0 R `
       if (img.smaskInData !== undefined) extraDict += `/SMaskInData ${img.smaskInData} `
       const webCaptureIdentifier = webCaptureState.imageIdentifiers.get(img.imageId)
@@ -4772,6 +4872,31 @@ export class PdfBackend implements RenderBackend {
 
     }
 
+    // Keep the original codes, widths and embedded subset together. Font
+    // descriptors and CID descendants are indirect objects in the new file.
+    const writeSourceFont = (font: Record<string, PdfRawValueDef>): number => {
+      const entries: string[] = []
+      for (const key of Object.keys(font)) {
+        const value = font[key]!
+        let encoded: string
+        if (key === 'FontDescriptor' && value && typeof value === 'object' && value.kind === 'dictionary') {
+          encoded = writeSourceFont(value.entries) + ' 0 R'
+        } else if (key === 'DescendantFonts' && value && typeof value === 'object' && value.kind === 'array') {
+          encoded = '[' + value.items.map(function (child) {
+            if (!child || typeof child !== 'object' || child.kind !== 'dictionary') throw new Error('Descendant font must be a dictionary')
+            return writeSourceFont(child.entries) + ' 0 R'
+          }).join(' ') + ']'
+        } else {
+          encoded = rawPdfValuePdf(value)
+        }
+        entries.push(encodePdfName(key) + ' ' + encoded)
+      }
+      const id = alloc()
+      w.writeDeferredDict(id, entries)
+      return id
+    }
+    for (const [font, name] of this.sourceFonts) fontObjects.set(name, writeSourceFont(font))
+
     // ─── Resource dictionary string ───
     let fontEntries = ''
     for (const [name, id] of fontObjects) {
@@ -4793,7 +4918,7 @@ export class PdfBackend implements RenderBackend {
     interface TransparencyFormSlot { id: number, name: string, body: string, x: number, y: number, width: number, height: number, colorSpace?: PdfProcessColorSpaceDef, isolated: boolean, knockout: boolean }
     const transparencyFormBodies: TransparencyFormSlot[] = []
     const transparencyFormByDef = new Map<number, { id: number, name: string }>()
-    interface ImportedFormSlot { id: number, name: string, body: string, form: PdfFormXObjectDef, semanticId: number }
+    interface ImportedFormSlot { resources?: string, id: number, name: string, body: string, form: PdfFormXObjectDef, semanticId: number }
     const importedFormBodies: ImportedFormSlot[] = []
     const importedFormByDef = new Map<number, { id: number, name: string }>()
     const sourceVectorFormIds = new Array<number>(this.sourceVectorDefs.length)
@@ -4830,6 +4955,12 @@ export class PdfBackend implements RenderBackend {
       slot.body = serializeCapturedOps(def.ops)
       return ref
     }
+    const emitFormInstruction = (instruction: FormPaint['instructions'][number], commands: string[]): void => {
+      if (!/^[A-Za-z0-9*'"]+$/.test(instruction.operator)) throw new Error('Invalid PDF drawing operator')
+      const parts = instruction.operands.map(rawPdfValuePdf)
+      parts.push(instruction.operator)
+      commands.push(parts.join(' '))
+    }
     const ensureImportedForm = (defIndex: number): { id: number, name: string } => {
       const existing = importedFormByDef.get(defIndex)
       if (existing !== undefined) return existing
@@ -4840,11 +4971,34 @@ export class PdfBackend implements RenderBackend {
       importedFormByDef.set(defIndex, ref)
       const slot: ImportedFormSlot = { id, name, body: '', form: def.form, semanticId: def.semanticId }
       importedFormBodies.push(slot)
-      slot.body = serializeCapturedOps(def.ops)
+      if (def.paints) {
+        const scope = def.form.paintScope!
+        const commands: string[] = []
+        if (scope.initialMatrix) commands.push(scope.initialMatrix.map(pn).join(' ') + ' cm')
+        const objects: string[] = [rawPdfDictionaryEntries(scope.objects)]
+        for (const paint of def.paints) {
+          const count = paint.instructions.length - (paint.formIndex === undefined ? 0 : 1)
+          for (let i = 0; i < count; i++) emitFormInstruction(paint.instructions[i]!, commands)
+          if (paint.formIndex !== undefined) {
+            const child = ensureImportedForm(paint.formIndex)
+            let key = 'Form' + paint.formIndex
+            while (Object.hasOwnProperty.call(scope.objects, key)) key += '_'
+            const name = '/' + key
+            objects.push(name + ' ' + child.id + ' 0 R')
+            commands.push(name + ' Do')
+          }
+        }
+        for (const instruction of scope.tail) emitFormInstruction(instruction, commands)
+        slot.body = commands.join('\n')
+        slot.resources = '<< ' + rawPdfDictionaryEntries(scope.resources) + ' /XObject << ' + objects.join(' ') + ' >> >>'
+      } else slot.body = serializeCapturedOps(def.ops)
       return ref
     }
     const emitTransparencyInvoke = (op: TransparencyInvokeOp): string => {
-      const content = ensureTransparencyForm(op.groupIndex)
+      // A second group would composite a masked Form against the backdrop twice.
+      const content = op.singleMaskedForm
+        ? serializeCapturedOps(this.transparencyGroupDefs[op.groupIndex]!.ops)
+        : ensureTransparencyForm(op.groupIndex).name + ' Do'
       const needsCa = op.opacity != null && op.opacity < 1
       const needsMask = op.softMaskIndex >= 0
       let gsName: string | null = null
@@ -4853,7 +5007,7 @@ export class PdfBackend implements RenderBackend {
         if (needsMask) {
           const mask = ensureTransparencyForm(op.softMaskIndex)
           const bc = op.softMaskBackdrop
-          const bcStr = bc ? ` /BC [${pn(bc[0])} ${pn(bc[1])} ${pn(bc[2])}]` : ''
+          const bcStr = bc ? ` /BC [${bc.map(pn).join(' ')}]` : ''
           const trStr = op.softMaskTransfer === undefined ? ''
             : op.softMaskTransfer === 'Identity' ? ' /TR /Identity'
               : ` /TR ${ensureSoftMaskTransfer(op.softMaskTransfer)} 0 R`
@@ -4875,8 +5029,8 @@ export class PdfBackend implements RenderBackend {
           softMaskGsMap.set(key, gsName)
         }
       }
-      if (gsName) return `q ${gsName} gs ${content.name} Do Q`
-      return `q ${content.name} Do Q`
+      if (gsName) return `q ${gsName} gs ${content} Q`
+      return `q ${content} Q`
     }
     const emitFormInvoke = (op: FormInvokeOp): string => {
       const content = ensureImportedForm(op.formIndex)
@@ -5098,6 +5252,31 @@ export class PdfBackend implements RenderBackend {
     w.writeDeferredDict(resourcesId, resourceEntries)
     const resourcesRef = `${resourcesId} 0 R`
 
+    // Transparency groups must not advertise blend modes and opacity from
+    // sibling streams. Readers can use the local ExtGState dictionary to
+    // decide whether the group needs an intermediate compositing surface.
+    const formResourceRefs = new Map<string, string>([[gsEntries, resourcesRef]])
+    const commonEntries = resourceEntries.filter(function (entry) { return !entry.startsWith('/ExtGState ') })
+    const formResources = (body: string): string => {
+      // Generated gs operations are standalone lines or part of an inline group invocation.
+      const names = new Set<string>()
+      for (const match of body.matchAll(/^(?:q )?(\/GS\d+) gs\b/gm)) names.add(match[1]!)
+      let local = ''
+      for (const name of names) {
+        if (local) local += ' '
+        local += `${name} ${gsObjects.get(name)!} 0 R`
+      }
+      const existing = formResourceRefs.get(local)
+      if (existing !== undefined) return existing
+      const id = alloc()
+      const entries = commonEntries.slice()
+      if (local) entries.push(`/ExtGState << ${local} >>`)
+      w.writeDeferredDict(id, entries)
+      const ref = `${id} 0 R`
+      formResourceRefs.set(local, ref)
+      return ref
+    }
+
     // Shared Form XObjects for deduplicated content groups
     for (let i = 0; i < formXObjectDefs.length; i++) {
       const def = formXObjectDefs[i]!
@@ -5128,10 +5307,11 @@ export class PdfBackend implements RenderBackend {
       const slot = transparencyFormBodies[i]!
       const groupColorSpace = slot.colorSpace === undefined ? '/DeviceRGB' : processColorSpacePdf(slot.colorSpace)
       const groupDict = `/Group << /Type /Group /S /Transparency /CS ${groupColorSpace} /I ${slot.isolated ? 'true' : 'false'} /K ${slot.knockout ? 'true' : 'false'} >>`
+      const localResources = formResources(slot.body)
       w.beginObj(slot.id)
       writeStream(
         slot.id, encodeAscii(slot.body),
-        `/Type /XObject /Subtype /Form /BBox [${pn(slot.x)} ${pn(slot.y)} ${pn(slot.x + slot.width)} ${pn(slot.y + slot.height)}] ${groupDict} /Resources ${resourcesRef} `,
+        `/Type /XObject /Subtype /Form /BBox [${pn(slot.x)} ${pn(slot.y)} ${pn(slot.x + slot.width)} ${pn(slot.y + slot.height)}] ${groupDict} /Resources ${localResources} `,
       )
       w.endObj()
     }
@@ -5158,7 +5338,7 @@ export class PdfBackend implements RenderBackend {
       const slot = importedFormBodies[i]!
       const form = slot.form
       const b = form.bbox
-      const body = `${pn(1)} 0 0 -1 ${pn(b[0])} ${pn(b[3])} cm\n${slot.body}`
+      const body = slot.resources ? slot.body : `${pn(1)} 0 0 -1 ${pn(b[0])} ${pn(b[3])} cm\n${slot.body}`
       let extra = ''
       if (form.formType !== undefined) extra += `/FormType ${form.formType} `
       if (form.group !== undefined) extra += `/Group ${rawPdfDictionaryPdf(form.group)} `
@@ -5184,11 +5364,12 @@ export class PdfBackend implements RenderBackend {
       if (form.name !== undefined) extra += `/Name ${encodePdfName(form.name)} `
       if (form.measure !== undefined) extra += `/Measure ${rawPdfDictionaryPdf(pdfMeasurementToRaw(form.measure))} `
       if (form.pointData !== undefined) extra += `/PtData ${rawPdfValuePdf(pdfPointDataToRaw(form.pointData))} `
+      const localResources = slot.resources ?? formResources(slot.body)
       w.beginObj(slot.id)
       writeStream(
         slot.id, encodeAscii(body),
         `/Type /XObject /Subtype /Form /BBox [${b.map(pn).join(' ')}] `
-        + `/Matrix [${form.matrix.map(pn).join(' ')}] /Resources ${resourcesRef} ${extra}`,
+        + `/Matrix [${form.matrix.map(pn).join(' ')}] /Resources ${localResources} ${extra}`,
       )
       w.endObj()
     }
@@ -7249,22 +7430,24 @@ export class PdfBackend implements RenderBackend {
   }
 
   private ensureTilingPattern(paint: TilingPatternPaint): string {
-    const matrix = multiplyPaintMatrix(this.ctm as PaintMatrix, paint.matrix)
+    // Keep the tile lattice in PDF space. Reflect its contents around the
+    // cell bounds, cancelling that reflection in the placement matrix.
+    const cellFlip: PaintMatrix = [1, 0, 0, -1, 0, paint.bbox[1] + paint.bbox[3]]
+    const matrix = multiplyPaintMatrix(multiplyPaintMatrix(this.ctm as PaintMatrix, paint.matrix), cellFlip)
     const key = tilingPaintKey(paint, matrix)
     const existing = this.tilingPatternMap.get(key)
     if (existing) return existing
 
     // The cell content is produced by this backend's own drawing methods so
     // every graphic kind (colors, gradients, images) reuses the standard
-    // plumbing. Pattern space equals our top-down user space (the composed
-    // /Matrix carries the page flip), so the tracked CTM is identity while
-    // the cell ops are recorded.
+    // plumbing. Nested paints use the cell stream as their default space.
     const savedOps = this.currentOps
     const savedCtm = this.ctm
     const cellOps: PdfOp[] = []
     this.currentOps = cellOps
     this.ctm = [1, 0, 0, 1, 0, 0]
     try {
+      this.transform(...cellFlip)
       for (let g = 0; g < paint.graphics.length; g++) this.drawTilingGraphic(paint.graphics[g]!, paint)
     } finally {
       this.currentOps = savedOps
@@ -9659,12 +9842,13 @@ interface TransparencyInvokeOp {
   type: 'transparencyInvoke'
   /** Index into PdfBackend.transparencyGroupDefs for the content group. */
   groupIndex: number
+  singleMaskedForm?: boolean
   /** Group constant alpha (PDF /ca /CA), if < 1. */
   opacity?: number
   /** Index of the soft-mask source group, or -1 when there is no soft mask. */
   softMaskIndex: number
   softMaskType?: 'Luminosity' | 'Alpha'
-  softMaskBackdrop?: [number, number, number]
+  softMaskBackdrop?: number[]
   softMaskTransfer?: 'Identity' | RenderTransferFunction
 }
 
@@ -9685,6 +9869,7 @@ interface SourceVectorFormDef {
 }
 
 interface ImportedFormDef {
+  paints?: FormPaint[]
   form: PdfFormXObjectDef
   ops: PdfOp[]
   semanticId: number
@@ -9692,8 +9877,6 @@ interface ImportedFormDef {
 
 interface ImportedFormFrame {
   form: PdfFormXObjectDef
-  ctm: PdfMatrix
-  ctmStack: PdfMatrix[]
   semanticId: number
   mcidCounter: number
 }
@@ -9719,6 +9902,7 @@ interface TransparencyGroupFrame {
   isolated: boolean
   knockout: boolean
   opacity?: number
+  singleMaskedForm?: boolean
   softMask: PendingSoftMask | null
   /** PDF/A-1 and PDF/X-1a discard constant alpha without emitting a transparency Form. */
   flatten: boolean
@@ -9728,7 +9912,7 @@ interface TransparencyGroupFrame {
 interface PendingSoftMask {
   defIndex: number
   maskType: 'Luminosity' | 'Alpha'
-  backdrop?: [number, number, number]
+  backdrop?: number[]
   transfer?: 'Identity' | RenderTransferFunction
 }
 
@@ -9742,7 +9926,7 @@ interface CapturingSoftMask {
   colorSpace?: PdfProcessColorSpaceDef
   isolated?: boolean
   knockout?: boolean
-  backdrop?: [number, number, number]
+  backdrop?: number[]
   transfer?: 'Identity' | RenderTransferFunction
 }
 
@@ -9786,6 +9970,8 @@ interface ImageXObjectInfo {
   filter: string         // "DCTDecode" | "FlateDecode"
   decodeParms?: string   // PDF dict string
   decode?: string        // "/Decode [1 0 1 0 1 0 1 0]" (for CMYK inversion)
+  sourceColorSpace?: PdfRawValueDef
+  sourceSoftMask?: Extract<PdfRawValueDef, { kind: 'stream' }>
   smaskData?: Uint8Array // alpha channel (already deflated)
   smaskWidth?: number
   smaskHeight?: number
@@ -14391,8 +14577,10 @@ function samePdfGradientStopColor(first: PdfGradientStop, second: PdfGradientSto
 
 function normalizeDashArray(dash: number[] | undefined): number[] | undefined {
   if (!dash || dash.length === 0) return undefined
-  const out = dash.filter(v => Number.isFinite(v) && v > 0)
-  return out.length > 0 ? out : undefined
+  // A zero-length painted segment with a round cap is a dot. Removing
+  // the zero also reverses the painted and unpainted segments after it.
+  const out = dash.filter(v => Number.isFinite(v) && v >= 0)
+  return out.some(v => v > 0) ? out : undefined
 }
 
 function pdfBlendModeFromSvg(mode: BlendMode): string {

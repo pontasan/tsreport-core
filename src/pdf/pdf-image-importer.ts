@@ -1,3 +1,4 @@
+import { pdfPreviewDigest, deviceCmykImageToRgb } from './pdf-cmyk-image.js'
 import { encodePngRgba } from '../image/png-encoder.js'
 import { decodePng } from '../image/png-parser.js'
 import { decodeJpegSamples, decodeJpegToRgba } from '../image/jpeg-decoder.js'
@@ -6,8 +7,8 @@ import { parseIccProfile, type IccTransform } from './icc-profile-reader.js'
 import { decodeJbig2 } from '../compression/jbig2-decoder.js'
 import { parseJpegInfo } from '../image/jpeg-parser.js'
 import { PdfDocument, PdfName, PdfRef, PdfStream, PdfString, type PdfDict, type PdfValue } from './pdf-parser.js'
-import { parsePdfColorSpace, pdfColorSpaceComponents, pdfColorToRgb, type PdfColorSpace } from './pdf-colorspace.js'
-import type { PdfOpiMetadataDef, PdfRawValueDef, RenderingIntentDef } from '../types/template.js'
+import { parsePdfColorSpace, pdfColorSpaceComponents, pdfColorToRgb, pdfTintComponents, type PdfColorSpace } from './pdf-colorspace.js'
+import type { PdfCmykJpegDef, PdfSourceImageDef, PdfOpiMetadataDef, PdfRawValueDef, RenderingIntentDef } from '../types/template.js'
 import {
   pdfMeasurementFromRaw,
   pdfPointDataFromRaw,
@@ -17,6 +18,8 @@ import {
 import { validatePdfOpiMetadata } from './pdf-opi.js'
 
 export interface ImportedPdfImageData {
+  pdfCmykJpeg?: PdfCmykJpegDef
+  pdfSourceImage?: PdfSourceImageDef
   bytes: Uint8Array
   extension: 'jpg' | 'png'
   intent: RenderingIntentDef | null
@@ -110,7 +113,27 @@ function importPdfImage(doc: PdfDocument, stream: PdfStream, fillColor: string, 
         if (colorKey !== null) applyColorKeyMask(rgba, image.samples, image.componentCount, image.bitDepth, colorKey)
         if (maskValue instanceof PdfStream) applyExplicitMask(doc, maskValue, rgba, image.width, image.height)
       }
-      return imageResult(encodePngRgba(image.width, image.height, rgba), 'png', intent, interpolate, alternates, opi, measure, pointData)
+      const result = imageResult(encodePngRgba(image.width, image.height, rgba), 'png', intent, interpolate, alternates, opi, measure, pointData)
+      if (colorSpace.kind === 'icc' && maskValue === null && smaskValue === null && jpegDecode === null && colorTransform === undefined) {
+        result.pdfSourceImage = {
+          data: jpegBytes.slice(), filter: 'DCTDecode', width: image.width, height: image.height,
+          bitsPerComponent: image.bitDepth, colorSpace: rawPdfValue(doc, colorSpaceValue, new Set<object>()),
+          previewDigest: pdfPreviewDigest(result.bytes),
+        }
+      }
+      // Keep soft masks at their native resolution. The preview alpha is sampled on the JPEG grid.
+      if (colorSpace.kind === 'cmyk' && maskValue === null && deviceCmykTransform === undefined) {
+        result.pdfCmykJpeg = {
+          data: jpegBytes.slice(), previewDigest: pdfPreviewDigest(result.bytes),
+          decode: jpegDecode ?? undefined, colorTransform,
+        }
+        if (smaskValue instanceof PdfStream) {
+          result.pdfCmykJpeg.softMask = {
+            kind: 'stream', entries: rawPdfDictionary(doc, smaskValue.dict, new Set<object>()), data: smaskValue.raw.slice(),
+          }
+        }
+      }
+      return result
     }
     return imageResult(jpegBytes, 'jpg', intent, interpolate, alternates, opi, measure, pointData)
   }
@@ -176,7 +199,10 @@ function importPdfImage(doc: PdfDocument, stream: PdfStream, fillColor: string, 
       throw new Error('PDF import error: JPXDecode image filter must be terminal')
     }
     const jpxBytes = decodeImageFiltersBeforeTerminalDct(doc, stream, filters, jpxIndex)
-    const image = decodeJpx(jpxBytes)
+    const dictionaryColorSpaceValue = doc.resolve(dict.get('ColorSpace') ?? null)
+    const dictionaryColorSpace = dictionaryColorSpaceValue === null ? null : parseColorSpace(doc, dictionaryColorSpaceValue)
+    const indexed = dictionaryColorSpace?.kind === 'indexed'
+    const image = decodeJpx(jpxBytes, indexed)
     const declaredWidth = requiredPositiveInteger(doc, dict, 'Width')
     const declaredHeight = requiredPositiveInteger(doc, dict, 'Height')
     if (declaredWidth !== image.width || declaredHeight !== image.height) throw new Error('PDF import error: JPXDecode dimensions do not match the image dictionary')
@@ -202,9 +228,7 @@ function importPdfImage(doc: PdfDocument, stream: PdfStream, fillColor: string, 
     const toUnit = function (sample: number, component: number): number { return toByte(sample, component) / 255 }
     const colors = image.colorChannels
     const alpha = image.alphaChannel
-    const dictionaryColorSpaceValue = doc.resolve(dict.get('ColorSpace') ?? null)
     if (imageMask && dictionaryColorSpaceValue !== null) throw new Error('PDF import error: image masks must not specify ColorSpace')
-    const dictionaryColorSpace = dictionaryColorSpaceValue === null ? null : parseColorSpace(doc, dictionaryColorSpaceValue)
     if (dictionaryColorSpace !== null && pdfColorSpaceComponents(dictionaryColorSpace) !== colors.length) {
       throw new Error('PDF import error: JPXDecode color channels do not match the image dictionary ColorSpace')
     }
@@ -225,17 +249,16 @@ function importPdfImage(doc: PdfDocument, stream: PdfStream, fillColor: string, 
         rgba[i * 4 + 3] = (maskDecode ? sample === 1 : sample === 0) ? 255 : 0
         continue
       }
-      const values = colors.map(function (channel) { return toUnit(px[i * n + channel]!, channel) })
+      const values = indexed
+        ? [px[i * n + colors[0]!]!]
+        : colors.map(function (channel) { return toUnit(px[i * n + channel]!, channel) })
       let embeddedAlpha = smaskInData === 0 || alpha === null ? 1 : toUnit(px[i * n + alpha]!, alpha)
       if (smaskInData === 2 && image.premultipliedAlpha && embeddedAlpha > 0) {
         for (let component = 0; component < values.length; component++) values[component] = clamp01(values[component]! / embeddedAlpha)
       }
       const externalAlpha = applySoftMaskToComponents(values, softMask, i)
       if (dictionaryColorSpace !== null) {
-        const rgb = pdfColorToRgb(doc, dictionaryColorSpace, values, intent ?? undefined, blackPointCompensation, deviceCmykTransform)
-        rgba[i * 4] = Math.round(rgb[0] * 255)
-        rgba[i * 4 + 1] = Math.round(rgb[1] * 255)
-        rgba[i * 4 + 2] = Math.round(rgb[2] * 255)
+        writePdfColor(doc, rgba, i * 4, dictionaryColorSpace, values, intent, blackPointCompensation, deviceCmykTransform)
       } else if (icc !== null) {
         const rgb = icc.toRgb(values, intent ?? undefined, blackPointCompensation)
         rgba[i * 4] = Math.round(rgb[0] * 255)
@@ -272,7 +295,18 @@ function importPdfImage(doc: PdfDocument, stream: PdfStream, fillColor: string, 
       }
     }
     if (softMask === null && smaskInData === 0 && maskValue instanceof PdfStream) applyExplicitMask(doc, maskValue, rgba, image.width, image.height)
-    return imageResult(encodePngRgba(image.width, image.height, rgba), 'png', intent, interpolate, alternates, opi, measure, pointData)
+    const result = imageResult(encodePngRgba(image.width, image.height, rgba), 'png', intent, interpolate, alternates, opi, measure, pointData)
+    // Sampling the alpha channel on the preview grid loses independent mask detail.
+    if (smaskValue instanceof PdfStream && dictionaryColorSpaceValue !== null && maskValue === null
+      && (requiredPositiveInteger(doc, smaskValue.dict, 'Width') !== image.width || requiredPositiveInteger(doc, smaskValue.dict, 'Height') !== image.height)) {
+      result.pdfSourceImage = {
+        data: jpxBytes.slice(), filter: 'JPXDecode', width: image.width, height: image.height,
+        bitsPerComponent: image.componentBitDepths[0]!, colorSpace: rawPdfValue(doc, dictionaryColorSpaceValue, new Set<object>()),
+        softMask: { kind: 'stream', entries: rawPdfDictionary(doc, smaskValue.dict, new Set<object>()), data: smaskValue.raw.slice() },
+        previewDigest: pdfPreviewDigest(result.bytes),
+      }
+    }
+    return result
   }
 
   const width = requiredPositiveInteger(doc, dict, 'Width')
@@ -918,7 +952,19 @@ function writeIndexedColor(doc: PdfDocument, rgba: Uint8Array, pos: number, colo
 }
 
 function writePdfColor(doc: PdfDocument, rgba: Uint8Array, pos: number, colorSpace: PdfColorSpace, components: number[], intent: RenderingIntentDef | null, blackPointCompensation: boolean, deviceCmykTransform?: IccTransform): void {
-  const rgb = pdfColorToRgb(doc, colorSpace, components, intent ?? undefined, blackPointCompensation, deviceCmykTransform)
+  if (colorSpace.kind === 'indexed') {
+    const index = Math.max(0, Math.min(colorSpace.high, Math.round(components[0]!)))
+    writeIndexedColor(doc, rgba, pos, colorSpace, index, intent, blackPointCompensation, deviceCmykTransform)
+    return
+  }
+  if (colorSpace.kind === 'deviceN' || colorSpace.kind === 'separation') {
+    const tint = pdfTintComponents(doc, colorSpace, components)
+    writePdfColor(doc, rgba, pos, colorSpace.alternate, tint, intent, blackPointCompensation, deviceCmykTransform)
+    return
+  }
+  const rgb = colorSpace.kind === 'cmyk' && deviceCmykTransform === undefined
+    ? deviceCmykImageToRgb(components)
+    : pdfColorToRgb(doc, colorSpace, components, intent ?? undefined, blackPointCompensation, deviceCmykTransform)
   rgba[pos] = Math.round(rgb[0] * 255)
   rgba[pos + 1] = Math.round(rgb[1] * 255)
   rgba[pos + 2] = Math.round(rgb[2] * 255)

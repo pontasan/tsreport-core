@@ -7,6 +7,7 @@
  * control, and generates render instructions as a composite tree structure.
  */
 
+import { formContentDigest } from '../pdf/pdf-form-paint.js'
 import type {
   ReportTemplate, DataSource, BandDef, ElementDef,
   StyleDef, VariableDef, GroupDef, Expression, ReportContext,
@@ -2503,6 +2504,7 @@ export class LayoutEngine {
       case 'path': {
         const coords = new Float32Array(node.coords)
         const pdfSourceVector = node.pdfSourceVector === undefined ? undefined : {
+          textRun: movePdfSourceText(node.pdfSourceVector.textRun, 0, offsetY),
           definitions: node.pdfSourceVector.definitions,
           instances: node.pdfSourceVector.instances.map(function (instance) {
             const matrix = instance.matrix
@@ -3311,7 +3313,9 @@ export class LayoutEngine {
       node = wrapper
     }
 
-    return this.wrapOptionalContent(node, elem)
+    const rendered = this.wrapOptionalContent(node, elem)
+    if (elem.pdfPaint) rendered.pdfPaint = elem.pdfPaint
+    return rendered
   }
 
   private wrapOptionalContent(node: RenderNode, elem: ElementDef): RenderNode {
@@ -3875,7 +3879,9 @@ export class LayoutEngine {
   }
 
   private renderPathElement(elem: PathDef): RenderPath {
-    const parsed = elem.pdfSourceVector === undefined
+    const source = elem.pdfSourceVector
+    const vector = source?.sourcePath !== undefined && source.sourcePath !== elem.d ? undefined : source
+    const parsed = vector === undefined
       ? parseSvgPath(elem.d)
       : { commands: new Uint8Array(), coords: new Float32Array() }
     const coords = new Float32Array(parsed.coords.length)
@@ -3909,14 +3915,17 @@ export class LayoutEngine {
       type: 'path',
       commands: parsed.commands,
       coords,
-      pdfSourceVector: elem.pdfSourceVector === undefined ? undefined : {
-        definitions: elem.pdfSourceVector.definitions.map(function (definition) {
+      pdfSourceVector: vector === undefined ? undefined : {
+        textRun: affineTransform === undefined
+          ? movePdfSourceText(vector.textRun, elem.x, elem.y)
+          : vector.textRun,
+        definitions: vector.definitions.map(function (definition) {
           return {
             commands: new Uint8Array(definition.commands),
             coords: new Float32Array(definition.coords),
           }
         }),
-        instances: elem.pdfSourceVector.instances.map(function (instance) {
+        instances: vector.instances.map(function (instance) {
           const matrix = instance.matrix
           return {
             definitionIndex: instance.definitionIndex,
@@ -3984,6 +3993,8 @@ export class LayoutEngine {
       ? undefined
       : this.resourceResolver.resolveImageAlternates(elem.alternates)
     const pdfImageFlags = {
+      pdfCmykJpeg: elem.pdfCmykJpeg,
+      pdfSourceImage: elem.pdfSourceImage,
       renderingIntent: elem.renderingIntent,
       interpolate: elem.interpolate,
       alternates,
@@ -4143,6 +4154,7 @@ export class LayoutEngine {
       }
       group.softMask = {
         type: elem.softMask.type,
+        pdfSource: elem.softMask.pdfSource,
         colorSpace: elem.softMask.colorSpace,
         isolated: elem.softMask.isolated,
         knockout: elem.softMask.knockout,
@@ -4178,6 +4190,13 @@ export class LayoutEngine {
       pending.elemY += elem.y
     }
 
+    const scope = elem.pdfForm?.paintScope
+    if (scope && group.pdfForm) {
+      const paintScope = scope.digest === formContentDigest(elem.elements ?? [])
+        ? { ...scope, digest: formContentDigest(group.children) }
+        : undefined
+      group.pdfForm = { ...group.pdfForm, paintScope }
+    }
     return group
   }
 
@@ -5349,6 +5368,12 @@ function renderPathPoint(node: RenderPath, index: number): [number, number] {
   const matrix = node.affineTransform
   if (matrix === undefined) return [x, y]
   return [matrix[0] * x + matrix[2] * y + matrix[4], matrix[1] * x + matrix[3] * y + matrix[5]]
+}
+
+function movePdfSourceText(run: import('../types/template.js').PdfSourceTextRunDef | undefined, dx: number, dy: number): import('../types/template.js').PdfSourceTextRunDef | undefined {
+  if (run === undefined) return undefined
+  const m = run.matrix
+  return { ...run, matrix: [m[0], m[1], m[2], m[3], m[4] + dx, m[5] + dy] }
 }
 
 function sourceVectorVerticalBounds(node: RenderPath): { top: number, bottom: number } {

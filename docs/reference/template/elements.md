@@ -24,6 +24,7 @@ type ElementDef = FormFieldDef | StaticTextDef | TextFieldDef | LineDef | Rectan
 ```text
 // Properties common to all elements. All coordinates and dimensions are in pt.
 interface ElementBase {
+  pdfPaint?: PdfFormPaintDef;
   /** Stable identifier used to locate and modify this element before layout. */
   id?: string;
   /** X coordinate within the parent band/container (pt) */

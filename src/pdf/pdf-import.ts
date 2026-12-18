@@ -12,6 +12,8 @@
  * - Output is PDF 1.7 with a single classic xref table
  */
 
+import { PdfContentLexer } from './content-lexer.js'
+import { serializePdfValue } from './pdf-serializer.js'
 import {
   PdfDocument, parsePdf, PdfName, PdfRef, PdfStream, PdfString,
   type PdfDict, type PdfValue,
@@ -220,7 +222,7 @@ class PdfObjectCopier {
   /** Old object number → new object number (NULL_OBJECT_ID = resolved to null) */
   private readonly map = new Map<number, number>()
 
-  constructor(src: PdfDocument, writer: PdfOutputWriter) {
+  constructor(src: PdfDocument, writer: PdfOutputWriter, private readonly drawing?: DrawingCompiler) {
     this.src = src
     this.writer = writer
   }
@@ -266,18 +268,23 @@ class PdfObjectCopier {
   }
 
   /** Recursively copy a value, repointing indirect references to new object numbers */
-  private translateValue(value: PdfValue): PdfValue {
+  translateValue(value: PdfValue): PdfValue {
     if (value instanceof PdfRef) {
       return this.translateRef(value)
     }
     if (value instanceof PdfStream) {
+      const subtype = this.drawing && this.src.resolve(value.dict.get('Subtype') ?? null)
+      const program = this.drawing && ((subtype instanceof PdfName && subtype.name === 'Form')
+        || this.src.resolve(value.dict.get('PatternType') ?? null) === 1)
       const dict: PdfDict = new Map()
       for (const [key, v] of value.dict) {
         // /Length is recomputed from the raw data length at serialization time
         // (also prevents dragging in a copy of an indirect-reference Length)
         if (key === 'Length') continue
+        if (program && (key === 'Filter' || key === 'DecodeParms' || key === 'DL')) continue
         dict.set(key, this.translateValue(v))
       }
+      if (program) return new PdfStream(dict, this.drawing!.compile(this.src.decodeStream(value)))
       return new PdfStream(dict, value.raw)
     }
     if (Array.isArray(value)) {
@@ -467,4 +474,84 @@ function formatPdfNumber(n: number): string {
   if (end > 0 && s[end - 1] === '.') end--
   s = s.substring(0, end)
   return s.length === 0 || s === '-' ? '0' : s
+}
+
+/** Re-encode operands by value, including binary strings and inline image samples. */
+class DrawingCompiler {
+  operations = 0
+  streams = 0
+
+  compile(bytes: Uint8Array): Uint8Array {
+    const lexer = new PdfContentLexer(bytes)
+    const parts: string[] = []
+    const args: PdfValue[] = []
+    this.streams++
+    for (;;) {
+      const token = lexer.next()
+      if (token.type === 'eof') break
+      if (token.type === 'object') {
+        args.push(token.value)
+        continue
+      }
+      this.operations++
+      if (token.type === 'inlineImage') {
+        if (args.length) throw new Error('PDF drawing error: operands before BI')
+        parts.push('BI\n')
+        for (const [key, value] of token.dict) parts.push(serializeName(key), ' ', serializePdfValue(value), '\n')
+        parts.push('ID\n')
+        for (let i = 0; i < token.data.length; i += 8192) {
+          parts.push(String.fromCharCode(...token.data.subarray(i, i + 8192)))
+        }
+        parts.push('\nEI\n')
+      } else {
+        for (const arg of args) parts.push(serializePdfValue(arg), ' ')
+        parts.push(token.value, '\n')
+        args.length = 0
+      }
+    }
+    if (args.length) throw new Error('PDF drawing error: unterminated operands')
+    return encodeLatin1(parts.join(''))
+  }
+}
+
+/** Single-page drawing only. Reconstruct the page tree and all painting streams,
+ * including nested Forms and tiling patterns. Fonts and raster resources retain
+ * their native encodings. Annotation appearances are outside the page program. */
+export function rebuildPageDrawing(doc: PdfDocument, page: CollectedPage, contents: Uint8Array): {
+  pdf: Uint8Array, operations: number, streams: number
+} {
+  const compiler = new DrawingCompiler()
+  const writer = new PdfOutputWriter()
+  const catalog = writer.alloc()
+  const pages = writer.alloc()
+  const leaf = writer.alloc()
+  const content = writer.alloc()
+  const resources = new PdfObjectCopier(doc, writer, compiler)
+  resources.preRegister(page.ref.num, leaf)
+  const root: PdfDict = new Map()
+  root.set('Type', new PdfName('Catalog'))
+  root.set('Pages', new PdfRef(pages, 0))
+  const layers = doc.getCatalog().get('OCProperties')
+  if (layers !== undefined) root.set('OCProperties', resources.translateValue(layers))
+  writer.setObject(catalog, root)
+  const tree: PdfDict = new Map()
+  tree.set('Type', new PdfName('Pages'))
+  tree.set('Kids', [new PdfRef(leaf, 0)])
+  tree.set('Count', 1)
+  writer.setObject(pages, tree)
+  const drawing: PdfDict = new Map()
+  drawing.set('Type', new PdfName('Page'))
+  drawing.set('Parent', new PdfRef(pages, 0))
+  drawing.set('Contents', new PdfRef(content, 0))
+  drawing.set('MediaBox', resources.translateValue(page.mediaBox))
+  if (page.cropBox !== null) drawing.set('CropBox', resources.translateValue(page.cropBox))
+  if (page.rotate !== null) drawing.set('Rotate', resources.translateValue(page.rotate))
+  if (page.resources !== null) drawing.set('Resources', resources.translateValue(page.resources))
+  for (const key of ['Group', 'UserUnit']) {
+    const value = page.dict.get(key)
+    if (value !== undefined) drawing.set(key, resources.translateValue(value))
+  }
+  writer.setObject(leaf, drawing)
+  writer.setObject(content, new PdfStream(new Map(), compiler.compile(contents)))
+  return { pdf: writer.serialize(catalog), operations: compiler.operations, streams: compiler.streams }
 }

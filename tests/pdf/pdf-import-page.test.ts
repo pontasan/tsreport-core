@@ -12,7 +12,7 @@ import { decodeJpx } from '../../src/compression/jpx-decoder.js'
 import { pdfToText } from '../renderer/pdf-test-utils.js'
 import { parsePdf, type PdfDict } from '../../src/pdf/pdf-parser.js'
 import { simpleFontGlyphName } from '../../src/pdf/pdf-encoding.js'
-import { generateCmykIccProfile } from '../../src/renderer/icc-profile.js'
+import { generateCmykIccProfile, generateSRGBIccProfile } from '../../src/renderer/icc-profile.js'
 
 const FIXTURES = join(__dirname, '..', 'fixtures', 'fonts')
 let font: Font
@@ -37,6 +37,80 @@ beforeAll(() => {
 })
 
 describe('PDF page importer', () => {
+  function layoutPaints(page: ReturnType<typeof importPdfPage>) {
+    return createReport({
+      page: { width: page.width, height: page.height },
+      bands: { details: [{ height: page.height, elements: page.elements }] },
+    }, { rows: [{}] }, { resources: { images: page.images } })
+  }
+
+  function exportPaints(report: ReturnType<typeof layoutPaints>) {
+    return importPdfPage(renderToPdf(report, { fonts: {}, images: report.images }), 0)
+  }
+
+  it('binds native paints to editable paths and invalidates edited nested Forms', () => {
+    const page = importPdfPage(buildNestedFormPdf(false), 0, { preserveFormPaints: true })
+    const path = collectPaths(page.elements)[0]!
+    expect(path.pdfPaint?.map(op => op.operator)).toEqual(['rg', 're', 'f'])
+    expect(collectPaths(exportPaints(layoutPaints(page)).elements)[0]!.fill).toBe('#0000ff')
+    path.fill = '#ff0000'
+    expect(collectPaths(exportPaints(layoutPaints(page)).elements)[0]!.fill).toBe('#ff0000')
+  })
+
+  it('respects deletion and render-tree edits after layout', () => {
+    const page = importPdfPage(buildContentPdf('1 0 0 rg 10 10 8 8 re f 0 0 1 rg 30 10 8 8 re f'), 0, { preserveFormPaints: true })
+    const frame = page.elements[0] as FrameDef
+    expect(frame.pdfForm?.paintScope?.count).toBe(2)
+    const report = layoutPaints(page)
+    function recolor(nodes: typeof report.pages[number]['children']): void {
+      for (const node of nodes) {
+        if (node.type === 'group') recolor(node.children)
+        if (node.type === 'path') node.fill = '#00ff00'
+      }
+    }
+    recolor(report.pages[0]!.children)
+    expect(collectPaths(exportPaints(report).elements).map(path => path.fill)).toEqual(['#00ff00', '#00ff00'])
+    frame.elements!.shift()
+    expect(collectPaths(exportPaints(layoutPaints(page)).elements).map(path => path.fill)).toEqual(['#0000ff'])
+  })
+
+  it('uses replacement image bytes even when the imported geometry is unchanged', () => {
+    const src = buildImagePlacementPdf(zlibDeflate(new Uint8Array([0, 0, 255, 255, 0, 0])), '20 0 0 10 10 20 cm /Im1 Do')
+    const page = importPdfPage(src, 0, { preserveFormPaints: true })
+    const report = layoutPaints(page)
+    const id = collectImages(page.elements)[0]!.source!
+    report.images![id] = encodePngRgba(1, 1, new Uint8Array([12, 34, 56, 255]))
+    const result = exportPaints(report)
+    const image = collectImages(result.elements)[0]!
+    expect(Array.from(decodePng(result.images[image.source!]!).pixels)).toEqual([12, 34, 56, 255])
+  })
+
+  it('recompiles nested Form programs and keeps their resource scopes', () => {
+    const pdf = PdfImporter.open(buildNestedFormPdf(false))
+    const drawing = pdf.rebuildPageDrawing(0)
+    expect(drawing.streams).toBe(3)
+    expect(drawing.operations).toBe(5)
+    expect(importPdfPage(drawing.pdf, 0).elements).toEqual(pdf.importPage(0).elements)
+    expect(() => pdf.rebuildPageDrawing(1)).toThrow(/out of range/)
+  })
+
+  it('rebuilds coded strings and inline image data without carrying source syntax', () => {
+    const input = buildSimpleFontStreamPdf('BT /F1 12 Tf (AB) Tj ET % discarded comment\nBI /W 1 /H 1 /CS /RGB /BPC 8 ID ABC EI')
+    const result = PdfImporter.open(input).rebuildPageDrawing(0)
+    const source = new TextDecoder('latin1').decode(result.pdf)
+    expect(source).not.toContain('discarded comment')
+    expect(source).toContain('<4142> Tj')
+    expect(result.operations).toBe(5)
+    const page = importPdfPage(result.pdf, 0)
+    expect(collectStaticTexts(page.elements)[0]!.text).toBe('AB')
+    const image = collectImages(page.elements)[0]!
+    expect(Array.from(decodePng(page.images[image.source!]!).pixels)).toEqual([65, 66, 67, 255])
+  })
+
+  it('rejects incomplete operand lists in drawing programs', () => {
+    expect(() => PdfImporter.open(buildContentPdf('0 0 5')).rebuildPageDrawing(0)).toThrow(/unterminated operands/)
+  })
+
   it('interprets PDF/X DeviceCMYK through the OutputIntent A2B transform', () => {
     const profile = constantA2bClut(generateCmykIccProfile(), [255, 128, 128])
     const backend = new PdfBackend({
@@ -530,6 +604,21 @@ describe('PDF page importer', () => {
     expect(path).toMatchObject({ x: 10, y: 80, width: 20, height: 10, fill: '#ff0000' })
   })
 
+  it.each([
+    '0 0 m 40 40 l 40 39.999 l 40 0 l 39.999 0 l h',
+    '0 0 m 40 40 l 40 0 l 0 40 l h',
+    '0 0 m 0 40 l 40 40 l 0 0 l h',
+  ])('retains a nonrectangular clip even when vertices lie at box corners: %s', (path) => {
+    const page = importPdfPage(buildSimpleFontStreamPdf(path + ' W n 0 0 40 40 re f'), 0)
+    expect(collectFrames(page.elements)[0]!.clipPath?.d).toContain('Z')
+  })
+
+  it('retains a clip that cuts the stroke but contains the path centerline', () => {
+    const page = importPdfPage(buildSimpleFontStreamPdf('0 0 40 40 re W n 4 w 1 1 38 38 re S'), 0)
+    expect(collectFrames(page.elements)[0]!.clipPath?.d).toContain('Z')
+    expect(collectPaths(page.elements)[0]!.strokeWidth).toBe(4)
+  })
+
   it('drops rectangular clips that fully contain the painted element', () => {
     // Near-page-size clip must not wrap the contained rectangle in a frame
     const pageStream = '2 2 96 96 re W n 1 0 0 rg 10 10 20 20 re f'
@@ -605,9 +694,58 @@ describe('PDF page importer', () => {
     expect(path.fillOpacity).toBeCloseTo((128 / 255) * (128 / 255), 5)
   })
 
+  it('starts a soft mask after grouping preceding paints with device parameters', () => {
+    const input = buildRealSoftMaskWithTransferPdf(
+      '/Device gs 0 0 1 1 re f 2 2 1 1 re f q /GS1 gs 0 0 10 10 re f Q 5 5 2 2 re f',
+    )
+    const page = importPdfPage(input, 0)
+    const masks = collectFrames(page.elements).filter(f => f.softMask !== undefined)
+    expect(masks).toHaveLength(1)
+    expect(collectPaths(masks[0]!.elements)).toHaveLength(1)
+    expect(masks[0]).toMatchObject({ width: 10, height: 10, softMask: { type: 'luminosity' } })
+    expect(collectPaths(page.elements)).toHaveLength(4)
+  })
+
+  it('resumes the outer mask after a temporary device change or mask reset', () => {
+    const input = buildRealSoftMaskWithTransferPdf(
+      '/GS1 gs 0 0 1 1 re f q /Device gs 1 0 2 1 re f Q q /Clear gs 3 0 3 1 re f Q 6 0 4 1 re f',
+    )
+    const page = importPdfPage(input, 0)
+    const masks = collectFrames(page.elements).filter(f => f.softMask !== undefined)
+    expect(masks.map(f => f.width)).toEqual([1, 2, 4])
+    expect(collectPaths(page.elements).map(p => p.width)).toEqual([1, 2, 3, 4])
+  })
+
+  it.each([
+    { clip: '', x: -2, y: -3 },
+    { clip: '3 4 3 2 re W n ', x: -3, y: -4 },
+  ])('keeps mask bounds and native backdrop on a single transparency Form with clip "$clip"', ({ clip, x, y }) => {
+    const paint = '0 0 0 1 k 2 3 5 4 re f'
+    const mask = '0.3 g 0 0 5 10 re f 0.8 g 5 0 5 10 re f'
+    const content = '/GS1 gs ' + clip + '/Fx Do'
+    const input = buildObjectsPdf([
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+      '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+      '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /ExtGState << /GS1 5 0 R >> /XObject << /Fx 7 0 R >> >> /Contents 4 0 R >>\nendobj\n',
+      `4 0 obj\n<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n`,
+      '5 0 obj\n<< /Type /ExtGState /SMask << /S /Luminosity /BC [0 0 0 1] /G 6 0 R >> >>\nendobj\n',
+      `6 0 obj\n<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Group << /S /Transparency /CS /DeviceCMYK >> /Length ${mask.length} >>\nstream\n${mask}\nendstream\nendobj\n`,
+      `7 0 obj\n<< /Type /XObject /Subtype /Form /BBox [2 3 7 7] /Group << /S /Transparency /CS /DeviceCMYK >> /Length ${paint.length} >>\nstream\n${paint}\nendstream\nendobj\n`,
+    ])
+    const page = importPdfPage(input, 0)
+    const frame = collectFrames(page.elements).find(f => f.softMask !== undefined)!
+    expect(frame.softMask!.pdfSource).toEqual({ x, y, width: 10, height: 10, backdrop: [0, 0, 0, 1] })
+    const output = pdfToText(renderToPdf(createReport({
+      page: { width: 100, height: 100 }, bands: { details: [{ height: 100, elements: page.elements }] },
+    }, { rows: [{}] }), { fonts: {} }))
+    expect(output).toContain('/BC [0 0 0 1]')
+    expect(output).toContain(`/BBox [${x} ${y} ${x + 10} ${y + 10}]`)
+    expect(output.match(/\/S \/Transparency\b/g)).toHaveLength(2)
+  })
+
   it('captures a per-pixel ExtGState soft mask transfer function and re-emits /TR', () => {
     const page = importPdfPage(buildRealSoftMaskWithTransferPdf(), 0)
-    const frame = page.elements.find((e): e is Extract<ElementDef, { type: 'frame' }> => e.type === 'frame')
+    const frame = collectFrames(page.elements).find(f => f.softMask !== undefined)
     expect(frame?.softMask?.type).toBe('luminosity')
     const transfer = frame!.softMask!.transferFunction!
     expect(transfer).toMatchObject({ functionType: 2, exponent: 2 })
@@ -619,11 +757,34 @@ describe('PDF page importer', () => {
       bands: { details: [{ height: page.height, elements: page.elements }] },
     }, { rows: [{}] }), { fonts: {} })
     const reimported = importPdfPage(pdf, 0)
-    const reframe = reimported.elements.find((e): e is Extract<ElementDef, { type: 'frame' }> =>
-      e.type === 'frame' && (e as { softMask?: unknown }).softMask !== undefined)
+    const reframe = collectFrames(reimported.elements).find(f => f.softMask !== undefined)
     const reTransfer = reframe!.softMask!.transferFunction!
     expect(reTransfer).toMatchObject({ functionType: 2, exponent: 2 })
     expect(evaluateTransferFunctionDef(reTransfer, 0.5)).toBeCloseTo(0.25, 5)
+  })
+
+  it('lets an image SMask override the graphics-state mask for that image alone', () => {
+    const page = importPdfPage(buildImageMaskOverridePdf('0.3 g 0 0 5 10 re f 0.8 g 5 0 5 10 re f'), 0)
+    expect(page.elements).toMatchObject([
+      { type: 'frame', softMask: { type: 'luminosity' } },
+      { type: 'image', opacity: 0.6 },
+      { type: 'frame', softMask: { type: 'luminosity' } },
+    ])
+    const frames = page.elements.filter((e) => e.type === 'frame')
+    for (const frame of frames) {
+      expect(frame.x + frame.softMask!.elements[0]!.x).toBeCloseTo(0)
+      expect(frame.y + frame.softMask!.elements[0]!.y).toBeCloseTo(90)
+    }
+    const image = collectImages(page.elements)[0]!
+    expect(decodePng(page.images[image.source!]!).pixels[3]).toBe(128)
+  })
+
+  it('retains fill opacity but ignores constant mask alpha on a soft-masked image', () => {
+    const page = importPdfPage(buildImageMaskOverridePdf('0.5 g 0 0 10 10 re f'), 0)
+    expect(page.elements[1]).toMatchObject({ type: 'image', opacity: 0.6 })
+    const paths = collectPaths(page.elements)
+    expect(paths).toHaveLength(2)
+    for (const path of paths) expect(path.fillOpacity).toBeCloseTo(0.6 * 128 / 255, 5)
   })
 
   it('imports constant image luminosity ExtGState soft mask dictionaries as opacity', () => {
@@ -732,6 +893,17 @@ describe('PDF page importer', () => {
     expect(page.elements.filter(e => e.type === 'path').length).toBeGreaterThan(0)
   })
 
+  it('paints outlines independently of ToUnicode while validating the mapping on extraction', () => {
+    const invalid = stream('1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <41> <0041> endbfchar')
+    const hex = hex4(font.getGlyphId(0x41))
+    const bytes = buildEmbeddedCmapType0Pdf(hex, invalid)
+    expect(() => importPdfPage(bytes, 0)).toThrow(/mapping source is outside/)
+    const outlines = (pdf: Uint8Array) => collectPaths(importPdfPage(pdf, 0, { outlineText: true }).elements)
+    const expected = outlines(buildEmbeddedCmapType0Pdf(hex))
+    expect(expected.length).toBeGreaterThan(0)
+    expect(outlines(bytes)).toEqual(expected)
+  })
+
   it('imports Type0 glyphs as outline paths when there is no ToUnicode AND no embedded cmap', () => {
     // An embedded subset with neither /ToUnicode nor a 'cmap' carries no Unicode
     // (common in real PDFs). Rather than throwing, the run is imported as glyph
@@ -809,6 +981,153 @@ describe('PDF page importer', () => {
     const image = collectImages(page.elements)[0]
     expect(image).toMatchObject({ type: 'image', x: 25, y: 35, width: 60, height: 40, source: 'img0.jpg', scaleMode: 'fillFrame' })
     expect(page.images['img0.jpg']).toEqual(jpeg)
+  })
+
+  it.each(['cmyk-adobe.jpg', 'cmyk-plain.jpg'])('retains PDF CMYK samples and Decode semantics for %s', (name) => {
+    const jpeg = new Uint8Array(readFileSync(join(FIXTURES, '..', 'images', name)))
+    for (const entries of ['', '/Decode [1 0 1 0 1 0 1 0] /DecodeParms << /ColorTransform 0 >>']) {
+      const input = buildTerminalImagePdf('DCTDecode', jpeg, 24, 4, '/BitsPerComponent 8 /ColorSpace /DeviceCMYK ' + entries)
+      const page = importPdfPage(input, 0)
+      const image = collectImages(page.elements)[0]!
+      expect(image.pdfCmykJpeg?.data).toEqual(jpeg)
+      const preview = decodePng(page.images[image.source!]!)
+      expect(preview.width).toBe(24)
+      const report = createReport({
+        page: { width: 100, height: 100 }, bands: { details: [{ height: 100, elements: page.elements }] },
+      }, { rows: [{}] }, { resources: { images: page.images } })
+      const output = renderToPdf(report, { fonts: {}, images: report.images })
+      const second = importPdfPage(output, 0)
+      const reimport = collectImages(second.elements)[0]!
+      expect(reimport.pdfCmykJpeg).toEqual(image.pdfCmykJpeg)
+      expect(second.images[reimport.source!]).toEqual(page.images[image.source!])
+      const replacement = encodePngRgba(1, 1, new Uint8Array([12, 34, 56, 255]))
+      report.images![image.source!] = replacement
+      const edited = renderToPdf(report, { fonts: {}, images: report.images })
+      expect(pdfToText(edited)).not.toContain('/DCTDecode')
+    }
+  })
+
+  it('preserves an ICC JPEG until its preview is replaced', () => {
+    const jpeg = tinyDecodedJpeg()
+    const profile = binaryString(generateSRGBIccProfile())
+    const pdf = buildTerminalImagePdf('DCTDecode', jpeg, 2, 1, '/BitsPerComponent 8 /ColorSpace [/ICCBased 6 0 R]',
+      '20 0 0 10 10 20', [`6 0 obj\n<< /N 3 /Length ${profile.length} >>\nstream\n${profile}\nendstream\nendobj\n`])
+    const page = importPdfPage(pdf, 0)
+    const image = collectImages(page.elements)[0]!
+    expect(image.pdfSourceImage!.data).toEqual(jpeg)
+    const report = createReport({
+      page: { width: 100, height: 100 }, bands: { details: [{ height: 100, elements: page.elements }] },
+    }, { rows: [{}] }, { resources: { images: page.images } })
+    const output = renderToPdf(report, { fonts: {}, images: report.images })
+    expect(pdfToText(output)).toContain('/ICCBased')
+    expect(collectImages(importPdfPage(output, 0).elements)[0]!.pdfSourceImage!.data).toEqual(jpeg)
+    report.images![image.source!] = encodePngRgba(1, 1, new Uint8Array([40, 90, 80, 255]))
+    expect(pdfToText(renderToPdf(report, { fonts: {}, images: report.images }))).not.toContain('/DCTDecode')
+  })
+
+  it('keeps the separate sampling grid of a JPEG 2000 mask', () => {
+    const data = new Uint8Array(readFileSync(join(FIXTURES, '..', 'jpx', 'gray8-lossless.j2k')))
+    const { width, height } = decodeJpx(data)
+    const pdf = buildTerminalImagePdf('JPXDecode', data, width, height, '/ColorSpace /DeviceGray /SMask 6 0 R',
+      '20 0 0 10 10 20', ['6 0 obj\n<< /Type /XObject /Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 2 >>\nstream\nAB\nendstream\nendobj\n'])
+    const page = importPdfPage(pdf, 0)
+    const report = createReport({
+      page: { width: 100, height: 100 }, bands: { details: [{ height: 100, elements: page.elements }] },
+    }, { rows: [{}] }, { resources: { images: page.images } })
+    const output = renderToPdf(report, { fonts: {}, images: report.images })
+    const source = collectImages(importPdfPage(output, 0).elements)[0]!.pdfSourceImage!
+    expect(source.data).toEqual(data)
+    expect(source.softMask!.entries).toMatchObject({ Width: 2, Height: 1 })
+  })
+
+  it('mirrors a CMYK JPEG in the placement matrix without resampling its colors', () => {
+    const jpeg = new Uint8Array(readFileSync(join(FIXTURES, '..', 'images', 'cmyk-adobe.jpg')))
+    const pdf = buildTerminalImagePdf('DCTDecode', jpeg, 24, 4, '/BitsPerComponent 8 /ColorSpace /DeviceCMYK', '-20 0 0 10 30 20')
+    const page = importPdfPage(pdf, 0)
+    const image = collectImages(page.elements)[0]!
+    expect(image.affineTransform).toEqual([-20, 0, 0, -10, 30, 80])
+    expect(image.pdfCmykJpeg?.data).toEqual(jpeg)
+    const report = createReport({
+      page: { width: 100, height: 100, margins: { top: 0, bottom: 0, left: 0, right: 0 } },
+      bands: { details: [{ height: 100, elements: page.elements }] },
+    }, { rows: [{}] }, { resources: { images: page.images } })
+    const output = renderToPdf(report, { fonts: {}, images: report.images })
+    const result = collectImages(importPdfPage(output, 0).elements)[0]!
+    expect(result.affineTransform).toEqual(image.affineTransform)
+    expect(result.pdfCmykJpeg?.data).toEqual(jpeg)
+  })
+
+  it('preserves the independent sampling grid of a CMYK JPEG soft mask', () => {
+    const jpeg = new Uint8Array(readFileSync(join(FIXTURES, '..', 'images', 'cmyk-plain.jpg')))
+    const mask = zlibDeflate(new Uint8Array([255, 0]))
+    const page = importPdfPage(buildDctSoftMaskImagePdf(jpeg, mask, '/DeviceCMYK', 24, 4), 0)
+    const image = collectImages(page.elements)[0]!
+    expect(image.pdfCmykJpeg?.softMask?.entries).toMatchObject({ Width: 2, Height: 1 })
+    const report = createReport({
+      page: { width: 100, height: 100 }, bands: { details: [{ height: 100, elements: page.elements }] },
+    }, { rows: [{}] }, { resources: { images: page.images } })
+    const output = renderToPdf(report, { fonts: {}, images: report.images })
+    const after = collectImages(importPdfPage(output, 0).elements)[0]!
+    expect(after.pdfCmykJpeg?.softMask?.data).toEqual(mask)
+    expect(after.pdfCmykJpeg?.data).toEqual(jpeg)
+    expect(after.pdfCmykJpeg?.softMask?.entries).toMatchObject({ Width: 2, Height: 1 })
+  })
+
+  it.each(['/DeviceN [/Black]', '/Separation /Black'])('uses image CMYK conversion for %s tint values', (space) => {
+    const input = buildTerminalImagePdf('FlateDecode', zlibDeflate(new Uint8Array([0, 255])), 2, 1,
+      `/BitsPerComponent 8 /ColorSpace [${space} /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 0 0 1] /N 1 >>]`)
+    const page = importPdfPage(input, 0)
+    const image = collectImages(page.elements)[0]!
+    expect([...decodePng(page.images[image.source!]!).pixels]).toEqual([255, 255, 255, 255, 35, 31, 32, 255])
+  })
+
+  it('retains unprofiled CMYK ink components for fills and strokes', () => {
+    const page = importPdfPage(buildContentPdf('0.1 0.2 0.3 0.9 k 0 0 0 1 K 1 2 30 40 re B'), 0)
+    expect(collectPaths(page.elements)[0]).toMatchObject({ fill: 'cmyk(10,20,30,90)', stroke: 'cmyk(0,0,0,100)' })
+  })
+
+  it.each([1, 2])('preserves coded text and its stroke in rendering mode %i', (mode) => {
+    const page = importPdfPage(buildEmbeddedTextClipPdf(mode), 0, { preserveTextRuns: true })
+    const path = collectPaths(page.elements)[0]!
+    expect(path.pdfSourceVector!.textRun!.matrix).toEqual([1, 0, 0, 1, 10, 50])
+    expect(path.strokeWidth).toBe(2)
+    const report = createReport({
+      page: { width: 100, height: 100 }, bands: { details: [{ height: 100, elements: page.elements }] },
+    }, { rows: [{}] })
+    const text = collectStaticTexts(importPdfPage(renderToPdf(report, { fonts: {} }), 0).elements)[0]!
+    expect(text).toMatchObject({ text: 'A', textPaintMode: mode === 1 ? 'stroke' : 'fillStroke', textStrokeWidth: 2, textStrokeColor: '#00ff00' })
+    expect(text.x).toBeCloseTo(10)
+  })
+
+  it('preserves the Separation color space on a coded text run', () => {
+    const gid = hex4(font.getGlyphId(0x41))
+    const page = importPdfPage(buildEmbeddedCmapType0Pdf(gid, undefined, true), 0, { preserveTextRuns: true })
+    expect(collectPaths(page.elements)[0]!.fill).toMatchObject({ type: 'pdfSpecialColor', components: [1] })
+    const output = renderToPdf(createReport({
+      page: { width: 100, height: 100 }, bands: { details: [{ height: 100, elements: page.elements }] },
+    }, { rows: [{}] }), { fonts: {} })
+    expect(collectStaticTexts(importPdfPage(output, 0).elements)[0]!.text).toBe('A')
+    expect(collectPaths(importPdfPage(output, 0, { preserveTextRuns: true }).elements)[0]!.fill)
+      .toMatchObject({ type: 'pdfSpecialColor', components: [1] })
+  })
+
+  it('writes the original coded text with its embedded font only in preserveTextRuns mode', () => {
+    const gid = hex4(font.getGlyphId(0x41))
+    const input = buildEmbeddedCmapType0Pdf(gid)
+    const page = importPdfPage(input, 0, { preserveTextRuns: true })
+    const path = collectPaths(page.elements)[0]!
+    expect(path.pdfSourceVector!.instances).toHaveLength(1)
+    expect(path.pdfSourceVector!.textRun!.size).toBe(10)
+    path.x += 5
+    const report = createReport({
+      page: { width: 100, height: 100 }, bands: { details: [{ height: 100, elements: page.elements }] },
+    }, { rows: [{}] })
+    const output = renderToPdf(report, { fonts: {} })
+    const text = collectStaticTexts(importPdfPage(output, 0).elements)[0]!
+    expect(text.text).toBe('A')
+    expect(text.x).toBeCloseTo(15)
+    expect(collectPaths(importPdfPage(input, 0, { outlineText: true }).elements)[0]!.pdfSourceVector!.textRun).toBeUndefined()
+    expect(() => importPdfPage(input, 0, { outlineText: true, preserveTextRuns: true })).toThrow(/mutually exclusive/)
   })
 
   it('imports DCTDecode image XObjects after preceding stream filters', () => {
@@ -1077,6 +1396,41 @@ describe('PDF page importer', () => {
     expect(image.affineTransform).toEqual([20, -5, 4, -10, 10, 80])
   })
 
+  it('retains a rectangular clip that trims a fraction of a point from an image', () => {
+    const data = zlibDeflate(new Uint8Array([255, 0, 0, 0, 255, 0]))
+    const pdf = buildImagePlacementPdf(data, '10 20 19.999 10 re W n 20 0 0 10 10 20 cm /Im1 Do')
+    const page = importPdfPage(pdf, 0)
+    expect(page.elements[0]).toMatchObject({ type: 'frame', clip: false })
+    expect(page.elements[0]!.width).toBeCloseTo(19.999, 5)
+  })
+
+  it('uses only the source path to clip an image, without clipping again to its bounds', () => {
+    const data = zlibDeflate(new Uint8Array([255, 0, 0, 0, 255, 0]))
+    const pdf = buildImagePlacementPdf(data, '12.3 25 m 12.5 30 19 30 20 25 c 12.3 25 l h W* n 20 0 0 10 10 20 cm /Im1 Do')
+    const page = importPdfPage(pdf, 0)
+    expect(page.elements[0]).toMatchObject({ type: 'frame', clip: false, clipPath: { fillRule: 'evenodd' } })
+    const report = createReport({
+      page: { width: 100, height: 100, margins: { top: 0, bottom: 0, left: 0, right: 0 } },
+      bands: { details: [{ height: 100, elements: page.elements }] },
+    }, { rows: [{}] }, { resources: { images: page.images } })
+    const output = pdfToText(renderToPdf(report, { fonts: {}, images: report.images }))
+    expect(output).toContain('W* n')
+    expect(output).not.toContain('re W n')
+  })
+
+  it('localizes affine images in both new and shared clipping frames', () => {
+    const data = zlibDeflate(new Uint8Array([255, 0, 0, 0, 255, 0]))
+    const pdf = buildImagePlacementPdf(data, '15 21 8 6 re W n 20 5 4 10 10 20 cm /Im1 Do /Im1 Do')
+    const page = importPdfPage(pdf, 0)
+    expect(page.elements).toHaveLength(1)
+    expect(page.elements[0]).toMatchObject({ type: 'frame', x: 15, y: 73 })
+    const images = collectImages(page.elements)
+    expect(images).toHaveLength(2)
+    for (const image of images) {
+      expect(image).toMatchObject({ x: -5, y: -8, affineTransform: [20, -5, 4, -10, -5, 7] })
+    }
+  })
+
   it('applies color-key /Mask ranges as transparency', () => {
     // 2x1 DeviceRGB image: white pixel masked transparent, red pixel kept
     const pdf = buildColorKeyMaskImagePdf(zlibDeflate(new Uint8Array([255, 255, 255, 255, 0, 0])))
@@ -1253,6 +1607,15 @@ describe('PDF page importer', () => {
     const jpx = decodeJpx(jpxBytes)
     const jpxPage = importPdfPage(buildTerminalImagePdf('JPXDecode', jpxBytes, jpx.width, jpx.height, '/BitsPerComponent 3 /Decode [1 0]'), 0, { imageIdPrefix: 'jpx-pdf' })
     const jpxPixels = decodePng(jpxPage.images[collectImages(jpxPage.elements)[0]!.source!]!).pixels
+    const palette = Array.from({ length: 256 }, (_, i) => (255 - i).toString(16).padStart(2, '0')).join('')
+    const indexed = importPdfPage(buildTerminalImagePdf('JPXDecode', jpxBytes, jpx.width, jpx.height,
+      `/ColorSpace [/Indexed /DeviceGray 255 <${palette}>]`), 0)
+    const pixels = decodePng(indexed.images[collectImages(indexed.elements)[0]!.source!]!).pixels
+    for (let i = 0; i < jpx.data.length; i++) expect(pixels[i * 4]).toBe(255 - jpx.data[i]!)
+    const cmyk = importPdfPage(buildTerminalImagePdf('JPXDecode', jpxBytes, jpx.width, jpx.height,
+      `/ColorSpace [/Indexed /DeviceCMYK 255 <${'ff0000ff'.repeat(256)}>]`), 0)
+    const cmykPixels = decodePng(cmyk.images[collectImages(cmyk.elements)[0]!.source!]!).pixels
+    expect(Array.from(cmykPixels.subarray(0, 4))).toEqual([0, 15, 36, 255])
     expect(jpxPixels[0]).toBe(jpx.data[0])
     expect(() => importPdfPage(buildTerminalImagePdf('JPXDecode', jpxBytes, jpx.width, jpx.height, '/ColorSpace /DeviceRGB'), 0)).toThrow(/color channels do not match/)
 
@@ -1648,9 +2011,11 @@ describe('PDF page importer', () => {
       `6 0 obj\n<< /Type /XObject /Subtype /Form /BBox [0 0 20 10] /Length ${appearance.length} >>\nstream\n${appearance}\nendstream\nendobj\n`,
     ]), 0)
 
-    const path = collectPaths(page.elements)[0]
-    expect(path).toMatchObject({ x: 30, y: 40, width: 40, height: 20, stroke: '#0000ff' })
-    const frame = page.elements.find((element): element is Extract<ElementDef, { type: 'frame' }> => element.type === 'frame')
+    const clip = collectFrames(page.elements).find(element => element.clipPath !== undefined)!
+    expect(clip).toMatchObject({ x: 30, y: 40, width: 40, height: 20, clip: false })
+    const path = collectPaths(clip.elements!)[0]!
+    expect(path).toMatchObject({ x: 0, y: 0, width: 40, height: 20, stroke: '#0000ff', strokeWidth: 2 })
+    const frame = page.elements.find((element): element is FrameDef => element.type === 'frame' && element.hyperlink !== undefined)
     expect(frame).toMatchObject({
       x: 30,
       y: 40,
@@ -2068,6 +2433,20 @@ describe('PDF page importer', () => {
     expect(path).toMatchObject({ strokeWidth: 0, strokeMiterLimit: 1, strokeLinecap: 'butt', strokeLinejoin: 'miter' })
   })
 
+  it('round-trips zero-length dots and gaps without changing dash phase', () => {
+    const input = buildPdf('1 J [0 0.831] 0 d 1 1 m 8 1 l S [3 0 1 2] 1 d 1 2 m 8 2 l S', '')
+    const page = importPdfPage(input, 0)
+    const report = createReport({
+      page: { width: page.width, height: page.height, margins: { top: 0, right: 0, bottom: 0, left: 0 } },
+      bands: { details: [{ height: page.height, elements: page.elements }] },
+    }, { rows: [{}] })
+    const output = renderToPdf(report, { fonts: {} })
+    const paths = collectPaths(importPdfPage(output, 0).elements)
+    expect(paths[0]!.strokeDasharray).toEqual([0, 0.831])
+    expect(paths[1]!.strokeDasharray).toEqual([3, 0, 1, 2])
+    expect(paths[1]!.strokeDashoffset).toBe(1)
+  })
+
   it('rejects negative and all-zero dash arrays', () => {
     expect(() => importPdfPage(buildPdf('[-1 2] 0 d 0 0 m 10 0 l S', ''), 0)).toThrow(/dash array values must be non-negative/)
     expect(() => importPdfPage(buildPdf('[0 0] 0 d 0 0 m 10 0 l S', ''), 0)).toThrow(/dash array values must not all be zero/)
@@ -2380,8 +2759,8 @@ function buildRawImagePdf(imageData: Uint8Array, bitsPerComponent: number, extra
   ])
 }
 
-function buildTerminalImagePdf(filter: string, imageData: Uint8Array, width: number, height: number, entries: string): Uint8Array {
-  const pageStream = stream('q 20 0 0 20 10 20 cm /Im1 Do Q')
+function buildTerminalImagePdf(filter: string, imageData: Uint8Array, width: number, height: number, entries: string, matrix = '20 0 0 20 10 20', resources: string[] = []): Uint8Array {
+  const pageStream = stream(`q ${matrix} cm /Im1 Do Q`)
   const imageStream = binaryString(imageData)
   return buildObjectsPdf([
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
@@ -2389,6 +2768,7 @@ function buildTerminalImagePdf(filter: string, imageData: Uint8Array, width: num
     '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n',
     `4 0 obj\n<< /Length ${pageStream.length} >>\nstream\n${pageStream}endstream\nendobj\n`,
     `5 0 obj\n<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /Filter /${filter} ${entries} /Length ${imageStream.length} >>\nstream\n${imageStream}\nendstream\nendobj\n`,
+    ...resources,
   ])
 }
 
@@ -2473,7 +2853,7 @@ function buildDctJpegSoftMaskImagePdf(imageData: Uint8Array, maskJpeg: Uint8Arra
   ])
 }
 
-function buildDctSoftMaskImagePdf(imageData: Uint8Array, maskData: Uint8Array): Uint8Array {
+function buildDctSoftMaskImagePdf(imageData: Uint8Array, maskData: Uint8Array, colorSpace = '/DeviceRGB', width = 2, height = 1): Uint8Array {
   const pageStream = stream('q 20 0 0 10 10 20 cm /Im1 Do Q')
   const imageStream = binaryString(imageData)
   const maskStream = binaryString(maskData)
@@ -2482,7 +2862,7 @@ function buildDctSoftMaskImagePdf(imageData: Uint8Array, maskData: Uint8Array): 
     '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
     '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n',
     `4 0 obj\n<< /Length ${pageStream.length} >>\nstream\n${pageStream}endstream\nendobj\n`,
-    `5 0 obj\n<< /Type /XObject /Subtype /Image /Width 2 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB /Filter /DCTDecode /SMask 6 0 R /Length ${imageStream.length} >>\nstream\n${imageStream}\nendstream\nendobj\n`,
+    `5 0 obj\n<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /BitsPerComponent 8 /ColorSpace ${colorSpace} /Filter /DCTDecode /SMask 6 0 R /Length ${imageStream.length} >>\nstream\n${imageStream}\nendstream\nendobj\n`,
     `6 0 obj\n<< /Type /XObject /Subtype /Image /Width 2 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /FlateDecode /Length ${maskStream.length} >>\nstream\n${maskStream}\nendstream\nendobj\n`,
   ])
 }
@@ -2611,16 +2991,31 @@ function buildAlphaSoftMaskDictionaryPdf(): Uint8Array {
   ])
 }
 
-function buildRealSoftMaskWithTransferPdf(): Uint8Array {
-  const pageStream = stream('/GS1 gs 1 0 0 rg 0 0 10 10 re f')
+function buildImageMaskOverridePdf(mask: string): Uint8Array {
+  const pageStream = stream('/GS1 gs 1 1 3 3 re f /Im1 Do 5 5 4 4 re f')
+  const formStream = stream(mask)
+  return buildObjectsPdf([
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /ExtGState << /GS1 5 0 R >> /XObject << /Im1 7 0 R >> >> /Contents 4 0 R >>\nendobj\n',
+    `4 0 obj\n<< /Length ${pageStream.length} >>\nstream\n${pageStream}endstream\nendobj\n`,
+    '5 0 obj\n<< /Type /ExtGState /ca 0.6 /SMask << /S /Luminosity /G 6 0 R >> >>\nendobj\n',
+    `6 0 obj\n<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Group << /S /Transparency >> /Length ${formStream.length} >>\nstream\n${formStream}endstream\nendobj\n`,
+    '7 0 obj\n<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /SMask 8 0 R /Length 1 >>\nstream\nX\nendstream\nendobj\n',
+    '8 0 obj\n<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Length 1 >>\nstream\n\x80\nendstream\nendobj\n',
+  ])
+}
+
+function buildRealSoftMaskWithTransferPdf(content = '/GS1 gs 1 0 0 rg 0 0 10 10 re f'): Uint8Array {
+  const pageStream = stream(content)
   // Two different grays make the mask non-constant, forcing the per-pixel path.
   const formStream = stream('0.3 g 0 0 5 10 re f 0.8 g 5 0 5 10 re f')
   return buildObjectsPdf([
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
     '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
-    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /ExtGState << /GS1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /ExtGState << /GS1 5 0 R /Device << /SA true >> /Clear << /SMask /None >> >> >> /Contents 4 0 R >>\nendobj\n',
     `4 0 obj\n<< /Length ${pageStream.length} >>\nstream\n${pageStream}endstream\nendobj\n`,
-    '5 0 obj\n<< /Type /ExtGState /SMask << /S /Luminosity /G 6 0 R /TR 7 0 R >> >>\nendobj\n',
+    '5 0 obj\n<< /Type /ExtGState /SA false /SMask << /S /Luminosity /G 6 0 R /TR 7 0 R >> >>\nendobj\n',
     `6 0 obj\n<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Group << /S /Transparency >> /Length ${formStream.length} >>\nstream\n${formStream}endstream\nendobj\n`,
     '7 0 obj\n<< /FunctionType 2 /Domain [0 1] /Range [0 1] /C0 [0] /C1 [1] /N 2 >>\nendobj\n',
   ])
@@ -2673,7 +3068,11 @@ function buildImageAlphaSoftMaskDictionaryPdf(): Uint8Array {
 }
 
 function buildMirroredImagePdf(imageData: Uint8Array, matrix: string): Uint8Array {
-  const pageStream = stream(`q ${matrix} cm /Im1 Do Q`)
+  return buildImagePlacementPdf(imageData, `${matrix} cm /Im1 Do`)
+}
+
+function buildImagePlacementPdf(imageData: Uint8Array, operations: string): Uint8Array {
+  const pageStream = stream(`q ${operations} Q`)
   const imageStream = binaryString(imageData)
   const objects = [
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
@@ -3033,18 +3432,20 @@ function buildRotatedVerticalCidTextPdf(): Uint8Array {
   ])
 }
 
-function buildEmbeddedCmapType0Pdf(hexText: string): Uint8Array {
-  const pageStream = stream(`BT /F1 10 Tf 10 50 Td <${hexText}> Tj ET`)
+function buildEmbeddedCmapType0Pdf(hexText: string, unicode?: string, spot = false): Uint8Array {
+  const color = spot ? '/ColorSpace << /Ink [/Separation /Black /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 0 0 1] /N 1 >>] >>' : ''
+  const pageStream = stream(`${spot ? '/Ink cs 1 scn ' : ''}BT /F1 10 Tf 10 50 Td <${hexText}> Tj ET`)
   const fontStream = binaryString(fontBytes)
   return buildObjectsPdf([
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
     '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
-    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n',
+    `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << ${color} /Font << /F1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n`,
     `4 0 obj\n<< /Length ${pageStream.length} >>\nstream\n${pageStream}endstream\nendobj\n`,
-    '5 0 obj\n<< /Type /Font /Subtype /Type0 /BaseFont /Roboto-Regular /Encoding /Identity-H /DescendantFonts [6 0 R] >>\nendobj\n',
+    `5 0 obj\n<< /Type /Font /Subtype /Type0 /BaseFont /Roboto-Regular /Encoding /Identity-H /DescendantFonts [6 0 R]${unicode ? ' /ToUnicode 9 0 R' : ''} >>\nendobj\n`,
     '6 0 obj\n<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Roboto-Regular /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 1000 /CIDToGIDMap /Identity /FontDescriptor 7 0 R >>\nendobj\n',
     '7 0 obj\n<< /Type /FontDescriptor /FontName /Roboto-Regular /Flags 32 /FontBBox [0 -216 1146 964] /ItalicAngle 0 /Ascent 927 /Descent -244 /CapHeight 710 /StemV 80 /FontFile2 8 0 R >>\nendobj\n',
     `8 0 obj\n<< /Length ${fontStream.length} >>\nstream\n${fontStream}\nendstream\nendobj\n`,
+    ...(unicode ? [`9 0 obj\n<< /Length ${unicode.length} >>\nstream\n${unicode}endstream\nendobj\n`] : []),
   ])
 }
 

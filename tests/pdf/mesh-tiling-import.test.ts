@@ -113,6 +113,27 @@ describe('mesh gradient round trip', () => {
     }
   })
 
+  it('emits a DeviceN tint function outside the mesh stream object', () => {
+    const page = PdfImporter.open(buildPackedMeshPdf(7, 8, 8)).importPage(0)
+    const mesh = findMeshPath(page.elements).fill as MeshGradientDef
+    mesh.pdfShading!.native!.colorSpace = {
+      kind: 'deviceN', names: ['Cyan', 'Magenta', 'Yellow'], subtype: 'DeviceN',
+      alternate: { kind: 'cmyk' }, colorants: {},
+      tintTransform: { functionType: 4, domain: [0, 1, 0, 1, 0, 1], range: [0, 1, 0, 1, 0, 1, 0, 1], expression: '{ 0 }' },
+    }
+    const report = createReport({
+      page: { width: 100, height: 100, margins: { top: 0, right: 0, bottom: 0, left: 0 } },
+      bands: { details: [{ height: 100, elements: page.elements }] },
+    }, { rows: [{}] })
+    const bytes = renderToPdf(report, { fonts: {} })
+    const text = new TextDecoder('latin1').decode(bytes)
+    expect(text).toContain('/ShadingType 7 /ColorSpace [/DeviceN')
+    expect(text).not.toMatch(/\d+ 0 obj\s+\d+ 0 obj/)
+    const roundTrip = PdfImporter.open(bytes).importPage(0)
+    const fill = findMeshPath(roundTrip.elements).fill as MeshGradientDef
+    expect(fill.pdfShading!.native!.colorSpace.kind).toBe('deviceN')
+  })
+
   it('decodes mesh Function arrays and retains common shading entries through re-output', () => {
     const first = PdfImporter.open(buildPackedMeshPdf(5, 8, 8, 8, true)).importPage(0)
     const path = findMeshPath(first.elements)
@@ -335,6 +356,24 @@ describe('tiling pattern round trip', () => {
     ['/PaintType 1 /TilingType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8', /Resources/],
   ])('rejects malformed tiling pattern dictionaries', (entries, error) => {
     expect(() => PdfImporter.open(buildTilingDictionaryPdf(entries)).importPage(0)).toThrow(error)
+  })
+
+  it('keeps reflected hatch strokes inside their rotated tile with a nonzero BBox origin', () => {
+    const input = buildTilingDictionaryPdf(
+      '/PaintType 1 /TilingType 3 /BBox [0 2 8 10] /XStep 8 /YStep 8 /Matrix [1 1 1 -1 5 3] /Resources << >>',
+      'q 1 0 0 1 8 4 cm 0.3 w 0 0 m -8 0 l S Q\n',
+    )
+    const path = importedPathFills(input)[0]!
+    const tile = path.fill as TilingPatternDef
+    expect(tile.matrix).toEqual([1, -1, -1, -1, 17, 29])
+    const group = tile.graphics[0]!
+    if (group.kind !== 'group') throw new Error('expected a transformed stroke')
+    const expected = [1, 0, 0, -1, 8, 0]
+    for (let i = 0; i < expected.length; i++) expect(group.affineTransform![i]).toBeCloseTo(expected[i]!)
+    expect(group.y).toBe(8)
+    const output = new TextDecoder('latin1').decode(reemitImportedPdf(input))
+    expect(output).toContain('/Matrix [1 1 1 -1 5 3]')
+    expect(group.graphics[0]).toMatchObject({ kind: 'path', d: 'M0 0L-8 0', strokeWidth: 0.3 })
   })
 
   it('normalizes either pair of diagonal corners in a tiling pattern BBox', () => {
@@ -716,9 +755,8 @@ function buildMultipleFunctionType1Pdf(bbox = '[2 6 4 8]'): Uint8Array {
   return pdfObjects(objects)
 }
 
-function buildTilingDictionaryPdf(entries: string): Uint8Array {
+function buildTilingDictionaryPdf(entries: string, cellContent = '0 0 8 8 re f\n'): Uint8Array {
   const pageContent = '/Pattern cs /P scn 0 0 20 20 re f\n'
-  const cellContent = '0 0 8 8 re f\n'
   return pdfObjects([
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
     '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',

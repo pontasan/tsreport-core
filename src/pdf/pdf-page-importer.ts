@@ -1,6 +1,6 @@
 import type { ElementDef, FrameDef, HyperlinkDef, PdfActionDef, PdfActionSubtypeDef, PdfDestinationDef, PdfDestinationFitDef, PdfEmbeddedTargetDef, PdfEmbeddedTargetSelectorDef, PdfLaunchPlatformParametersDef, PdfOptionalContentPropertiesDef, PdfOptionalContentStateDef, PdfPageTransitionDef, PdfRawValueDef, PdfStructureDestinationDef, PdfWindowsLaunchParametersDef, StyleDef } from '../types/template.js'
 import { parsePdf, PdfDocument, PdfName, PdfRef, PdfStream, PdfString, type PdfDict, type PdfValue } from './pdf-parser.js'
-import { collectPdfPages, type CollectedPage } from './pdf-import.js'
+import { collectPdfPages, rebuildPageDrawing, type CollectedPage } from './pdf-import.js'
 import { PdfContentInterpreter } from './content-interpreter.js'
 import { PdfContentLexer } from './content-lexer.js'
 import { createFontDecoder } from './pdf-text-decoder.js'
@@ -78,6 +78,10 @@ export interface PdfImportOptions {
   includeInvisibleText?: boolean
   /** Converts imported shown text to glyph-outline paths. */
   outlineText?: boolean
+  /** Keep painted embedded text as coded PDF runs, with glyph paths for preview. Exclusive with outlineText. */
+  preserveTextRuns?: boolean
+  /** Keep original user-space paints on editable Form children. Implies preserveTextRuns. */
+  preserveFormPaints?: boolean
   /** Target raster resolution used to grid-fit Type 1 glyph outlines. */
   outlineDpi?: number
   imageIdPrefix?: string
@@ -935,6 +939,14 @@ export class PdfImporter {
     return this.pages.length
   }
 
+  /** Recompile the page's PDF drawing program without converting it to editable report elements.
+   * Excludes annotations, interactive features and document-level metadata. */
+  rebuildPageDrawing(pageIndex: number): { pdf: Uint8Array, operations: number, streams: number } {
+    const page = this.pages[pageIndex]
+    if (!page) throw new Error(`PDF import error: page index ${pageIndex} out of range`)
+    return rebuildPageDrawing(this.doc, page, this.readPageContents(page))
+  }
+
   importPage(pageIndex: number, options?: PdfImportOptions): ImportedPage {
     if (pageIndex < 0 || pageIndex >= this.pages.length) {
       throw new Error(`PDF import error: page index ${pageIndex} out of range`)
@@ -963,6 +975,8 @@ export class PdfImporter {
       resources,
       includeInvisibleText: options?.includeInvisibleText,
       outlineText: options?.outlineText,
+      preserveTextRuns: options?.preserveTextRuns,
+      preserveFormPaints: options?.preserveFormPaints,
       outlineDpi: options?.outlineDpi,
       fontResolver: options?.fontResolver,
       imageIdPrefix: options?.imageIdPrefix,
@@ -972,8 +986,7 @@ export class PdfImporter {
       optionalContentContext: options?.optionalContentContext ?? { event: options?.annotationIntent === 'print' ? 'Print' : 'View' },
       deviceCmykTransform,
     })
-    interpreter.interpret(contents)
-    const elements = interpreter.finalize()
+    const elements = interpreter.interpretPage(contents)
     reportProgress(options?.onProgress, 'page-annotations', 0, 1, pageIndex)
     if (options?.includeAnnotationAppearances !== false) {
       processAnnotations(this.doc, this.pages, page, initialMatrix, height, elements, interpreter, options?.annotationIntent ?? 'screen')

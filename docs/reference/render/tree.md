@@ -187,6 +187,7 @@ interface RenderBookmark {
 ```text
 // PDF transparent-imaging graphics-state flags shared by rendered objects.
 interface RenderTransparencyState {
+  pdfPaint?: PdfFormPaintDef;
   /** Interpret the current alpha constant and soft mask as shape values (/AIS). */
   alphaIsShape?: boolean;
   /** Treat all glyphs in one text object as a knockout unit (/TK). Default true. */

@@ -190,7 +190,11 @@ describe('JPX decoder (OpenJPEG oracles)', () => {
   it('applies JP2 palette, component mapping, colour association, and alpha definitions', function () {
     const source = readPnm('gray8.pgm')
     const codestream = Uint8Array.from(readFileSync(join(DIR, 'gray8-lossless.j2k')))
-    const image = decodeJpx(paletteJp2(codestream, source.width, source.height))
+    const jp2 = paletteJp2(codestream, source.width, source.height)
+    const indices = decodeJpx(jp2, true)
+    expect(indices.componentCount).toBe(1)
+    expect(Array.from(indices.data)).toEqual(Array.from(source.pixels))
+    const image = decodeJpx(jp2)
     expect(image.componentCount).toBe(4)
     expect(image.colorSpace).toBe('rgb')
     expect(image.colorChannels).toEqual([0, 1, 2])

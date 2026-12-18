@@ -39,10 +39,13 @@ export interface JpxColorSpecification {
 
 // ─── Entry ───
 
-export function decodeJpx(bytes: Uint8Array): JpxImage {
+export function decodeJpx(bytes: Uint8Array, indexed = false): JpxImage {
   if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0x4F) return decodeCodestream(bytes)
   const container = parseJp2(bytes)
-  return applyJp2ChannelMapping(decodeCodestream(container.codestream), container)
+  const image = decodeCodestream(container.codestream)
+  // A PDF Indexed color space consumes the codestream indices before JP2 palette expansion.
+  if (indexed && container.palette !== null) return image
+  return applyJp2ChannelMapping(image, container)
 }
 
 interface Jp2Palette {

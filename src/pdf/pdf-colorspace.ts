@@ -151,15 +151,15 @@ export function pdfColorToRgb(doc: PdfDocument, colorSpace: PdfColorSpace, compo
   if (colorSpace.kind === 'indexed') {
     return indexedToRgb(doc, colorSpace, components[0]!, intent, blackPointCompensation, deviceCmykTransform)
   }
-  if (colorSpace.kind === 'separation') {
-    const alternate = evaluateTintTransform(doc, colorSpace.tintTransform, [components[0]!])
-    assertTintOutputCount(colorSpace.alternate, alternate, 'Separation')
-    return pdfColorToRgb(doc, colorSpace.alternate, alternate, intent, blackPointCompensation, deviceCmykTransform)
-  }
   if (colorSpace.kind === 'pattern') throw new Error('PDF import error: Pattern color space must be consumed by scn/SCN')
-  const alternate = evaluateTintTransform(doc, colorSpace.tintTransform, components)
-  assertTintOutputCount(colorSpace.alternate, alternate, 'DeviceN')
-  return pdfColorToRgb(doc, colorSpace.alternate, alternate, intent, blackPointCompensation, deviceCmykTransform)
+  return pdfColorToRgb(doc, colorSpace.alternate, pdfTintComponents(doc, colorSpace, components), intent, blackPointCompensation, deviceCmykTransform)
+}
+
+export function pdfTintComponents(doc: PdfDocument, colorSpace: Extract<PdfColorSpace, { kind: 'separation' | 'deviceN' }>, components: number[]): number[] {
+  const input = colorSpace.kind === 'separation' ? [components[0]!] : components
+  const alternate = evaluatePdfFunction(doc, colorSpace.tintTransform, input)
+  assertTintOutputCount(colorSpace.alternate, alternate, colorSpace.kind === 'separation' ? 'Separation' : 'DeviceN')
+  return alternate
 }
 
 function directColorSpaceName(name: string): PdfColorSpace | null {
@@ -547,10 +547,6 @@ function specialColorSpaceDef(
 function parsePatternColorSpace(doc: PdfDocument, values: PdfValue[], resources?: PdfDict | null): PdfColorSpace {
   if (values.length === 1) return { kind: 'pattern', base: null }
   return { kind: 'pattern', base: parsePdfColorSpace(doc, values[1]!, resources) }
-}
-
-function evaluateTintTransform(doc: PdfDocument, value: PdfValue, input: number[]): number[] {
-  return evaluatePdfFunction(doc, value, input)
 }
 
 function optionalNumberArray(doc: PdfDocument, dict: PdfDict, key: string, label = 'tint transform'): number[] | null {

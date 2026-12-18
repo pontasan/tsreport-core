@@ -6,7 +6,7 @@
  */
 
 import type { RenderFormField, StructureTag, StructureNamespace, RenderGlyphRun, RenderPdfSourceVector, BlendMode, OverprintMode, RenderingIntent, RenderDeviceParams, RenderOptionalContent, RenderCalculatorFunction, RenderTransferFunction, RenderPageTransparencyGroup, RenderNode, RenderPage } from '../types/render.js'
-import type { PdfActionDef, PdfDestinationDef, PdfFormXObjectDef, PdfOpiMetadataDef, PdfProcessColorSpaceDef, PdfSpecialColorDef } from '../types/template.js'
+import type { PdfActionDef, PdfDestinationDef, PdfFormXObjectDef, PdfCmykJpegDef, PdfSourceImageDef, PdfOpiMetadataDef, PdfProcessColorSpaceDef, PdfSpecialColorDef } from '../types/template.js'
 import type { PdfMeasurement, PdfPointData } from '../pdf/pdf-measurement.js'
 export type { RenderFormField }
 export type { StructureTag, RenderGlyphRun, BlendMode, OverprintMode, RenderingIntent, RenderDeviceParams, RenderOptionalContent } from '../types/render.js'
@@ -199,6 +199,7 @@ export interface RenderBackend {
   endContentGroup?(): void
 
   /** Capture a preserved PDF Form XObject in its local top-down coordinate system. */
+  drawFormPaints?(group: import('../types/render.js').RenderGroup): boolean
   beginPdfForm?(form: PdfFormXObjectDef): void
   endPdfForm?(): void
 
@@ -210,7 +211,7 @@ export interface RenderBackend {
    * Drawing between begin/end defines the mask; end pairs with the next
    * beginTransparencyGroup, which consumes the captured mask.
    */
-  beginSoftMask?(type: 'luminosity' | 'alpha', width: number, height: number, backdrop?: [number, number, number], transferFunction?: 'Identity' | RenderTransferFunction, x?: number, y?: number, colorSpace?: PdfProcessColorSpaceDef, isolated?: boolean, knockout?: boolean): void
+  beginSoftMask?(type: 'luminosity' | 'alpha', width: number, height: number, backdrop?: [number, number, number], transferFunction?: 'Identity' | RenderTransferFunction, x?: number, y?: number, colorSpace?: PdfProcessColorSpaceDef, isolated?: boolean, knockout?: boolean, pdfSource?: import('../types/template.js').FrameSoftMaskDef['pdfSource']): void
   endSoftMask?(): void
 
   /**
@@ -233,6 +234,8 @@ export interface RenderBackend {
 }
 
 export interface ImageDrawOptions {
+  pdfCmykJpeg?: PdfCmykJpegDef
+  pdfSourceImage?: PdfSourceImageDef
   interpolate?: boolean
   intent?: RenderingIntent
   alternates?: Array<{ imageId: string, defaultForPrinting?: boolean }>
@@ -250,6 +253,8 @@ export interface TransparencyGroupOptions {
   opacity?: number
   /** Whether a soft mask was captured (beginSoftMask/endSoftMask) for this group. */
   hasSoftMask: boolean
+  /** A masked imported transparency Form already constitutes one compositing object. */
+  singleMaskedForm?: boolean
   /** Lower-left/top-left origin of the group's device-space bounds. */
   x?: number
   y?: number

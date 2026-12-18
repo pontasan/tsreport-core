@@ -1,11 +1,13 @@
 import type { BlendModeDef, CalculatorFunctionDef, DeviceParamsDef, ElementDef, FillDef, FrameDef, GradientStopDef, HalftoneDef, HalftoneScreenDef, HalftoneThresholdDef, HalftoneAngledDef, HalftoneThreshold16Def, HalftoneCollectionDef, ImageDef, OptionalContentDef, OverprintModeDef, PathDef, PdfFormXObjectDef, PdfFunctionDef, PdfNativeMeshShadingDef, PdfOptionalContentConfigurationDef, PdfOptionalContentExpressionDef, PdfOptionalContentGroupDef, PdfOptionalContentMembershipDef, PdfOptionalContentOrderDef, PdfOptionalContentPropertiesDef, PdfOptionalContentUsageApplicationDef, PdfProcessColorSpaceDef, PdfRawValueDef, PdfShadingColorSpaceDef, PdfSpecialColorDef, RenderingIntentDef, StaticTextDef, StyleDef, TransferFunctionDef } from '../types/template.js'
 import { buildSvgPathD } from '../svg/svg-path-builder.js'
 import { parseSvgPath } from '../svg/svg-path-parser.js'
+import { FormPaintRecorder } from './pdf-form-paint.js'
 import { PdfContentLexer } from './content-lexer.js'
 import { PdfDocument, PdfName, PdfRef, PdfStream, PdfString, type PdfDict, type PdfValue } from './pdf-parser.js'
 import { createFontDecoder, type PdfFontDecoder, type PdfGlyphOutline } from './pdf-text-decoder.js'
 import { pdfStringToText, type ImportedFontInfo, type PdfFontResolver } from './pdf-page-importer.js'
 import type { TileGraphicDef } from '../types/template.js'
+import { toDisplayColor } from '../renderer/color.js'
 import { coonsInteriorPoints } from '../renderer/complex-paint.js'
 import { flipImportedPdfImage, importInlinePdfImage, importPdfImageXObject, rawPdfDictionary, rawPdfValue, readPdfOpiMetadata, type ImportedPdfImageData } from './pdf-image-importer.js'
 import { evaluateCalculatorFunction, evaluatePdfFunction, evaluateSampledFunction, readPdfFunctionDef } from './pdf-function.js'
@@ -115,9 +117,8 @@ interface GraphicsState {
 interface SoftMaskCapture {
   /** Index in `elements` where masked content begins. */
   start: number
-  /** Graphics-state stack depth when the mask was set (for Q scope exit). */
-  stackDepth: number
   mask: {
+    pdfSource: NonNullable<import('../types/template.js').FrameSoftMaskDef['pdfSource']>
     type: 'luminosity' | 'alpha'
     colorSpace?: PdfProcessColorSpaceDef
     isolated?: boolean
@@ -272,6 +273,9 @@ export interface PdfContentInterpreterOptions {
   includeInvisibleText?: boolean
   /** Converts shown text to glyph-outline paths instead of semantic text elements. */
   outlineText?: boolean
+  preserveTextRuns?: boolean
+  /** Keep original user-space paints on editable Form children. Implies preserveTextRuns. */
+  preserveFormPaints?: boolean
   /** Target raster resolution used when grid-fitting outlined Type 1 glyphs. */
   outlineDpi?: number
   fontResolver?: PdfFontResolver
@@ -309,6 +313,10 @@ export class PdfContentInterpreter {
   private readonly fontCache = new Map<PdfDict, PdfFontDecoder>()
   private readonly includeInvisibleText: boolean
   private readonly outlineText: boolean
+  private readonly preserveTextRuns: boolean
+  private readonly preserveFormPaints: boolean
+  private recorder?: FormPaintRecorder
+  private readonly sourceFonts = new Map<PdfDict, Record<string, PdfRawValueDef>>()
   private readonly outlineDpi: number | undefined
   private readonly fontResolver: PdfFontResolver | undefined
   private readonly imageIdPrefix: string
@@ -338,6 +346,7 @@ export class PdfContentInterpreter {
   private lastClipWrap: { clipKey: string, frame: FrameDef, originX: number, originY: number } | null = null
   /** Active per-pixel soft mask capture (A6.3 import), or null. */
   private activeSoftMaskCapture: SoftMaskCapture | null = null
+  private readonly softMaskStack: (SoftMaskCapture | null)[] = []
   /** Active device-parameter capture (A6.4-A6.7 import), or null. */
   private activeDeviceParamsCapture: { start: number, stackDepth: number, params: DeviceParamsDef } | null = null
 
@@ -348,6 +357,9 @@ export class PdfContentInterpreter {
     this.resources = options.resources
     this.includeInvisibleText = options.includeInvisibleText === true
     this.outlineText = options.outlineText === true
+    this.preserveFormPaints = options.preserveFormPaints === true
+    this.preserveTextRuns = options.preserveTextRuns === true || this.preserveFormPaints
+    if (this.outlineText && this.preserveTextRuns) throw new Error('outlineText and preserveTextRuns are mutually exclusive')
     if (options.outlineDpi !== undefined && (!Number.isFinite(options.outlineDpi) || options.outlineDpi <= 0)) {
       throw new Error('PDF import outlineDpi must be a positive finite number')
     }
@@ -372,6 +384,26 @@ export class PdfContentInterpreter {
     }
   }
 
+  /** Page paints share their own resource scope. Keep the original sequence
+   * of transforms even for pages containing a single Form invocation. */
+  interpretPage(data: Uint8Array): ElementDef[] {
+    if (this.preserveFormPaints) this.recorder = new FormPaintRecorder(this.doc, this.resources)
+    this.interpret(data)
+    const elements = this.finalize()
+    const recorder = this.recorder
+    this.recorder = undefined
+    if (!recorder || elements.length === 0) return elements
+    const scope = recorder.finish(elements, this.images)
+    if (!scope) return elements
+    const identity: Matrix = [1, 0, 0, 1, 0, 0]
+    const form: PdfFormXObjectDef = {
+      bbox: [0, 0, this.pageWidth, this.pageHeight],
+      matrix: identity, invocationMatrix: [...identity], paintScope: scope,
+    }
+    if (this.baseMatrix.some((v, i) => v !== identity[i])) scope.initialMatrix = [...this.baseMatrix]
+    return [{ type: 'frame', x: 0, y: 0, width: this.pageWidth, height: this.pageHeight, pdfForm: form, elements }]
+  }
+
   interpret(data: Uint8Array): ElementDef[] {
     const lexer = new PdfContentLexer(data)
     this.reportInterpretProgress(0, data.length)
@@ -390,8 +422,10 @@ export class PdfContentInterpreter {
           throw new Error('PDF import error: a Type3 CharProc must begin with d0 or d1')
         }
         if (this.inTextObject) throw new Error('PDF import error: inline image is not permitted inside a text object')
+        this.recorder = undefined
         this.paintInlineImage(token.dict, token.data)
       } else {
+        this.recorder?.record(token.value, this.operands)
         this.execute(token.value)
         this.operands.length = 0
       }
@@ -496,6 +530,7 @@ export class PdfContentInterpreter {
     switch (op) {
       case 'q':
         this.stack.push(copyGraphicsState(this.state))
+        this.softMaskStack.push(this.activeSoftMaskCapture)
         this.textStateStack.push(snapshotTextParams(this.textState))
         return
       case 'Q': this.restoreState(); return
@@ -613,19 +648,18 @@ export class PdfContentInterpreter {
   private restoreState(): void {
     const state = this.stack.pop()
     if (!state) throw new Error('PDF import error: graphics state stack underflow')
+    const mask = this.softMaskStack.pop()!
+    const endDevice = this.activeDeviceParamsCapture !== null && this.stack.length < this.activeDeviceParamsCapture.stackDepth
+    const changeMask = this.activeSoftMaskCapture !== mask || endDevice
+    if (changeMask) this.finalizeSoftMaskCapture()
+    if (endDevice) this.finalizeDeviceParamsCapture()
     this.state = state
     // The text parameters (font, size, spacing, render mode, rise) are part of
     // the graphics state and are restored by Q; Tm/Tlm are not (PDF 9.3.1)
     const textParams = this.textStateStack.pop()
     if (textParams !== undefined) restoreTextParams(this.textState, textParams)
-    // A real soft mask set inside this q-scope is cleared as the scope exits.
-    if (this.activeSoftMaskCapture !== null && this.stack.length < this.activeSoftMaskCapture.stackDepth) {
-      this.finalizeSoftMaskCapture()
-    }
-    if (this.activeDeviceParamsCapture !== null && this.stack.length < this.activeDeviceParamsCapture.stackDepth) {
-      this.finalizeDeviceParamsCapture()
-      if (this.state.deviceParams !== null) this.beginDeviceParamsCapture(this.state.deviceParams)
-    }
+    if (endDevice && state.deviceParams !== null) this.beginDeviceParamsCapture(state.deviceParams)
+    if (changeMask && mask !== null) this.resumeSoftMaskCapture(mask)
   }
 
   private concatMatrix(): void {
@@ -676,7 +710,6 @@ export class PdfContentInterpreter {
     const renderingIntent = this.resolve(ext.get('RI') ?? null)
     if (renderingIntent instanceof PdfName) this.state.renderingIntent = parseRenderingIntent(renderingIntent.name)
     const softMask = this.resolve(ext.get('SMask') ?? null)
-    if (softMask !== null) this.applyExtGStateSoftMask(softMask)
     const alphaIsShape = this.resolve(ext.get('AIS') ?? null)
     if (alphaIsShape !== null) {
       if (typeof alphaIsShape !== 'boolean') throw new Error('PDF import error: ExtGState /AIS must be boolean')
@@ -689,7 +722,15 @@ export class PdfContentInterpreter {
       this.state.textKnockout = textKnockout
     }
     const deviceParams = this.readDeviceParams(ext)
-    if (deviceParams !== null) this.setDeviceParams(deviceParams)
+    // Closing a device range replaces its elements with one frame. Always
+    // finish the inner mask first and record its next start after that splice.
+    if (softMask !== null || deviceParams !== null) {
+      const mask = this.activeSoftMaskCapture
+      this.finalizeSoftMaskCapture()
+      if (deviceParams !== null) this.setDeviceParams(deviceParams)
+      if (softMask !== null) this.applyExtGStateSoftMask(softMask)
+      else if (mask !== null) this.resumeSoftMaskCapture(mask)
+    }
     const d = this.resolve(ext.get('D') ?? null)
     if (Array.isArray(d) && Array.isArray(this.resolve(d[0] ?? null))) {
       const values = this.resolve(d[0]!) as PdfValue[]
@@ -731,7 +772,9 @@ export class PdfContentInterpreter {
     const normalized = normalizeContentColorComponents(colorSpace, components)
     const intent = this.state.renderingIntent ?? 'RelativeColorimetric'
     const blackPointCompensation = this.state.deviceParams?.useBlackPointCompensation === 'on'
-    const color = pdfColorToHex(this.doc, colorSpace, normalized, intent, blackPointCompensation, this.deviceCmykTransform)
+    const color = colorSpace.kind === 'cmyk' && this.deviceCmykTransform === undefined
+      ? cmykColor(normalized[0]!, normalized[1]!, normalized[2]!, normalized[3]!)
+      : pdfColorToHex(this.doc, colorSpace, normalized, intent, blackPointCompensation, this.deviceCmykTransform)
     const paint = pdfSpecialColorDef(this.doc, colorSpace, normalized, intent, blackPointCompensation, this.deviceCmykTransform) ?? color
     if (stroke) {
       this.state.strokeColor = color
@@ -922,7 +965,10 @@ export class PdfContentInterpreter {
   private pushElement(element: ElementDef): void {
     this.flushPendingText()
     if (!this.isContentVisible() || this.state.clipIsEmpty) return
-    this.pushWithClips(element, this.activeClips(element))
+    // Path bounds enclose the centerline only. The stroke, including its
+    // joins and caps, can extend outside a clip containing that centerline.
+    const clips = element.type === 'path' && element.stroke !== undefined ? this.state.clips : this.activeClips(element)
+    this.pushWithClips(element, clips)
   }
 
   /** Clips that actually cut into the element bbox. Rectangular clips fully containing the element are dropped. */
@@ -939,6 +985,7 @@ export class PdfContentInterpreter {
   }
 
   private pushWithClips(element: ElementDef, clips: ClipRegion[]): void {
+    this.recorder?.bind(element)
     if (clips.length === 0) {
       this.lastClipWrap = null
       this.elements.push(element)
@@ -946,8 +993,7 @@ export class PdfContentInterpreter {
     }
     const clipKey = clipListKey(clips)
     if (this.lastClipWrap !== null && this.lastClipWrap.clipKey === clipKey) {
-      element.x -= this.lastClipWrap.originX
-      element.y -= this.lastClipWrap.originY
+      translateElementToLocal(element, this.lastClipWrap.originX, this.lastClipWrap.originY)
       this.lastClipWrap.frame.elements!.push(element)
       return
     }
@@ -957,14 +1003,16 @@ export class PdfContentInterpreter {
     let innerFrame: FrameDef | null = null
     for (let i = clips.length - 1; i >= 0; i--) {
       const clip = clips[i]!
-      current.x -= clip.x
-      current.y -= clip.y
+      translateElementToLocal(current, clip.x, clip.y)
       const frame: FrameDef = {
         type: 'frame',
         x: clip.x,
         y: clip.y,
         width: clip.width,
         height: clip.height,
+        // The frame bounds position the clip path. Clipping to them as well
+        // rasterizes a second boundary along the edges of the source path.
+        clip: false,
         clipPath: { d: buildSvgPathD(clip.commands, translateCoords(clip.coords, -clip.x, -clip.y)), fillRule: clip.fillRule },
         elements: [current],
       }
@@ -1085,7 +1133,7 @@ export class PdfContentInterpreter {
       this.emitType3Text(segments)
       return
     }
-    if (this.textState.font.outlineOnly || this.outlineText) {
+    if (this.textState.font.outlineOnly || this.outlineText || this.preserveTextRuns) {
       if (!this.textState.font.hasGlyphOutlines) throw new Error('PDF import error: outlining text requires an embedded or resolved font program')
       const segments: Array<Uint8Array | number> = []
       for (let i = 0; i < array.length; i++) {
@@ -1161,7 +1209,7 @@ export class PdfContentInterpreter {
       this.emitType3Text([resolved.bytes])
       return
     }
-    if (this.textState.font.outlineOnly || this.outlineText) {
+    if (this.textState.font.outlineOnly || this.outlineText || this.preserveTextRuns) {
       if (!this.textState.font.hasGlyphOutlines) throw new Error('PDF import error: outlining text requires an embedded or resolved font program')
       this.emitOutlineText([resolved.bytes])
       return
@@ -1218,6 +1266,7 @@ export class PdfContentInterpreter {
     this.operands.length = 0
     this.inTextObject = false
     this.type3CharProcState = { metricsOperator: null }
+    this.recorder = undefined
     this.interpret(this.doc.decodeStream(charProc))
     if (this.type3CharProcState.metricsOperator === null) {
       throw new Error('PDF import error: a Type3 CharProc must declare d0 or d1')
@@ -1251,7 +1300,7 @@ export class PdfContentInterpreter {
     const sourceDefinitions: Array<{ commands: number[], coords: number[] }> = []
     const sourceInstances: Array<{ definitionIndex: number, matrix: Matrix }> = []
     const sourceDefinitionByCid = new Map<number, number>()
-    const sourceBacked = ts.renderMode === 0 && !invisible
+    const sourceBacked = (ts.renderMode === 0 || (this.preserveTextRuns && ts.renderMode === 4)) && !invisible
     const outlinePpem = this.outlinePpem(m)
     const vertical = ts.font.vertical
     // penX/penY accumulate the text-space displacement (em-scaled pt). Vertical
@@ -1301,7 +1350,7 @@ export class PdfContentInterpreter {
               })
             }
           }
-          penX += (metrics.units / 1000 * ts.fontSize + ts.charSpacing) * ts.horizontalScale
+          penX += (metrics.units / 1000 * ts.fontSize + ts.charSpacing + metrics.spaces * ts.wordSpacing) * ts.horizontalScale
         }
       }
     }
@@ -1334,13 +1383,59 @@ export class PdfContentInterpreter {
           }),
         }
       }
+      if (this.preserveTextRuns && textModeStrokes(ts.renderMode)) {
+        // Stroke widths are in PDF user space, independent of glyph scale.
+        // Keep the page CTM outside both the text matrix and the preview path.
+        const outer = pdfUserToPageMatrix(this.state.ctm, this.pageHeight)
+        const inverse = invertMatrix(outer)
+        if (inverse === null) throw new Error('PDF import error: singular stroke text transform')
+        for (let i = 0; i < coords.length; i += 2) {
+          const point = transformPoint(inverse, coords[i]!, coords[i + 1]!)
+          local[i] = point[0]
+          local[i + 1] = point[1]
+        }
+        element.d = buildSvgPathD(new Uint8Array(commands), local)
+        outer[4] -= bounds.x
+        outer[5] -= bounds.y
+        element.affineTransform = outer
+        element.pdfSourceVector = {
+          definitions: [{ commands, coords: Array.from(local) }],
+          instances: [{ definitionIndex: 0, matrix: [1, 0, 0, 1, 0, 0] }],
+        }
+        element.strokeLinecap = this.state.lineCap
+        element.strokeLinejoin = this.state.lineJoin
+        element.strokeMiterLimit = this.state.miterLimit
+        if (this.state.dashArray.length > 0) element.strokeDasharray = this.state.dashArray.slice()
+        if (this.state.dashOffset !== 0) element.strokeDashoffset = this.state.dashOffset
+      }
+      if (element.pdfSourceVector && this.preserveTextRuns) {
+        if (this.preserveFormPaints) element.pdfSourceVector.sourcePath = element.d
+        const dictionary = ts.font.dictionary
+        let font = this.sourceFonts.get(dictionary)
+        if (font === undefined) {
+          font = rawPdfDictionary(this.doc, dictionary, new Set())
+          this.sourceFonts.set(dictionary, font)
+        }
+        const matrix: Matrix = element.affineTransform ? [...ts.textMatrix] : sourceGlyphMatrix(m, this.pageHeight, 1, 1, 0, 0)
+        if (!element.affineTransform) {
+          matrix[4] -= bounds.x
+          matrix[5] -= bounds.y
+        }
+        element.pdfSourceVector.textRun = {
+          font, matrix, size: ts.fontSize, horizontalScale: ts.horizontalScale,
+          charSpacing: ts.charSpacing, wordSpacing: ts.wordSpacing, rise: ts.rise,
+          segments: segments.map(function (s) { return typeof s === 'number' ? s : s.slice() }),
+        }
+      }
       if (textModeFills(ts.renderMode)) {
-        element.fill = this.state.fillColor
+        const paint = this.state.fillPaint
+        element.fill = typeof paint !== 'string' && paint.type === 'pdfSpecialColor' ? paint : this.state.fillColor
         const fillOpacity = this.effectiveFillOpacity()
         if (fillOpacity !== 1) element.fillOpacity = fillOpacity
       }
       if (textModeStrokes(ts.renderMode)) {
-        element.stroke = this.state.strokeColor
+        const paint = this.state.strokePaint
+        element.stroke = typeof paint !== 'string' && paint.type === 'pdfSpecialColor' ? paint : this.state.strokeColor
         element.strokeWidth = this.state.lineWidth
         const strokeOpacity = this.effectiveStrokeOpacity()
         if (strokeOpacity !== 1) element.strokeOpacity = strokeOpacity
@@ -1725,10 +1820,11 @@ export class PdfContentInterpreter {
     const sub = new PdfContentInterpreter({
       doc: this.doc,
       pageWidth: Math.abs(bbox[2]! - bbox[0]!),
-      pageHeight: Math.abs(bbox[3]! - bbox[1]!),
+      pageHeight: bbox[1]! + bbox[3]!,
       resources,
       fontResolver: this.fontResolver,
       outlineText: this.outlineText,
+      preserveTextRuns: this.preserveTextRuns,
       outlineDpi: this.outlineDpi,
       imageIdPrefix: `${this.imageIdPrefix}_pat${this.patternCellCounter++}`,
       deviceCmykTransform: this.deviceCmykTransform,
@@ -1746,12 +1842,11 @@ export class PdfContentInterpreter {
     for (let i = 0; i < cellStyles.length; i++) styles.set(cellStyles[i]!.name, cellStyles[i]!)
     collectTileGraphics(cellElements, tileColor, graphics, styles)
 
-    // Pattern space maps through the pattern /Matrix and the page base
-    // matrix into default page space, then the top-down flip of the
-    // importer's coordinate convention
-    const toDefault = multiplyMatrix(matrix as Matrix, this.baseMatrix)
-    const flip: Matrix = [1, 0, 0, -1, 0, this.pageHeight]
-    const composed = multiplyMatrix(toDefault, flip) as [number, number, number, number, number, number]
+    // Cell paths and their enclosing page both use y-down coordinates.
+    // Reflect around the cell bounds before applying the PDF pattern matrix.
+    const toDefault = multiplyMatrix(this.baseMatrix, matrix as Matrix)
+    const cellFlip: Matrix = [1, 0, 0, -1, 0, bbox[1]! + bbox[3]!]
+    const composed = multiplyMatrix(pdfUserToPageMatrix(toDefault, this.pageHeight), cellFlip)
     return {
       type: 'tilingAbs',
       bbox: [bbox[0]!, bbox[1]!, bbox[2]!, bbox[3]!],
@@ -2335,20 +2430,31 @@ export class PdfContentInterpreter {
       if (!(xObjectValue instanceof PdfStream)) throw new Error(`PDF import error: image XObject /${name} must be a stream`)
       const selectedImage = this.visibleImageXObject(xObjectValue)
       if (selectedImage === null) return
-      const placement = imagePlacement(this.state.ctm, this.pageHeight)
       const imported = importPdfImageXObject(
         this.doc,
         selectedImage,
-        this.state.fillColor,
+        toDisplayColor(this.state.fillColor),
         this.state.deviceParams?.useBlackPointCompensation === 'on',
         this.deviceCmykTransform,
       )
+      const placement = imagePlacement(this.state.ctm, this.pageHeight, imported.pdfCmykJpeg !== undefined || imported.pdfSourceImage !== undefined)
       const oriented = flipImportedPdfImage(imported, placement.flipX, placement.flipY)
       const imageId = this.registerImage(oriented.bytes, oriented.extension)
-      const element = this.createImageElement(imageId, placement, oriented)
+      const ownMask = this.resolve(selectedImage.dict.get('SMask') ?? null) instanceof PdfStream
+        || this.resolve(selectedImage.dict.get('SMaskInData') ?? 0) !== 0
+      const element = this.createImageElement(imageId, placement, oriented, ownMask)
       const selectedOc = selectedImage.dict.get('OC')
       if (selectedOc !== undefined) element.optionalContent = this.optionalContentDefinition(selectedOc)
-      this.pushElement(element)
+      // An image soft mask replaces the graphics-state mask for this paint only.
+      const capture = this.activeSoftMaskCapture
+      if (ownMask && capture !== null) {
+        this.finalizeSoftMaskCapture()
+        this.lastClipWrap = null
+        this.pushElement(element)
+        this.resumeSoftMaskCapture(capture)
+      } else {
+        this.pushElement(element)
+      }
       return
     }
     if (subtype.name !== 'Form') throw new Error(`PDF import error: unsupported XObject subtype /${subtype.name}`)
@@ -2392,8 +2498,10 @@ export class PdfContentInterpreter {
       pageHeight: height,
       initialMatrix: [1, 0, 0, 1, -bbox[0]!, -bbox[1]!],
       resources: formResources,
+      preserveFormPaints: this.preserveFormPaints,
       fontResolver: this.fontResolver,
       outlineText: this.outlineText,
+      preserveTextRuns: this.preserveTextRuns,
       outlineDpi: this.outlineDpi,
       imageIdPrefix: `${this.imageIdPrefix}_form${this.imageCounter++}_`,
       visitedForms: this.visitedForms,
@@ -2417,6 +2525,7 @@ export class PdfContentInterpreter {
     sub.state = inheritedState
     restoreTextParams(sub.textState, snapshotTextParams(this.textState))
     sub.clipCurrentSpaceRect(bbox[0]!, bbox[1]!, bbox[2]!, bbox[3]!)
+    if (this.preserveFormPaints && dict.has('Resources')) sub.recorder = new FormPaintRecorder(this.doc, formResources)
     sub.interpret(this.doc.decodeStream(xObjectValue))
     const formElements = sub.finalize()
     this.visitedFormStreams.delete(xObjectValue)
@@ -2424,6 +2533,8 @@ export class PdfContentInterpreter {
     this.mergeNestedInterpreter(sub)
 
     const form = this.readFormXObjectMetadata(dict, bbox as [number, number, number, number], formMatrix, formTypeValue === 1)
+    const scope = sub.recorder?.finish(formElements, sub.images)
+    if (scope) form.paintScope = scope
     const sourceToLocal: Matrix = [1, 0, 0, -1, bbox[0]!, bbox[3]!]
     const pageFlip: Matrix = [1, 0, 0, -1, 0, this.pageHeight]
     const previewTransform = multiplyMatrix(pageFlip, multiplyMatrix(this.state.ctm, multiplyMatrix(formMatrix, sourceToLocal)))
@@ -2589,15 +2700,15 @@ export class PdfContentInterpreter {
 
   private paintInlineImage(dict: PdfDict, data: Uint8Array): void {
     if (!this.isContentVisible()) return
-    const placement = imagePlacement(this.state.ctm, this.pageHeight)
     const imported = importInlinePdfImage(
       this.doc,
       dict,
       data,
-      this.state.fillColor,
+      toDisplayColor(this.state.fillColor),
       this.state.deviceParams?.useBlackPointCompensation === 'on',
       this.deviceCmykTransform,
     )
+    const placement = imagePlacement(this.state.ctm, this.pageHeight, imported.pdfCmykJpeg !== undefined || imported.pdfSourceImage !== undefined)
     const oriented = flipImportedPdfImage(imported, placement.flipX, placement.flipY)
     const imageId = this.registerImage(oriented.bytes, oriented.extension)
     this.pushElement(this.createImageElement(imageId, placement, oriented))
@@ -2609,7 +2720,7 @@ export class PdfContentInterpreter {
     return imageId
   }
 
-  private createImageElement(imageId: string, placement: ImagePlacement, imported: ImportedPdfImageData): ImageDef {
+  private createImageElement(imageId: string, placement: ImagePlacement, imported: ImportedPdfImageData, ownMask = false): ImageDef {
     const element: ImageDef = {
       type: 'image',
       x: placement.x,
@@ -2621,9 +2732,11 @@ export class PdfContentInterpreter {
     }
     if (placement.rotation !== 0) element.rotation = placement.rotation
     if (placement.affineTransform !== undefined) element.affineTransform = placement.affineTransform
-    const opacity = this.effectiveFillOpacity()
+    const opacity = ownMask ? this.state.fillOpacity : this.effectiveFillOpacity()
     if (opacity !== 1) element.opacity = opacity
     this.applyGraphicsStateFlags(element, true, false)
+    if (imported.pdfSourceImage !== undefined) element.pdfSourceImage = imported.pdfSourceImage
+    if (imported.pdfCmykJpeg !== undefined) element.pdfCmykJpeg = imported.pdfCmykJpeg
     if (imported.intent !== null) element.renderingIntent = imported.intent
     element.interpolate = imported.interpolate ?? false
     if (imported.alternates.length > 0) {
@@ -2649,7 +2762,6 @@ export class PdfContentInterpreter {
   private applyExtGStateSoftMask(value: PdfValue): void {
     if (value instanceof PdfName) {
       if (value.name === 'None') {
-        this.finalizeSoftMaskCapture()
         this.state.softMaskAlpha = 1
         return
       }
@@ -2659,7 +2771,6 @@ export class PdfContentInterpreter {
       const constant = this.constantSoftMaskAlpha(value)
       if (constant !== null) {
         // Uniform mask: an exact constant alpha (composited over the backdrop).
-        this.finalizeSoftMaskCapture()
         this.state.softMaskAlpha = constant
         return
       }
@@ -2679,7 +2790,6 @@ export class PdfContentInterpreter {
    * frame carrying the mask.
    */
   private beginRealSoftMask(dict: PdfDict): void {
-    this.finalizeSoftMaskCapture()
     this.flushPendingText()
     const subtype = this.resolve(dict.get('S') ?? null)
     if (!(subtype instanceof PdfName)) throw new Error('PDF import error: ExtGState /SMask dictionary requires /S')
@@ -2733,6 +2843,7 @@ export class PdfContentInterpreter {
       resources: groupResources instanceof Map ? groupResources : this.resources,
       fontResolver: this.fontResolver,
       outlineText: this.outlineText,
+      preserveTextRuns: this.preserveTextRuns,
       outlineDpi: this.outlineDpi,
       imageIdPrefix: `${this.imageIdPrefix}_smask${this.imageCounter++}_`,
       // Form XObject content is clipped to its /BBox (ISO 32000 §8.10.1);
@@ -2744,11 +2855,15 @@ export class PdfContentInterpreter {
     const maskElements = interpreter.finalize()
     const maskImages = interpreter.getImages()
     for (const key in maskImages) this.images[key] = maskImages[key]!
+    const native = this.resolve(dict.get('BC') ?? null)
     const backdrop = this.softMaskBackdrop(dict)
+    const maskMatrix = pdfUserToPageMatrix(multiplyMatrix(this.state.ctm, formMatrix), this.pageHeight)
+    const extent = matrixRectBounds(maskMatrix, bbox[0]!, bbox[1]!, bbox[2]!, bbox[3]!)
+    this.lastClipWrap = null
     this.activeSoftMaskCapture = {
       start: this.elements.length,
-      stackDepth: this.stack.length,
       mask: {
+        pdfSource: { ...extent, backdrop: Array.isArray(native) ? this.numberArray(native, 'soft mask BC') : undefined },
         type: subtype.name === 'Luminosity' ? 'luminosity' : 'alpha',
         colorSpace,
         ...(isolated !== undefined ? { isolated } : {}),
@@ -2784,6 +2899,13 @@ export class PdfContentInterpreter {
    * Mask and content share page coordinates, so both are offset by the same
    * content bounds to become frame-local.
    */
+  private resumeSoftMaskCapture(capture: SoftMaskCapture): void {
+    this.flushPendingText()
+    this.lastClipWrap = null
+    capture.start = this.elements.length
+    this.activeSoftMaskCapture = capture
+  }
+
   private finalizeSoftMaskCapture(): void {
     const capture = this.activeSoftMaskCapture
     if (capture === null) return
@@ -2795,9 +2917,15 @@ export class PdfContentInterpreter {
     for (let i = 0; i < captured.length; i++) {
       translateElementToLocal(captured[i]!, bounds.x, bounds.y)
     }
-    for (let i = 0; i < capture.mask.elements.length; i++) {
-      translateElementToLocal(capture.mask.elements[i]!, bounds.x, bounds.y)
-    }
+    // A single graphics-state mask may span several disjoint paint ranges.
+    const maskElements = capture.mask.elements.map(function (source) {
+      const local = { ...source }
+      if (local.type === 'image' && local.affineTransform !== undefined) {
+        local.affineTransform = [...local.affineTransform]
+      }
+      translateElementToLocal(local, bounds.x, bounds.y)
+      return local
+    })
     const frame: FrameDef = {
       type: 'frame',
       x: bounds.x,
@@ -2807,11 +2935,16 @@ export class PdfContentInterpreter {
       isolated: false,
       softMask: {
         type: capture.mask.type,
+        pdfSource: {
+          ...capture.mask.pdfSource,
+          x: capture.mask.pdfSource.x - bounds.x,
+          y: capture.mask.pdfSource.y - bounds.y,
+        },
         colorSpace: capture.mask.colorSpace,
         isolated: capture.mask.isolated,
         knockout: capture.mask.knockout,
         backdrop: capture.mask.backdrop,
-        elements: capture.mask.elements,
+        elements: maskElements,
         ...(capture.mask.transferFunction !== undefined ? { transferFunction: capture.mask.transferFunction } : {}),
       },
       elements: captured,
@@ -3111,6 +3244,7 @@ export class PdfContentInterpreter {
   private beginDeviceParamsCapture(params: DeviceParamsDef): void {
     this.finalizeDeviceParamsCapture()
     this.flushPendingText()
+    this.lastClipWrap = null
     this.activeDeviceParamsCapture = { start: this.elements.length, stackDepth: this.stack.length, params }
   }
 
@@ -3183,6 +3317,7 @@ export class PdfContentInterpreter {
       resources: groupResources instanceof Map ? groupResources : this.resources,
       fontResolver: this.fontResolver,
       outlineText: this.outlineText,
+      preserveTextRuns: this.preserveTextRuns,
       outlineDpi: this.outlineDpi,
       imageIdPrefix: `${this.imageIdPrefix}_smask${this.imageCounter}_`,
       deviceCmykTransform: this.deviceCmykTransform,
@@ -4119,7 +4254,7 @@ interface ImagePlacement {
   affineTransform?: [number, number, number, number, number, number]
 }
 
-function imagePlacement(ctm: Matrix, pageHeight: number): ImagePlacement {
+function imagePlacement(ctm: Matrix, pageHeight: number, preserveSamples: boolean): ImagePlacement {
   const p0 = imagePoint(ctm, pageHeight, 0, 0)
   const p1 = imagePoint(ctm, pageHeight, 1, 0)
   const p2 = imagePoint(ctm, pageHeight, 1, 1)
@@ -4128,7 +4263,9 @@ function imagePlacement(ctm: Matrix, pageHeight: number): ImagePlacement {
   const minY = Math.min(p0[1], p1[1], p2[1], p3[1])
   const maxX = Math.max(p0[0], p1[0], p2[0], p3[0])
   const maxY = Math.max(p0[1], p1[1], p2[1], p3[1])
-  const orientation = imageOrientation(p0, p1, p3)
+  // Mirror native JPEGs in the placement matrix so their CMYK samples survive export.
+  const axes = imageOrientation(p0, p1, p3)
+  const orientation = preserveSamples && (axes?.flipX || axes?.flipY) ? null : axes
   return {
     x: minX,
     y: minY,
@@ -4354,12 +4491,12 @@ function nearlyEqual(a: number, b: number): boolean {
 }
 
 function relativeLuminance(color: string): number {
-  const rgb = hexToColorArray(color)
+  const rgb = hexToColorArray(toDisplayColor(color))
   return clamp01(0.2126 * rgb[0]! + 0.7152 * rgb[1]! + 0.0722 * rgb[2]!)
 }
 
 function cmykColor(c: number, m: number, y: number, k: number): string {
-  return rgbColor(1 - Math.min(1, c + k), 1 - Math.min(1, m + k), 1 - Math.min(1, y + k))
+  return 'cmyk(' + [c, m, y, k].map(function (v) { return Math.round(clamp01(v) * 1e12) / 1e10 }).join(',') + ')'
 }
 
 function normalizePaint(paint: PdfPaint, bounds: { x: number; y: number; width: number; height: number }): FillDef {
@@ -4625,16 +4762,20 @@ function collectTileGraphics(elements: ElementDef[], uncoloredHex: string | null
         if (fill !== undefined) fill = uncoloredHex
         if (stroke !== undefined) stroke = uncoloredHex
       }
-      out.push({
-        kind: 'path',
-        x: element.x,
-        y: element.y,
-        d: element.d,
-        fill,
-        stroke,
-        strokeWidth: element.strokeWidth,
-        fillRule: element.fillRule,
-      })
+      const path: TileGraphicDef = {
+        kind: 'path', d: element.d, fill, stroke,
+        strokeWidth: element.strokeWidth, fillRule: element.fillRule,
+      }
+      if (element.affineTransform !== undefined) {
+        out.push({
+          kind: 'group', x: element.x, y: element.y, width: element.width, height: element.height,
+          affineTransform: element.affineTransform, graphics: [path],
+        })
+      } else {
+        path.x = element.x
+        path.y = element.y
+        out.push(path)
+      }
       continue
     }
     if (element.type === 'image') {
@@ -4926,11 +5067,10 @@ function rectContainsRect(
   outer: { x: number, y: number, width: number, height: number },
   inner: { x: number, y: number, width: number, height: number },
 ): boolean {
-  const epsilon = 0.05
-  return inner.x >= outer.x - epsilon
-    && inner.y >= outer.y - epsilon
-    && inner.x + inner.width <= outer.x + outer.width + epsilon
-    && inner.y + inner.height <= outer.y + outer.height + epsilon
+  return inner.x >= outer.x
+    && inner.y >= outer.y
+    && inner.x + inner.width <= outer.x + outer.width
+    && inner.y + inner.height <= outer.y + outer.height
 }
 
 /**
@@ -4946,20 +5086,19 @@ function pathIsAxisAlignedRect(commands: number[], coords: number[], bounds: { x
     if (command === 0 && i !== 0) return false
     if (command === 3 && i !== commands.length - 1) return false
   }
-  const epsilon = 0.01
-  const x0 = bounds.x
-  const x1 = bounds.x + bounds.width
-  const y0 = bounds.y
-  const y1 = bounds.y + bounds.height
-  for (let i = 0; i < coords.length; i += 2) {
-    const x = coords[i]!
-    const y = coords[i + 1]!
-    const onX = Math.abs(x - x0) <= epsilon || Math.abs(x - x1) <= epsilon
-    const onY = Math.abs(y - y0) <= epsilon || Math.abs(y - y1) <= epsilon
-    if (!onX || !onY) return false
+  if (coords.length !== 8 && coords.length !== 10) return false
+  if (coords.length === 10 && (coords[8] !== coords[0] || coords[9] !== coords[1])) return false
+  // A triangle with a repeated vertex and a crossed quadrilateral can both
+  // visit only bbox corners. Require alternating horizontal and vertical edges.
+  if (bounds.width === 0 || bounds.height === 0) return false
+  const horizontal = coords[1] === coords[3]
+  for (let i = 0; i < 8; i += 2) {
+    const j = (i + 2) % 8
+    const sameX = coords[i] === coords[j]
+    const sameY = coords[i + 1] === coords[j + 1]
+    if (sameX === sameY || sameY !== (i % 4 === 0 ? horizontal : !horizontal)) return false
   }
-  const points = coords.length / 2
-  return points === 4 || points === 5
+  return true
 }
 
 function translateCoords(coords: Float32Array, dx: number, dy: number): Float32Array {

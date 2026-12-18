@@ -161,7 +161,7 @@ export type {
   PdfFormXObjectDef, PdfRawValueDef, PdfActionSubtypeDef, PdfActionDef, PdfActionAnnotationTargetDef,
   PdfDestinationDef, PdfDestinationFitDef, PdfStructureDestinationDef, PdfEmbeddedTargetDef, PdfEmbeddedTargetSelectorDef,
   PdfLaunchPlatformParametersDef, PdfWindowsLaunchParametersDef, PdfActionFieldTargetsDef, PdfArticleActionTargetDef, PdfOptionalContentStateDef,
-  PdfPageTransitionDef, PdfOpiMetadataDef, PdfImageAlternateDef,
+  PdfPageTransitionDef, PdfOpiMetadataDef, PdfImageAlternateDef, PdfCmykJpegDef, PdfSourceTextRunDef,
 } from './types/template.js'
 export type {
   ExpressionAstNode,

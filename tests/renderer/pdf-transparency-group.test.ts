@@ -9,6 +9,7 @@ import { PdfBackend, PdfImporter, SvgBackend, CanvasBackend, render } from '../.
 import type { RenderDocument, RenderNode, RenderGroup } from '../../src/types/render.js'
 import type { PdfFunctionDef } from '../../src/types/template.js'
 import { evaluateTransferFunctionDef } from '../../src/pdf/pdf-function.js'
+import { parsePdf, PdfName, PdfStream, type PdfDict } from '../../src/pdf/pdf-parser.js'
 import { pdfToText } from './pdf-test-utils.js'
 
 function docWith(child: RenderNode): RenderDocument {
@@ -72,6 +73,37 @@ describe('PDF transparency group output (A6.2)', () => {
     expect(text).toMatch(/\/Tp0 Do/)
     // The transparency form is listed in the page XObject resources.
     expect(text).toMatch(/\/XObject <<[^>]*\/Tp0 /)
+  })
+
+  it('limits each Form to the graphics states used by its own operations', () => {
+    const backend = new PdfBackend({ fonts: {} })
+    const nested = isolatedGroup({ opacity: 0.4 })
+    const form: RenderGroup = {
+      type: 'group', x: 0, y: 0, width: 100, height: 100,
+      pdfForm: {
+        bbox: [0, 0, 100, 100], matrix: [1, 0, 0, 1, 0, 0],
+        invocationMatrix: [1, 0, 0, 1, 0, 0],
+      },
+      children: [nested],
+    }
+    render({ pages: [{ width: 120, height: 120, children: [
+      form, isolatedGroup({ opacity: 0.7 }),
+    ] }] }, backend)
+    const doc = parsePdf(backend.toUint8Array())
+    let count = 0
+    for (const ref of doc.getObjectReferences()) {
+      const obj = doc.resolve(ref)
+      if (!(obj instanceof PdfStream)) continue
+      const subtype = obj.dict.get('Subtype')
+      if (!(subtype instanceof PdfName) || subtype.name !== 'Form') continue
+      const resources = doc.resolve(obj.dict.get('Resources')!) as PdfDict
+      const states = doc.resolve(resources.get('ExtGState') ?? null) as PdfDict | null
+      const body = new TextDecoder().decode(doc.decodeStream(obj))
+      const expected = new Set([...body.matchAll(/\/(GS\d+) gs/g)].map(m => m[1]))
+      expect(new Set(states?.keys())).toEqual(expected)
+      count++
+    }
+    expect(count).toBe(3)
   })
 
   it('applies group opacity once via an ExtGState /ca on the Do, not per child', () => {
@@ -140,6 +172,45 @@ describe('PDF soft mask output (A6.3)', () => {
     expect(text).toContain('/Tp1')
     const groups = text.match(/\/S \/Transparency/g) ?? []
     expect(groups.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('uses local pattern coordinates for mask and group Forms and restores the parent CTM', () => {
+    const backend = new PdfBackend({ fonts: {} })
+    backend.beginDocument()
+    backend.beginPage(200, 300)
+    backend.translate(10, 20)
+    function paint(): void {
+      backend.drawPathWithPaints(new Uint8Array([0, 1, 1, 1, 3]), new Float32Array([0, 0, 50, 0, 50, 50, 0, 50]), {
+        fill: {
+          type: 'linear-gradient', x1: 0, y1: 50, x2: 0, y2: 0,
+          stops: [{ offset: 0, color: '#ffffff' }, { offset: 1, color: '#000000' }],
+        },
+      })
+    }
+    backend.beginSoftMask('luminosity', 60, 60)
+    backend.translate(3, 4)
+    paint()
+    backend.endSoftMask()
+    backend.beginTransparencyGroup(60, 60, { isolated: true, knockout: false, hasSoftMask: true })
+    paint()
+    backend.endTransparencyGroup()
+    paint()
+    backend.endPage()
+    backend.endDocument()
+    const text = pdfToText(backend.toUint8Array())
+    expect(text).toContain('/Coords [3 54 3 4]')
+    expect(text).toContain('/Coords [0 50 0 0]')
+    expect(text).toContain('/Coords [10 230 10 280]')
+  })
+
+  it('preserves both soft masks when a mask contains a masked group', () => {
+    const outer = luminositySoftMaskGroup()
+    const inner = luminositySoftMaskGroup()
+    inner.softMask!.type = 'alpha'
+    outer.softMask!.content = [inner]
+    const text = renderPdf(outer)
+    expect(text).toMatch(/\/SMask << \/Type \/Mask \/S \/Luminosity \/G \d+ 0 R >>/)
+    expect(text).toMatch(/\/SMask << \/Type \/Mask \/S \/Alpha \/G \d+ 0 R >>/)
   })
 
   it('emits an alpha soft mask with /S /Alpha', () => {

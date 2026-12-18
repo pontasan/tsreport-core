@@ -233,6 +233,10 @@ function renderGroup(
     // child paint.  Emit it before beginPdfForm switches the backend into the
     // Form's definition stream, so the completed XObject is composited once.
     if (group.opacity !== undefined && group.opacity < 1) backend.setOpacity(group.opacity)
+    if (group.pdfForm.paintScope && backend.drawFormPaints?.(group)) {
+      backend.restore()
+      return
+    }
     backend.beginPdfForm(group.pdfForm)
     for (let i = 0; i < group.children.length; i++) {
       renderNode(group.children[i]!, backend, absX, absY, pageIndex, pageHeight)
@@ -281,7 +285,7 @@ function renderGroup(
       if (!backend.beginSoftMask || !backend.endSoftMask) {
         throw new Error('Render backend does not support soft masks')
       }
-      backend.beginSoftMask(group.softMask.type, group.width, group.height, group.softMask.backdrop, group.softMask.transferFunction, undefined, undefined, group.softMask.colorSpace, group.softMask.isolated, group.softMask.knockout)
+      backend.beginSoftMask(group.softMask.type, group.width, group.height, group.softMask.backdrop, group.softMask.transferFunction, undefined, undefined, group.softMask.colorSpace, group.softMask.isolated, group.softMask.knockout, group.softMask.pdfSource)
       applyGroupClip(group, backend)
       for (let i = 0; i < group.softMask.content.length; i++) {
         renderNode(group.softMask.content[i]!, backend, newAbsX, newAbsY, pageIndex, pageHeight)
@@ -293,6 +297,8 @@ function renderGroup(
       knockout: group.knockout === true,
       opacity: group.opacity,
       hasSoftMask: group.softMask !== undefined,
+      singleMaskedForm: group.softMask?.pdfSource !== undefined && !group.isolated && !group.knockout
+        && hasSingleTransparencyForm(group),
     })
     applyGroupClip(group, backend)
     if (group.link && backend.addAnnotation) {
@@ -326,6 +332,18 @@ function renderGroup(
 
   if (deviceLayer) backend.endDeviceParams!()
   backend.restore()
+}
+
+// A path clip changes coverage but does not create a compositing layer.
+function hasSingleTransparencyForm(group: RenderGroup): boolean {
+  while (group.children.length === 1) {
+    const child = group.children[0]!
+    if (child.type !== 'group') return false
+    if (child.pdfForm) return child.pdfForm.group !== undefined
+    if (!child.clipPath || child.softMask || child.transparencyGroup || child.isolated || child.knockout || child.opacity !== undefined) return false
+    group = child
+  }
+  return false
 }
 
 /**
@@ -518,7 +536,7 @@ function renderImage(
 
 function drawImageNode(node: RenderImage, backend: RenderBackend): void {
   const options = {
-    interpolate: node.interpolate, intent: node.renderingIntent, alternates: node.alternates, opi: node.opi,
+    pdfSourceImage: node.pdfSourceImage, pdfCmykJpeg: node.pdfCmykJpeg, interpolate: node.interpolate, intent: node.renderingIntent, alternates: node.alternates, opi: node.opi,
     measure: node.measure, pointData: node.pointData,
   }
   if (node.affineTransform !== undefined) {

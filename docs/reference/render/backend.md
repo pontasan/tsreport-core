@@ -99,6 +99,8 @@ interface RenderBackend {
   /** Returns true when cached content was composited and the renderer must skip the node. */
   beginContentGroup?(node: RenderNode, index: number, page: RenderPage): boolean | void;
   endContentGroup?(): void;
+  /** Return true when the backend has emitted the unchanged group. */
+  drawFormPaints?(group: RenderGroup): boolean;
   /** Capture a preserved PDF Form XObject in its local top-down coordinate system. */
   beginPdfForm?(form: PdfFormXObjectDef): void;
   endPdfForm?(): void;
@@ -277,6 +279,7 @@ interface AnchorEntry {
 
 ```text
 interface ImageDrawOptions {
+  pdfCmykJpeg?: PdfCmykJpegDef;
   interpolate?: boolean;
   intent?: RenderingIntent;
   alternates?: Array<{

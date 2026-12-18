@@ -212,6 +212,10 @@ interface PdfImportOptions {
   includeInvisibleText?: boolean;
   /** Converts imported shown text to glyph-outline paths. */
   outlineText?: boolean;
+  /** Retain filled glyph runs for PDF export. Exclusive with outlineText. */
+  preserveTextRuns?: boolean;
+  /** Retain native paints on imported elements. Implies preserveTextRuns. */
+  preserveFormPaints?: boolean;
   /** Target raster resolution used to grid-fit Type 1 glyph outlines. */
   outlineDpi?: number;
   imageIdPrefix?: string;

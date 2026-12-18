@@ -59,6 +59,7 @@ interface PdfGlyphSource {
 }
 
 export interface PdfFontDecoder {
+  readonly dictionary: PdfDict
   baseFont: string
   familyName: string
   subtype: string
@@ -108,7 +109,9 @@ export function createFontDecoder(doc: PdfDocument, fontValue: PdfValue, fontRes
   const baseFont = optionalName(doc.resolve(font.get('BaseFont') ?? null)) ?? 'Unknown'
   const familyName = stripSubsetPrefix(baseFont)
   const encodingCMap = subtype === 'Type0' ? loadEncodingCMap(doc, font) : null
-  const toUnicode = loadToUnicodeCMap(doc, font)
+  // ToUnicode describes extraction, not glyph selection or outline painting.
+  const unicodeStream = doc.resolve(font.get('ToUnicode') ?? null)
+  let toUnicode: PdfCMap | undefined
   const descriptor = resolveFontDescriptor(doc, font)
   const cidWidths = subtype === 'Type0' ? readCidWidthsData(doc, font) : null
   const metrics = buildMetricsResolver(doc, font, descriptor, subtype, encodingCMap, cidWidths)
@@ -140,7 +143,7 @@ export function createFontDecoder(doc: PdfDocument, fontValue: PdfValue, fontRes
   const verticalMetrics = vertical ? readVerticalMetrics(doc, font) : { vy: 880, w1: -1000 }
   const verticalWidths = vertical ? readVerticalWidths(doc, font) : null
   const type3 = subtype === 'Type3' ? readType3Font(doc, font) : null
-  const needsEmbeddedMapping = toUnicode === null && subtype === 'Type0' && !unicodeSourceEncoding
+  const needsEmbeddedMapping = unicodeStream === null && subtype === 'Type0' && !unicodeSourceEncoding
   const embeddedDecoder = needsEmbeddedMapping && (info.fontFileFormat === 'truetype' || info.fontFileFormat === 'opentype')
     ? createEmbeddedType0Decoder(doc, font, info, encodingCMap!)
     : null
@@ -160,6 +163,7 @@ export function createFontDecoder(doc: PdfDocument, fontValue: PdfValue, fontRes
   const outlineOnly = needsEmbeddedMapping && embeddedDecoder === null && glyphSource !== null
 
   return {
+    dictionary: font,
     baseFont,
     familyName,
     subtype,
@@ -192,7 +196,10 @@ export function createFontDecoder(doc: PdfDocument, fontValue: PdfValue, fontRes
       return glyphSource?.advance(cid) ?? null
     },
     decode(bytes: Uint8Array): string {
-      if (toUnicode !== null) return decodeWithToUnicode(bytes, toUnicode)
+      if (unicodeStream !== null) {
+        toUnicode ??= loadToUnicodeCMap(doc, unicodeStream)
+        return decodeWithToUnicode(bytes, toUnicode)
+      }
       if (subtype === 'Type0') {
         if (unicodeSourceEncoding !== null) return decodeUnicodeSource(bytes, unicodeSourceEncoding)
         // No /ToUnicode, no embedded cmap, and no embedded outlines to draw
@@ -750,9 +757,7 @@ function loadEncodingCMap(doc: PdfDocument, font: PdfDict): PdfCMap {
   return parsePdfCMap(doc.decodeStream(value), resolveUseCMap(doc, value.dict), predefinedCMap)
 }
 
-function loadToUnicodeCMap(doc: PdfDocument, font: PdfDict): PdfCMap | null {
-  const value = doc.resolve(font.get('ToUnicode') ?? null)
-  if (value === null) return null
+function loadToUnicodeCMap(doc: PdfDocument, value: PdfValue): PdfCMap {
   if (!(value instanceof PdfStream)) throw new Error('PDF import error: ToUnicode must be a CMap stream')
   return parsePdfCMap(doc.decodeStream(value), resolveUseCMap(doc, value.dict), predefinedCMap)
 }

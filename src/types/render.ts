@@ -16,7 +16,7 @@
  */
 
 import type { PaintValue } from '../renderer/backend.js'
-import type { OptionalContentDef, PageTransparencyGroupDef, PdfActionDef, PdfFormXObjectDef, PdfOpiMetadataDef, PdfProcessColorSpaceDef, PdfRawValueDef } from './template.js'
+import type { OptionalContentDef, PageTransparencyGroupDef, PdfActionDef, PdfFormXObjectDef, PdfCmykJpegDef, PdfSourceImageDef, PdfOpiMetadataDef, PdfProcessColorSpaceDef, PdfRawValueDef } from './template.js'
 import type { PdfMeasurement, PdfPointData } from '../pdf/pdf-measurement.js'
 
 // ─── Structure tags (Tagged PDF / accessibility) ───
@@ -407,6 +407,7 @@ export type RenderNode =
 
 /** PDF transparent-imaging graphics-state flags shared by rendered objects. */
 export interface RenderTransparencyState {
+  pdfPaint?: import('./template.js').PdfFormPaintDef
   /** Interpret the current alpha constant and soft mask as shape values (/AIS). */
   alphaIsShape?: boolean
   /** Treat all glyphs in one text object as a knockout unit (/TK). Default true. */
@@ -494,6 +495,7 @@ export interface RenderGroup extends RenderTransparencyState {
  * to the masked group.
  */
 export interface RenderSoftMask {
+  pdfSource?: import('./template.js').FrameSoftMaskDef['pdfSource']
   /** Mask derived from the group's luminosity or alpha. */
   type: 'luminosity' | 'alpha'
   /** Blending color space of the soft-mask transparency group. */
@@ -813,6 +815,7 @@ export interface RenderPath extends RenderTransparencyState {
 }
 
 export interface RenderPdfSourceVector {
+  textRun?: import('./template.js').PdfSourceTextRunDef
   definitions: Array<{ commands: Uint8Array, coords: Float32Array }>
   instances: Array<{
     definitionIndex: number
@@ -822,6 +825,8 @@ export interface RenderPdfSourceVector {
 
 /** Image drawing */
 export interface RenderImage extends RenderTransparencyState {
+  pdfCmykJpeg?: PdfCmykJpegDef
+  pdfSourceImage?: PdfSourceImageDef
   type: 'image'
   /** X coordinate relative to parent (pt) */
   x: number

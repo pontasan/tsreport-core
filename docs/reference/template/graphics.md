@@ -83,11 +83,28 @@ interface PathDef extends ElementBase {
 }
 ```
 
+### PdfSourceTextRunDef
+
+```text
+interface PdfSourceTextRunDef {
+  font: Record<string, PdfRawValueDef>;
+  matrix: [number, number, number, number, number, number];
+  size: number;
+  horizontalScale: number;
+  charSpacing: number;
+  wordSpacing: number;
+  rise: number;
+  segments: Array<Uint8Array | number>;
+}
+```
+
 ### PdfSourceVectorDef
 
 ```text
 // Immutable source-backed vector run. Definitions are stored once and placed by affine instances; editors materialize them into ordinary paths only on an explicit unlock operation.
 interface PdfSourceVectorDef {
+  sourcePath?: string;
+  textRun?: PdfSourceTextRunDef;
   definitions: PdfSourceVectorDefinitionDef[];
   instances: PdfSourceVectorInstanceDef[];
 }
@@ -113,10 +130,24 @@ interface PdfSourceVectorInstanceDef {
 }
 ```
 
+### PdfCmykJpegDef
+
+```text
+interface PdfCmykJpegDef {
+  /** Original image soft mask, with independent dimensions and decoding parameters. */
+  softMask?: Extract<PdfRawValueDef, { kind: 'stream' }>;
+  data: Uint8Array;
+  previewDigest: string;
+  decode?: number[];
+  colorTransform?: 0 | 1;
+}
+```
+
 ### ImageDef
 
 ```text
 interface ImageDef extends ElementBase {
+  pdfCmykJpeg?: PdfCmykJpegDef;
   type: 'image';
   source?: string;
   sourceExpression?: Expression;
@@ -182,11 +213,28 @@ interface FrameDef extends ElementBase {
 }
 ```
 
+### PdfFormPaintDef and PdfFormScopeDef
+
+```text
+type PdfFormPaintDef = Array<{ operator: string, operands: PdfRawValueDef[] }>
+
+interface PdfFormScopeDef {
+  initialMatrix?: [number, number, number, number, number, number];
+  resources: Record<string, PdfRawValueDef>;
+  objects: Record<string, PdfRawValueDef>;
+  images: Record<string, string>;
+  tail: PdfFormPaintDef;
+  count: number;
+  digest: string;
+}
+```
+
 ### PdfFormXObjectDef
 
 ```text
 // PDF Form XObject dictionary entries that must survive import and re-output.
 interface PdfFormXObjectDef {
+  paintScope?: PdfFormScopeDef;
   bbox: [number, number, number, number];
   matrix: [number, number, number, number, number, number];
   /** CTM in effect immediately before the Form /Matrix is concatenated. */

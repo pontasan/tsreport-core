@@ -810,6 +810,8 @@ export type OnBeforeRenderCallback = (
 
 /** Properties common to all elements. All coordinates and dimensions are in pt. */
 export interface ElementBase {
+  /** Native user-space operations for this imported paint within a Form. */
+  pdfPaint?: PdfFormPaintDef
   /** Stable identifier used to locate and modify this element before layout. */
   id?: string
   /** X coordinate within the parent band/container (pt) */
@@ -1116,17 +1118,56 @@ export interface PdfSourceVectorInstanceDef {
   matrix: [number, number, number, number, number, number]
 }
 
+/** Original coded text and font resources for a source-backed text run. */
+export interface PdfSourceTextRunDef {
+  font: Record<string, PdfRawValueDef>
+  matrix: [number, number, number, number, number, number]
+  size: number
+  horizontalScale: number
+  charSpacing: number
+  wordSpacing: number
+  rise: number
+  segments: Array<Uint8Array | number>
+}
+
 /**
  * Immutable source-backed vector run. Definitions are stored once and placed
  * by affine instances; editors materialize them into ordinary paths only on
  * an explicit unlock operation.
  */
 export interface PdfSourceVectorDef {
+  /** Local outline that was used to bind an imported text run. */
+  sourcePath?: string
+  textRun?: PdfSourceTextRunDef
   definitions: PdfSourceVectorDefinitionDef[]
   instances: PdfSourceVectorInstanceDef[]
 }
 
+/** DeviceCMYK DCT stream and its PDF sample interpretation before preview conversion. */
+export interface PdfCmykJpegDef {
+  /** Original image soft mask, with independent dimensions and decoding parameters. */
+  softMask?: Extract<PdfRawValueDef, { kind: 'stream' }>
+  data: Uint8Array
+  previewDigest: string
+  decode?: number[]
+  colorTransform?: 0 | 1
+}
+
+/** Native ICC JPEG or JPEG 2000 with a separately sampled mask. */
+export interface PdfSourceImageDef {
+  data: Uint8Array
+  filter: 'DCTDecode' | 'JPXDecode'
+  width: number
+  height: number
+  bitsPerComponent: number
+  colorSpace: PdfRawValueDef
+  softMask?: Extract<PdfRawValueDef, { kind: 'stream' }>
+  previewDigest: string
+}
+
 export interface ImageDef extends ElementBase {
+  pdfCmykJpeg?: PdfCmykJpegDef
+  pdfSourceImage?: PdfSourceImageDef
   type: 'image'
   /* Staticimage (images) */
   
@@ -1299,7 +1340,20 @@ export interface PdfOpiMetadataDef {
 }
 
 /** PDF Form XObject dictionary entries that must survive import and re-output. */
+export type PdfFormPaintDef = Array<{ operator: string, operands: PdfRawValueDef[] }>
+
+export interface PdfFormScopeDef {
+  initialMatrix?: [number, number, number, number, number, number]
+  resources: Record<string, PdfRawValueDef>
+  objects: Record<string, PdfRawValueDef>
+  images: Record<string, string>
+  tail: PdfFormPaintDef
+  count: number
+  digest: string
+}
+
 export interface PdfFormXObjectDef {
+  paintScope?: PdfFormScopeDef
   bbox: [number, number, number, number]
   matrix: [number, number, number, number, number, number]
   /** CTM in effect immediately before the Form /Matrix is concatenated. */
@@ -1456,6 +1510,8 @@ export interface DeviceParamsDef {
  * alpha becomes the mask applied to the frame.
  */
 export interface FrameSoftMaskDef {
+  /** Original mask group extent relative to the frame and native /BC components. */
+  pdfSource?: { x: number, y: number, width: number, height: number, backdrop?: number[] }
   type: 'luminosity' | 'alpha'
   /** Blending color space of the soft-mask transparency group. */
   colorSpace?: PdfProcessColorSpaceDef
