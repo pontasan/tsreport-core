@@ -1,3 +1,5 @@
+import { adler32 } from './adler32.js'
+
 /**
  * Pure JavaScript inflate (deflate decompression) implementation
  * RFC 1951 compliant
@@ -46,6 +48,7 @@ interface HuffmanTable {
   counts: Uint16Array
   /** Sorted symbol array */
   symbols: Uint16Array
+  prefix: Uint16Array
 }
 
 /**
@@ -114,6 +117,18 @@ class BitReader {
 
   /** Decode a symbol using a Huffman table */
   decodeSymbol(table: HuffmanTable): number {
+    // A nine-bit lookup covers all fixed codes and most dynamic ones.
+    while (this.bitCount < 9 && this.pos < this.data.length) {
+      this.bitBuf |= this.data[this.pos++]! << this.bitCount
+      this.bitCount += 8
+    }
+    const entry = table.prefix[this.bitBuf & 511]!
+    const length = entry & 15
+    if (length && length <= this.bitCount) {
+      this.bitBuf >>>= length
+      this.bitCount -= length
+      return entry >>> 4
+    }
     let code = 0
     let first = 0
     let index = 0
@@ -160,7 +175,18 @@ function buildHuffmanTable(lengths: Uint8Array, count: number): HuffmanTable {
     }
   }
 
-  return { counts, symbols }
+  // Canonical codes arrive most-significant bit first in the LSB buffer.
+  const prefix = new Uint16Array(512)
+  let code = 0, index = 0
+  for (let len = 1; len <= 9; len++, code <<= 1) {
+    for (let i = 0; i < counts[len]!; i++, code++) {
+      let reversed = 0
+      for (let bit = 0; bit < len; bit++) reversed = (reversed << 1) | ((code >> bit) & 1)
+      const entry = (symbols[index++]! << 4) | len
+      for (let j = reversed; j < 512; j += 1 << len) prefix[j] = entry
+    }
+  }
+  return { counts, symbols, prefix }
 }
 
 /**
@@ -216,6 +242,9 @@ function decodeDynamicTables(bits: BitReader): { litLen: HuffmanTable; dist: Huf
     dist: buildHuffmanTable(distLengths as Uint8Array, hdist),
   }
 }
+
+const fixedLiteralTable = buildHuffmanTable(FIXED_LIT_LEN_LENGTHS, 288)
+const fixedDistanceTable = buildHuffmanTable(FIXED_DIST_LENGTHS, 32)
 
 /** Object wrapping the output buffer (for reference sharing) */
 interface OutputBuffer {
@@ -286,8 +315,11 @@ function decodeBlock(
         throw new Error('Inflate: back-reference distance exceeds output')
       }
       ensureCapacity(out, outPos + length)
-      for (let i = 0; i < length; i++) {
-        out.buf[outPos++] = out.buf[srcPos++]!
+      if (distance === 1 && length >= 32) {
+        out.buf.fill(out.buf[srcPos]!, outPos, outPos + length)
+        outPos += length
+      } else {
+        for (let i = 0; i < length; i++) out.buf[outPos++] = out.buf[srcPos++]!
       }
     }
   }
@@ -342,9 +374,7 @@ function inflateDetailed(data: Uint8Array, outputSize?: number, dictionary?: Uin
         outPos += len
     } else if (btype === 1) {
         // Fixed Huffman
-        const litLen = buildHuffmanTable(FIXED_LIT_LEN_LENGTHS, 288)
-        const dist = buildHuffmanTable(FIXED_DIST_LENGTHS, 32)
-        outPos = decodeBlock(bits, litLen, dist, out, outPos, windowSize)
+        outPos = decodeBlock(bits, fixedLiteralTable, fixedDistanceTable, out, outPos, windowSize)
     } else if (btype === 2) {
         // Dynamic Huffman
         const { litLen, dist } = decodeDynamicTables(bits)
@@ -466,14 +496,4 @@ function crc32(data: Uint8Array): number {
     for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) !== 0 ? 0xedb88320 : 0)
   }
   return (crc ^ 0xffffffff) >>> 0
-}
-
-function adler32(data: Uint8Array): number {
-  let a = 1
-  let b = 0
-  for (let i = 0; i < data.length; i++) {
-    a = (a + data[i]!) % 65521
-    b = (b + a) % 65521
-  }
-  return ((b << 16) | a) >>> 0
 }

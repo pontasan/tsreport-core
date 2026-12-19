@@ -9,7 +9,7 @@ import { zlibDeflate } from '../compression/deflate.js'
 const PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
 
 const CRC32_TABLE = (() => {
-  const table = new Uint32Array(256)
+  const table = new Uint32Array(8 * 256)
   for (let i = 0; i < 256; i++) {
     let c = i
     for (let j = 0; j < 8; j++) {
@@ -17,12 +17,24 @@ const CRC32_TABLE = (() => {
     }
     table[i] = c >>> 0
   }
+  // Each successive table folds one more zero byte into the remainder.
+  for (let i = 256; i < table.length; i++) {
+    const c = table[i - 256]!
+    table[i] = table[c & 255]! ^ (c >>> 8)
+  }
   return table
 })()
 
 function crc32(data: Uint8Array): number {
   let crc = 0xFFFFFFFF
-  for (let i = 0; i < data.length; i++) {
+  const t = CRC32_TABLE
+  let i = 0
+  for (; i + 7 < data.length; i += 8) {
+    crc = t[1792 + ((crc ^ data[i]!) & 255)]! ^ t[1536 + (((crc >>> 8) ^ data[i + 1]!) & 255)]!
+      ^ t[1280 + (((crc >>> 16) ^ data[i + 2]!) & 255)]! ^ t[1024 + ((crc >>> 24) ^ data[i + 3]!)]!
+      ^ t[768 + data[i + 4]!]! ^ t[512 + data[i + 5]!]! ^ t[256 + data[i + 6]!]! ^ t[data[i + 7]!]!
+  }
+  for (; i < data.length; i++) {
     crc = CRC32_TABLE[(crc ^ data[i]!) & 0xFF]! ^ (crc >>> 8)
   }
   return (crc ^ 0xFFFFFFFF) >>> 0
@@ -35,29 +47,19 @@ function writeUint32BE(out: Uint8Array, pos: number, v: number): void {
   out[pos + 3] = v & 0xFF
 }
 
-function makeChunk(type: string, data: Uint8Array): Uint8Array {
-  const out = new Uint8Array(12 + data.length)
-  writeUint32BE(out, 0, data.length >>> 0)
-  out[4] = type.charCodeAt(0)
-  out[5] = type.charCodeAt(1)
-  out[6] = type.charCodeAt(2)
-  out[7] = type.charCodeAt(3)
-  out.set(data, 8)
-
-  const crcInput = new Uint8Array(4 + data.length)
-  crcInput[0] = out[4]!
-  crcInput[1] = out[5]!
-  crcInput[2] = out[6]!
-  crcInput[3] = out[7]!
-  crcInput.set(data, 4)
-  writeUint32BE(out, 8 + data.length, crc32(crcInput))
-  return out
+function writeChunk(out: Uint8Array, offset: number, type: string, data: Uint8Array): number {
+  writeUint32BE(out, offset, data.length)
+  for (let i = 0; i < 4; i++) out[offset + 4 + i] = type.charCodeAt(i)
+  out.set(data, offset + 8)
+  const end = offset + 8 + data.length
+  writeUint32BE(out, end, crc32(out.subarray(offset + 4, end)))
+  return end + 4
 }
 
 /**
  * Encode an RGBA (8-bit) pixel sequence as a PNG.
  */
-export function encodePngRgba(width: number, height: number, rgba: Uint8Array): Uint8Array {
+export function encodePngRgba(width: number, height: number, rgba: Uint8Array, maxChain = 4): Uint8Array {
   if (!(width > 0) || !(height > 0)) {
     throw new Error('PNG encoder: width/height must be positive')
   }
@@ -85,22 +87,12 @@ export function encodePngRgba(width: number, height: number, rgba: Uint8Array): 
   ihdr[11] = 0 // filter
   ihdr[12] = 0 // interlace
 
-  const idat = zlibDeflate(raw)
-  const chunks = [
-    PNG_SIGNATURE,
-    makeChunk('IHDR', ihdr),
-    makeChunk('IDAT', idat),
-    makeChunk('IEND', new Uint8Array(0)),
-  ]
-
-  let total = 0
-  for (let i = 0; i < chunks.length; i++) total += chunks[i]!.length
-  const out = new Uint8Array(total)
-  let pos = 0
-  for (let i = 0; i < chunks.length; i++) {
-    out.set(chunks[i]!, pos)
-    pos += chunks[i]!.length
-  }
+  // Limit the match search for raster data. DEFLATE is lossless at every depth.
+  const idat = zlibDeflate(raw, maxChain)
+  const out = new Uint8Array(PNG_SIGNATURE.length + ihdr.length + idat.length + 3 * 12)
+  out.set(PNG_SIGNATURE)
+  const start = writeChunk(out, PNG_SIGNATURE.length, 'IHDR', ihdr)
+  const end = writeChunk(out, start, 'IDAT', idat)
+  writeChunk(out, end, 'IEND', new Uint8Array(0))
   return out
 }
-

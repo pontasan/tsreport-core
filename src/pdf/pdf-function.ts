@@ -266,6 +266,9 @@ function clipFunctionRange(doc: PdfDocument, dict: PdfDict, output: number[]): n
   return clipped
 }
 
+// The same sample table is read at every stop in an imported shading.
+const sampledFunctionData = new WeakMap<PdfStream, Uint8Array>()
+
 export function evaluateSampledFunction(doc: PdfDocument, stream: PdfStream, inputs: number[]): number[] {
   const dict = stream.dict
   const size = numberArray(doc, dict, 'Size')
@@ -290,7 +293,11 @@ export function evaluateSampledFunction(doc: PdfDocument, stream: PdfStream, inp
   const decode = optionalNumberArray(doc, dict, 'Decode') ?? range
   if (decode.length !== range.length) throw new Error('PDF import error: sampled function Decode must match Range output dimension')
 
-  const data = doc.decodeStream(stream)
+  let data = sampledFunctionData.get(stream)
+  if (!data) {
+    data = doc.decodeStream(stream)
+    sampledFunctionData.set(stream, data)
+  }
   let samplePoints = 1
   for (let i = 0; i < size.length; i++) {
     samplePoints *= size[i]!
@@ -356,6 +363,7 @@ function cubicWeight(point: number, fraction: number): number {
   return -0.5 * square + 0.5 * cube
 }
 
+const streamPrograms = new WeakMap<PdfStream, CalcToken[]>()
 const calculatorProgramCache = new Map<string, CalcToken[]>()
 
 /**
@@ -388,7 +396,11 @@ export function evaluateCalculatorFunctionInputs(doc: PdfDocument, stream: PdfSt
   const range = numberArray(doc, stream.dict, 'Range')
   if (domain.length !== inputs.length * 2) throw new Error('PDF import error: calculator function Domain must match input dimension')
   if (range.length < 2 || range.length % 2 !== 0) throw new Error('PDF import error: calculator function Range must contain output pairs')
-  const program = parseCalculatorProgram(ascii(doc.decodeStream(stream)))
+  let program = streamPrograms.get(stream)
+  if (!program) {
+    program = parseCalculatorProgram(ascii(doc.decodeStream(stream)))
+    streamPrograms.set(stream, program)
+  }
   const stack: CalcValue[] = []
   for (let i = 0; i < inputs.length; i++) {
     const d0 = domain[i * 2]!

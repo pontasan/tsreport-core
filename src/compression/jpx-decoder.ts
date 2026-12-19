@@ -39,10 +39,21 @@ export interface JpxColorSpecification {
 
 // ─── Entry ───
 
-export function decodeJpx(bytes: Uint8Array, indexed = false): JpxImage {
-  if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0x4F) return decodeCodestream(bytes)
+// A strip boundary inside a tile incurs a second entropy decode. Partition
+// along the actual SIZ grid, including the first partially covered tile.
+export function jpxRowGrid(bytes: Uint8Array): { step: number, offset: number } {
+  const cs = bytes[0] === 0xff && bytes[1] === 0x4f ? bytes : parseJp2(bytes).codestream
+  if (cs.length < 44 || readU16(cs, 2) !== 0xff51) throw new Error('JPX error: missing SIZ marker')
+  const step = readU32(cs, 28)
+  const offset = readU32(cs, 36) - readU32(cs, 20)
+  if (!step || offset > 0 || offset <= -step) throw new Error('JPX error: invalid tile row grid')
+  return { step, offset }
+}
+
+export function decodeJpx(bytes: Uint8Array, indexed = false, rows?: { start: number, end: number }): JpxImage {
+  if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0x4F) return decodeCodestream(bytes, rows)
   const container = parseJp2(bytes)
-  const image = decodeCodestream(container.codestream)
+  const image = decodeCodestream(container.codestream, rows)
   // A PDF Indexed color space consumes the codestream indices before JP2 palette expansion.
   if (indexed && container.palette !== null) return image
   return applyJp2ChannelMapping(image, container)
@@ -270,24 +281,28 @@ function applyJp2ChannelMapping(image: JpxImage, container: Jp2Container): JpxIm
     }
   }
   const maxDepth = Math.max(...depths)
-  const output: Uint8Array | Uint16Array | Float64Array = signed.some(Boolean)
-    ? new Float64Array(image.width * image.height * maps.length)
-    : maxDepth <= 8
-      ? new Uint8Array(image.width * image.height * maps.length)
-      : maxDepth <= 16
-        ? new Uint16Array(image.width * image.height * maps.length)
-        : new Float64Array(image.width * image.height * maps.length)
-  const pixels = image.width * image.height
-  for (let pixel = 0; pixel < pixels; pixel++) {
-    for (let channel = 0; channel < maps.length; channel++) {
-      const map = maps[channel]!
-      const source = image.data[pixel * image.componentCount + map.component]!
-      if (map.type === 0) output[pixel * maps.length + channel] = source
-      else {
-        if (!Number.isInteger(source) || source < 0 || palette === null || source >= palette.entries.length) {
-          throw new Error('JPX error: palette index is out of range')
+  // A direct mapping already has the codestream's layout and precision.
+  let output = image.data
+  if (container.channelMap !== null) {
+    output = signed.some(Boolean)
+      ? new Float64Array(image.width * image.height * maps.length)
+      : maxDepth <= 8
+        ? new Uint8Array(image.width * image.height * maps.length)
+        : maxDepth <= 16
+          ? new Uint16Array(image.width * image.height * maps.length)
+          : new Float64Array(image.width * image.height * maps.length)
+    const pixels = image.width * image.height
+    for (let pixel = 0; pixel < pixels; pixel++) {
+      for (let channel = 0; channel < maps.length; channel++) {
+        const map = maps[channel]!
+        const source = image.data[pixel * image.componentCount + map.component]!
+        if (map.type === 0) output[pixel * maps.length + channel] = source
+        else {
+          if (!Number.isInteger(source) || source < 0 || palette === null || source >= palette.entries.length) {
+            throw new Error('JPX error: palette index is out of range')
+          }
+          output[pixel * maps.length + channel] = palette.entries[source]![map.column]!
         }
-        output[pixel * maps.length + channel] = palette.entries[source]![map.column]!
       }
     }
   }
@@ -440,7 +455,7 @@ interface TilePartDecode {
 
 // ─── Main decode ───
 
-function decodeCodestream(cs: Uint8Array): JpxImage {
+function decodeCodestream(cs: Uint8Array, rows?: { start: number, end: number }): JpxImage {
   let pos = 0
   const expectMarker = readU16(cs, pos)
   if (expectMarker !== 0xFF4F) throw new Error('JPX error: missing SOC marker')
@@ -681,6 +696,9 @@ function decodeCodestream(cs: Uint8Array): JpxImage {
       const ty0 = Math.max(ytosiz + ty * ytsiz, yosiz)
       const tx1 = Math.min(xtosiz + (tx + 1) * xtsiz, xsiz)
       const ty1 = Math.min(ytosiz + (ty + 1) * ytsiz, ysiz)
+      // Tile entropy and wavelet state are independent. A worker can
+      // reconstruct a row interval without decoding unrelated tiles.
+      if (rows && (ty1 <= yosiz + rows.start || ty0 >= yosiz + rows.end)) continue
       decodeTile(parts, tx0, ty0, tx1, ty1, components,
         out, width, xosiz, yosiz, maxDepth)
     }
@@ -1109,6 +1127,14 @@ function decodeTile(
     const planeHeight = tcomp.y1 - tcomp.y0
     for (let y = 0; y < h; y++) {
       const dstRow = ((ty0 - yosiz + y) * imageWidth + (tx0 - xosiz)) * csiz
+      if (comp.xSubsampling === 1 && comp.ySubsampling === 1) {
+        const row = y * planeWidth
+        for (let x = 0; x < w; x++) {
+          const v = Math.round(plane[row + x]! + shift)
+          out[dstRow + x * csiz + c] = v < minVal ? minVal : v > maxVal ? maxVal : v
+        }
+        continue
+      }
       const componentY = Math.max(tcomp.y0, Math.min(tcomp.y1 - 1, Math.floor((ty0 + y) / comp.ySubsampling)))
       for (let x = 0; x < w; x++) {
         const componentX = Math.max(tcomp.x0, Math.min(tcomp.x1 - 1, Math.floor((tx0 + x) / comp.xSubsampling)))
@@ -1695,21 +1721,39 @@ function decodeCodeBlock(block: CodeBlock, sb: SubbandInfo, mb: number, codeBloc
   let currentPlane = 0
   let passIndex = 0
   const totalPasses = block.passesTotal
+  // Pass indices only advance. Keep the current coding segment while
+  // reading its bits, including across quality-layer boundaries.
+  let segmentIndex = 0
+  let segment = entropySegments[0]!
   const decodeBit = (context: MqContext): number => {
-    const segment = entropySegments.find(function (candidate) {
-      return passIndex >= candidate.startPass && passIndex < candidate.endPass
-    })
-    if (segment === undefined) throw new Error(`JPX error: missing code-block segment for pass ${passIndex}`)
+    while (segment && passIndex >= segment.endPass) segment = entropySegments[++segmentIndex]!
+    if (!segment || passIndex < segment.startPass) throw new Error(`JPX error: missing code-block segment for pass ${passIndex}`)
     return segment.raw !== null ? segment.raw.readBit() : segment.mq!.decode(context)
   }
-  const rawPass = (): boolean => entropySegments.some(function (segment) {
-    return segment.raw !== null && passIndex >= segment.startPass && passIndex < segment.endPass
-  })
   const verticalCausal = (codeBlockStyle & 0x08) !== 0
-  const sig = (x: number, y: number, causalY = -1): number =>
-    verticalCausal && causalY >= 0 && (causalY & 3) === 3 && y === causalY + 1
-      ? 0
-      : x >= 0 && x < w && y >= 0 && y < h && significant[y * w + x] === 1 ? 1 : 0
+  // A coefficient becomes significant only once. Update its neighbors
+  // then, packing horizontal (0..2), vertical (0..2) and diagonal (0..4)
+  // counts into one byte. Causal stripes exclude the following stripe.
+  const neighbors = new Uint8Array(w * h)
+  const markSignificant = (x: number, y: number, i: number, sign: number): void => {
+    significant[i] = 1
+    signs[i] = sign
+    magnitudes[i] = 1
+    firstRefinement[i] = 1
+    lsbPlane[i] = currentPlane
+    if (x > 0) neighbors[i - 1]!++
+    if (x + 1 < w) neighbors[i + 1]!++
+    if (y > 0 && (!verticalCausal || (y & 3) !== 0)) {
+      neighbors[i - w]! += 4
+      if (x > 0) neighbors[i - w - 1]! += 16
+      if (x + 1 < w) neighbors[i - w + 1]! += 16
+    }
+    if (y + 1 < h) {
+      neighbors[i + w]! += 4
+      if (x > 0) neighbors[i + w - 1]! += 16
+      if (x + 1 < w) neighbors[i + w + 1]! += 16
+    }
+  }
   const sgn = (x: number, y: number, causalY = -1): number => {
     if (verticalCausal && causalY >= 0 && (causalY & 3) === 3 && y === causalY + 1) return 0
     if (x < 0 || x >= w || y < 0 || y >= h) return 0
@@ -1720,21 +1764,15 @@ function decodeCodeBlock(block: CodeBlock, sb: SubbandInfo, mb: number, codeBloc
 
   const decodeSignificance = (x: number, y: number): void => {
     const i = y * w + x
-    const hh = sig(x - 1, y, y) + sig(x + 1, y, y)
-    const vv = sig(x, y - 1, y) + sig(x, y + 1, y)
-    const dd = sig(x - 1, y - 1, y) + sig(x + 1, y - 1, y) + sig(x - 1, y + 1, y) + sig(x + 1, y + 1, y)
-    const cx = significanceContext(hh, vv, dd, sb.type)
+    const counts = neighbors[i]!
+    const cx = significanceContext(counts & 3, (counts >>> 2) & 3, counts >>> 4, sb.type)
     if (decodeBit(contexts[cx]!) === 1) {
       // Became significant: decode the sign
       const hc = Math.max(-1, Math.min(1, sgn(x - 1, y, y) + sgn(x + 1, y, y)))
       const vc = Math.max(-1, Math.min(1, sgn(x, y - 1, y) + sgn(x, y + 1, y)))
       const [scx, xorBit] = signContext(hc, vc)
-      const s = decodeBit(contexts[scx]!) ^ (rawPass() ? 0 : xorBit)
-      significant[i] = 1
-      signs[i] = s
-      magnitudes[i] = 1
-      firstRefinement[i] = 1
-      lsbPlane[i] = currentPlane
+      const sign = decodeBit(contexts[scx]!) ^ (segment.raw ? 0 : xorBit)
+      markSignificant(x, y, i, sign)
     }
   }
 
@@ -1748,17 +1786,9 @@ function decodeCodeBlock(block: CodeBlock, sb: SubbandInfo, mb: number, codeBloc
             const i = y * w + x
             visited[i] = 0
             if (significant[i] === 1) continue
-            const hh = sig(x - 1, y, y) + sig(x + 1, y, y)
-            const vv = sig(x, y - 1, y) + sig(x, y + 1, y)
-            const dd = sig(x - 1, y - 1, y) + sig(x + 1, y - 1, y) + sig(x - 1, y + 1, y) + sig(x + 1, y + 1, y)
-            if (hh + vv + dd === 0) continue
+            if (!neighbors[i]) continue
             visited[i] = 1
-            const before = significant[i]
             decodeSignificance(x, y)
-            if (before === 0 && significant[i] === 1) {
-              // Newly significant at this plane: magnitude bit is implicit 1
-              magnitudes[i] = 1
-            }
           }
         }
       }
@@ -1774,10 +1804,7 @@ function decodeCodeBlock(block: CodeBlock, sb: SubbandInfo, mb: number, codeBloc
             if (significant[i] !== 1 || visited[i] === 1) continue
             let cx: number
             if (firstRefinement[i] === 1) {
-              const hh = sig(x - 1, y, y) + sig(x + 1, y, y)
-              const vv = sig(x, y - 1, y) + sig(x, y + 1, y)
-              const dd = sig(x - 1, y - 1, y) + sig(x + 1, y - 1, y) + sig(x - 1, y + 1, y) + sig(x + 1, y + 1, y)
-              cx = hh + vv + dd > 0 ? 15 : 14
+              cx = neighbors[i] ? 15 : 14
               firstRefinement[i] = 0
             } else {
               cx = 16
@@ -1805,10 +1832,7 @@ function decodeCodeBlock(block: CodeBlock, sb: SubbandInfo, mb: number, codeBloc
             for (let yy = y0; yy < yEnd; yy++) {
               const i = yy * w + x
               if (significant[i] === 1 || visited[i] === 1) { runEligible = false; break }
-              const hh = sig(x - 1, yy, yy) + sig(x + 1, yy, yy)
-              const vv = sig(x, yy - 1, yy) + sig(x, yy + 1, yy)
-              const dd = sig(x - 1, yy - 1, yy) + sig(x + 1, yy - 1, yy) + sig(x - 1, yy + 1, yy) + sig(x + 1, yy + 1, yy)
-              if (hh + vv + dd !== 0) { runEligible = false; break }
+              if (neighbors[i]) { runEligible = false; break }
             }
             if (runEligible) {
               if (decodeBit(contexts[CX_RUNLENGTH]!) === 0) {
@@ -1825,11 +1849,7 @@ function decodeCodeBlock(block: CodeBlock, sb: SubbandInfo, mb: number, codeBloc
               const vc = Math.max(-1, Math.min(1, sgn(x, y - 1, y) + sgn(x, y + 1, y)))
               const [scx, xorBit] = signContext(hc, vc)
               const s = decodeBit(contexts[scx]!) ^ xorBit
-              significant[i] = 1
-              signs[i] = s
-              magnitudes[i] = 1
-              firstRefinement[i] = 1
-              lsbPlane[i] = plane
+              markSignificant(x, y, i, s)
               y++
             }
           }
@@ -1895,6 +1915,17 @@ function inverseDwt(tcomp: TileComponent): Float32Array {
   let llX1 = tcomp.resolutions[0]!.subbands[0]!.x1
   let llY1 = tcomp.resolutions[0]!.subbands[0]!.y1
 
+  // Reversible synthesis preserves an integer constant when there are no
+  // detail coefficients. Single-sample boundaries have separate scaling.
+  if (reversible && tcomp.resolutions.length > 1 && Number.isInteger(ll[0])
+    && ll.every(v => v === ll[0])
+    && tcomp.resolutions.every((res, i) => i === 0 || (
+      res.x1 - res.x0 >= 2 && res.y1 - res.y0 >= 2
+      && res.subbands.every(band => band.blocks.every(block => block.data.length === 0))
+    ))) {
+    return new Float32Array((tcomp.x1 - tcomp.x0) * (tcomp.y1 - tcomp.y0)).fill(ll[0]!)
+  }
+
   for (let r = 1; r < tcomp.resolutions.length; r++) {
     const res = tcomp.resolutions[r]!
     const hl = res.subbands[0]!
@@ -1939,19 +1970,10 @@ function inverseDwt(tcomp: TileComponent): Float32Array {
         a[(v - v0) * w + (u - u0)] = value
       }
     }
-    // Horizontal synthesis per row, then vertical per column
-    const row = new Float32Array(w)
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) row[x] = a[y * w + x]!
-      inverse1d(row, u0, reversible)
-      for (let x = 0; x < w; x++) a[y * w + x] = row[x]!
-    }
-    const col = new Float32Array(h)
-    for (let x = 0; x < w; x++) {
-      for (let y = 0; y < h; y++) col[y] = a[y * w + x]!
-      inverse1d(col, v0, reversible)
-      for (let y = 0; y < h; y++) a[y * w + x] = col[y]!
-    }
+    // Each lifting step writes one parity and reads only the other.
+    // Work on the grid directly, retaining Float32 rounding at each step.
+    for (let y = 0; y < h; y++) inverse1d(a, y * w, 1, w, u0, reversible)
+    for (let x = 0; x < w; x++) inverse1d(a, x, w, h, v0, reversible)
     ll = a
     llX0 = u0; llY0 = v0; llX1 = u1; llY1 = v1
   }
@@ -1969,66 +1991,42 @@ const K = 1.230174104914001
  * first sample has parity `i0 & 1` (5/3 reversible or 9/7 irreversible),
  * with symmetric boundary extension.
  */
-function inverse1d(x: Float32Array, i0: number, reversible: boolean): void {
-  const n = x.length
+function inverse1d(
+  x: Float32Array, start: number, stride: number, n: number, i0: number, reversible: boolean,
+): void {
   if (n === 1) {
-    // Single sample: pass through (odd-length degenerate case per F.3.7)
-    if ((i0 & 1) === 1) x[0] = x[0]! / 2
+    if (i0 & 1) x[start] = x[start]! / 2
     return
   }
-  // Positions: sample k corresponds to coordinate i0 + k.
-  // Even coordinates carry lowpass, odd carry highpass.
-  const even = (k: number): boolean => ((i0 + k) & 1) === 0
-  const get = (k: number): number => {
-    // Symmetric extension
-    if (k < 0) k = -k
-    if (k >= n) k = 2 * (n - 1) - k
-    return x[k]!
-  }
-  const out = new Float32Array(n)
+  const even = i0 & 1
+  const odd = 1 - even
   if (reversible) {
-    // 5/3: first reconstruct even (lowpass) samples, then odd
-    for (let k = 0; k < n; k++) {
-      if (even(k)) {
-        out[k] = get(k) - Math.floor((get(k - 1) + get(k + 1) + 2) / 4)
-      }
+    // 5/3 lifting with whole-sample symmetric extension.
+    for (let k = even, p = start + even * stride; k < n; k += 2, p += 2 * stride) {
+      const left = x[k === 0 ? p + stride : p - stride]!
+      const right = x[k === n - 1 ? p - stride : p + stride]!
+      x[p] = x[p]! - Math.floor((left + right + 2) / 4)
     }
-    const getE = (k: number): number => {
-      if (k < 0) k = -k
-      if (k >= n) k = 2 * (n - 1) - k
-      return even(k) ? out[k]! : x[k]!
-    }
-    for (let k = 0; k < n; k++) {
-      if (!even(k)) {
-        out[k] = get(k) + Math.floor((getE(k - 1) + getE(k + 1)) / 2)
-      }
+    for (let k = odd, p = start + odd * stride; k < n; k += 2, p += 2 * stride) {
+      const left = x[k === 0 ? p + stride : p - stride]!
+      const right = x[k === n - 1 ? p - stride : p + stride]!
+      x[p] = x[p]! + Math.floor((left + right) / 2)
     }
   } else {
-    // 9/7: scale, then four lifting steps (F.4.8.2, reversed)
-    const t = new Float32Array(n)
-    for (let k = 0; k < n; k++) {
-      t[k] = even(k) ? get(k) * K : get(k) * (1 / K)
+    for (let k = 0, p = start; k < n; k++, p += stride) {
+      x[p] = x[p]! * ((k & 1) === even ? K : 1 / K)
     }
-    const g = (arr: Float32Array, k: number): number => {
-      if (k < 0) k = -k
-      if (k >= n) k = 2 * (n - 1) - k
-      return arr[k]!
-    }
-    const s1 = new Float32Array(t)
-    for (let k = 0; k < n; k++) {
-      if (even(k)) s1[k] = t[k]! - DELTA * (g(t, k - 1) + g(t, k + 1))
-    }
-    const s2 = new Float32Array(s1)
-    for (let k = 0; k < n; k++) {
-      if (!even(k)) s2[k] = s1[k]! - GAMMA * (g(s1, k - 1) + g(s1, k + 1))
-    }
-    const s3 = new Float32Array(s2)
-    for (let k = 0; k < n; k++) {
-      if (even(k)) s3[k] = s2[k]! - BETA * (g(s2, k - 1) + g(s2, k + 1))
-    }
-    for (let k = 0; k < n; k++) {
-      out[k] = !even(k) ? s3[k]! - ALPHA * (g(s3, k - 1) + g(s3, k + 1)) : s3[k]!
-    }
+    lift97(x, start, stride, n, even, DELTA)
+    lift97(x, start, stride, n, odd, GAMMA)
+    lift97(x, start, stride, n, even, BETA)
+    lift97(x, start, stride, n, odd, ALPHA)
   }
-  x.set(out)
+}
+
+function lift97(x: Float32Array, start: number, stride: number, n: number, parity: number, factor: number): void {
+  for (let k = parity, p = start + parity * stride; k < n; k += 2, p += 2 * stride) {
+    const left = x[k === 0 ? p + stride : p - stride]!
+    const right = x[k === n - 1 ? p - stride : p + stride]!
+    x[p] = x[p]! - factor * (left + right)
+  }
 }

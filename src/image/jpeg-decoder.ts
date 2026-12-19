@@ -69,6 +69,19 @@ export function decodeJpegToRgba(data: Uint8Array, decode?: number[], colorTrans
   }
 }
 
+/** PDF soft masks consume only the first output channel. */
+export function decodeJpegMask(data: Uint8Array): Uint8Array {
+  const { components, width, height, precision, adobeTransform } = decodeJpegInternal(data)
+  const transform = jpegColorTransform(components.length, adobeTransform, undefined)
+  if (components.length === 1 && precision === 8) {
+    return extractJpegSamples(components, width, height, precision, transform) as Uint8Array
+  }
+  const rgba = convertToRgba(components, width, height, precision, transform, null)
+  const gray = new Uint8Array(width * height)
+  for (let i = 0; i < gray.length; i++) gray[i] = rgba[i * 4]!
+  return gray
+}
+
 export function decodeJpegToRgbaWithSamples(data: Uint8Array, decode?: number[], colorTransform?: 0 | 1): DecodedJpegWithSamples {
   const result = decodeJpegInternal(data)
   const converted = convertToRgbaAndSamples(result.components, result.width, result.height, result.precision, jpegColorTransform(result.components.length, result.adobeTransform, colorTransform), decode ?? null, true)
@@ -82,15 +95,17 @@ export function decodeJpegToRgbaWithSamples(data: Uint8Array, decode?: number[],
   }
 }
 
-export function decodeJpegSamples(data: Uint8Array, colorTransform?: 0 | 1): DecodedJpegSamples {
-  const result = decodeJpegInternal(data)
+interface SampleRows { start: number, end: number }
+
+export function decodeJpegSamples(data: Uint8Array, colorTransform?: 0 | 1, rows?: SampleRows): DecodedJpegSamples {
+  const result = decodeJpegInternal(data, rows)
   const transform = jpegColorTransform(result.components.length, result.adobeTransform, colorTransform)
   return {
     width: result.width,
     height: result.height,
     bitDepth: result.precision,
     componentCount: result.components.length,
-    samples: extractJpegSamples(result.components, result.width, result.height, result.precision, transform),
+    samples: extractJpegSamples(result.components, result.width, result.height, result.precision, transform, rows),
   }
 }
 
@@ -358,7 +373,7 @@ function expandHierarchicalLine(
   target[targetStart + (count * 2 - 1) * targetStep] = last
 }
 
-function decodeJpegInternal(data: Uint8Array): DecodedJpegInternal {
+function decodeJpegInternal(data: Uint8Array, rows?: SampleRows): DecodedJpegInternal {
   if (data.length < 4 || data[0] !== 0xFF || data[1] !== 0xD8) {
     throw new Error('JPEG decode error: missing SOI marker')
   }
@@ -624,16 +639,19 @@ function decodeJpegInternal(data: Uint8Array): DecodedJpegInternal {
   if (width === 0 || height === 0 || components.length === 0) {
     throw new Error('JPEG decode error: missing frame header')
   }
-  if (hierarchy === null && !lossless) {
-    for (let i = 0; i < components.length; i++) {
-      dequantizeAndIdct(components[i]!, quantTables, framePrecision)
-    }
-  }
   let maxH = 1
   let maxV = 1
   for (let i = 0; i < components.length; i++) {
     if (components[i]!.h > maxH) maxH = components[i]!.h
     if (components[i]!.v > maxV) maxV = components[i]!.v
+  }
+  if (hierarchy === null && !lossless) {
+    for (let i = 0; i < components.length; i++) {
+      const plane = components[i]!
+      const start = rows ? Math.floor(rows.start * plane.v / (8 * maxV)) : 0
+      const end = rows ? Math.ceil(rows.end * plane.v / (8 * maxV)) : plane.blocksPerColumn
+      dequantizeAndIdct(plane, quantTables, framePrecision, false, false, start, end)
+    }
   }
   return { width, height, components, adobeTransform, maxH, maxV, precision: framePrecision }
 }
@@ -1788,6 +1806,8 @@ function dequantizeAndIdct(
   precision: number,
   differential = false,
   preservePrecision = false,
+  firstBlockRow = 0,
+  endBlockRow = component.blocksPerColumn,
 ): void {
   const quant = quantTables[component.quantId] ?? null
   if (quant === null) throw new Error('JPEG decode error: missing quantization table')
@@ -1798,12 +1818,30 @@ function dequantizeAndIdct(
   const levelShift = 1 << (precision - 1)
   const maxValue = (1 << precision) - 1
   const block = new Float32Array(64)
-  for (let blockRow = 0; blockRow < component.blocksPerColumn; blockRow++) {
+  const tmp = new Float32Array(64)
+  // Entropy codes are sequential, but spatial reconstruction is block-local.
+  for (let blockRow = firstBlockRow; blockRow < endBlockRow; blockRow++) {
     for (let blockCol = 0; blockCol < component.blocksPerLine; blockCol++) {
       const offset = (blockRow * component.blocksPerLine + blockCol) * 64
-      for (let i = 0; i < 64; i++) block[i] = component.blocks[offset + i]! * quant[i]!
-      idct8x8(block)
       const outBase = blockRow * 8 * outputWidth + blockCol * 8
+      const coeffs = component.blocks
+      let ac = 1
+      while (ac < 64 && coeffs[offset + ac] === 0) ac++
+      if (ac === 64) {
+        // A DC-only block is uniform. Round at both IDCT pass boundaries
+        // exactly as for the general block, including differential scans.
+        const dc = Math.fround(coeffs[offset]! * quant[0]!)
+        const row = Math.fround(IDCT_DC * dc / 2)
+        let v = Math.round(Math.fround(IDCT_DC * row / 2) + (differential ? 0 : levelShift))
+        if (!differential) v = Math.max(0, Math.min(maxValue, v))
+        for (let y = outBase; y < outBase + 8 * outputWidth; y += outputWidth) {
+          output[y] = output[y + 1] = output[y + 2] = output[y + 3] = v
+          output[y + 4] = output[y + 5] = output[y + 6] = output[y + 7] = v
+        }
+        continue
+      }
+      for (let i = 0; i < 64; i++) block[i] = coeffs[offset + i]! * quant[i]!
+      idct8x8(block, tmp)
       for (let y = 0; y < 8; y++) {
         for (let x = 0; x < 8; x++) {
           let value = Math.round(block[y * 8 + x]! + (differential ? 0 : levelShift))
@@ -1818,8 +1856,7 @@ function dequantizeAndIdct(
   component.outputHeight = outputHeight
 }
 
-const IDCT_C = new Float32Array(8)
-for (let i = 0; i < 8; i++) IDCT_C[i] = i === 0 ? Math.SQRT1_2 : 1
+const IDCT_DC = Math.fround(Math.SQRT1_2)
 const IDCT_COS = new Float32Array(64)
 for (let x = 0; x < 8; x++) {
   for (let u = 0; u < 8; u++) {
@@ -1827,27 +1864,27 @@ for (let x = 0; x < 8; x++) {
   }
 }
 
-/** Separable 2D inverse DCT on one 8x8 block (in place) */
-function idct8x8(block: Float32Array): void {
-  const tmp = new Float32Array(64)
-  // Rows
+/** Preserve the order of the eight products and the Float32 rounding
+ * between passes. Store rows transposed so both passes read sequentially. */
+function idct8x8(block: Float32Array, tmp: Float32Array): void {
+  idctPass(block, tmp)
+  idctPass(tmp, block)
+}
+
+function idctPass(input: Float32Array, output: Float32Array): void {
   for (let y = 0; y < 8; y++) {
-    for (let x = 0; x < 8; x++) {
-      let sum = 0
-      for (let u = 0; u < 8; u++) {
-        sum += IDCT_C[u]! * block[y * 8 + u]! * IDCT_COS[x * 8 + u]!
-      }
-      tmp[y * 8 + x] = sum / 2
+    const i = y * 8
+    const dc = IDCT_DC * input[i]!
+    const a = input[i + 1]!, b = input[i + 2]!, c = input[i + 3]!
+    const d = input[i + 4]!, e = input[i + 5]!, f = input[i + 6]!, g = input[i + 7]!
+    if (a === 0 && b === 0 && c === 0 && d === 0 && e === 0 && f === 0 && g === 0) {
+      for (let x = 0; x < 64; x += 8) output[x + y] = dc / 2
+      continue
     }
-  }
-  // Columns
-  for (let x = 0; x < 8; x++) {
-    for (let y = 0; y < 8; y++) {
-      let sum = 0
-      for (let v = 0; v < 8; v++) {
-        sum += IDCT_C[v]! * tmp[v * 8 + x]! * IDCT_COS[y * 8 + v]!
-      }
-      block[y * 8 + x] = sum / 2
+    for (let x = 0; x < 64; x += 8) {
+      output[x + y] = (dc + a * IDCT_COS[x + 1]! + b * IDCT_COS[x + 2]!
+        + c * IDCT_COS[x + 3]! + d * IDCT_COS[x + 4]! + e * IDCT_COS[x + 5]!
+        + f * IDCT_COS[x + 6]! + g * IDCT_COS[x + 7]!) / 2
     }
   }
 }
@@ -1917,7 +1954,9 @@ function convertToRgbaAndSamples(
   return { rgba, samples }
 }
 
-function extractJpegSamples(components: JpegComponent[], width: number, height: number, precision: number, colorTransform: 0 | 1 | 2): Uint8Array | Uint16Array {
+function extractJpegSamples(components: JpegComponent[], width: number, height: number, precision: number, colorTransform: 0 | 1 | 2, rows?: SampleRows): Uint8Array | Uint16Array {
+  const start = rows?.start ?? 0
+  const end = rows?.end ?? height
   const count = components.length
   if (colorTransform !== 0 && count !== 3 && count !== 4) {
     throw new Error(`JPEG decode error: color transform ${colorTransform} requires three or four components`)
@@ -1930,13 +1969,62 @@ function extractJpegSamples(components: JpegComponent[], width: number, height: 
   }
   const maxValue = Math.pow(2, precision) - 1
   const center = Math.pow(2, precision - 1)
-  const out = precision <= 8 ? new Uint8Array(width * height * count) : new Uint16Array(width * height * count)
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const base = (y * width + x) * count
-      for (let component = 0; component < count; component++) {
-        out[base + component] = transformedJpegSample(components, x, y, component, maxH, maxV, colorTransform, center, maxValue)
+  const out = precision <= 8 ? new Uint8Array(width * (end - start) * count) : new Uint16Array(width * (end - start) * count)
+  // Full-resolution planes can be interleaved in a single sequential
+  // write pass. Preserve padded row strides at the right edge.
+  if (count === 1 && components[0]!.outputWidth >= width && components[0]!.outputHeight >= height) {
+    const plane = components[0]!
+    for (let y = start; y < end; y++) {
+      const row = y * plane.outputWidth
+      out.set(plane.output.subarray(row, row + width), (y - start) * width)
+    }
+    return out
+  }
+  if (count === 4 && colorTransform === 0 && components.every(plane =>
+    plane.h === maxH && plane.v === maxV && plane.outputWidth >= width && plane.outputHeight >= height)) {
+    const c = components[0]!, m = components[1]!, yellow = components[2]!, k = components[3]!
+    for (let y = start; y < end; y++) {
+      const c0 = y * c.outputWidth, m0 = y * m.outputWidth, y0 = y * yellow.outputWidth, k0 = y * k.outputWidth
+      let pos = (y - start) * width * 4
+      for (let x = 0; x < width; x++) {
+        out[pos++] = c.output[c0 + x]!
+        out[pos++] = m.output[m0 + x]!
+        out[pos++] = yellow.output[y0 + x]!
+        out[pos++] = k.output[k0 + x]!
       }
+    }
+    return out
+  }
+  // Expand each plane once. Subsampled chroma shares the same mapping
+  // for every row, and all three transformed channels use the same triplet.
+  for (let c = 0; c < count; c++) {
+    const plane = components[c]!
+    const samples = plane.output
+    const stride = plane.outputWidth
+    const direct = plane.h === maxH && stride >= width
+    const xs = direct ? undefined : new Uint32Array(width)
+    if (xs) {
+      for (let x = 0; x < width; x++) xs[x] = Math.min(stride - 1, Math.trunc(x * plane.h / maxH))
+    }
+    for (let y = start; y < end; y++) {
+      const row = Math.min(plane.outputHeight - 1, Math.trunc(y * plane.v / maxV)) * stride
+      let pos = (y - start) * width * count + c
+      if (xs) {
+        for (let x = 0; x < width; x++, pos += count) out[pos] = samples[row + xs[x]!]!
+      } else {
+        for (let x = 0; x < width; x++, pos += count) out[pos] = samples[row + x]!
+      }
+    }
+  }
+  if (colorTransform !== 0) {
+    for (let pos = 0; pos < out.length; pos += count) {
+      const y = out[pos]!, cb = out[pos + 1]! - center, cr = out[pos + 2]! - center
+      const r = clampSample(y + 1.402 * cr, maxValue)
+      const g = clampSample(y - 0.344136 * cb - 0.714136 * cr, maxValue)
+      const b = clampSample(y + 1.772 * cb, maxValue)
+      out[pos] = colorTransform === 2 ? maxValue - r : r
+      out[pos + 1] = colorTransform === 2 ? maxValue - g : g
+      out[pos + 2] = colorTransform === 2 ? maxValue - b : b
     }
   }
   return out

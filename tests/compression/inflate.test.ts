@@ -152,3 +152,12 @@ describe('gzip inflate', function () {
     expect(() => gzipInflate(size)).toThrow('uncompressed size')
   })
 })
+
+it('preserves the checksum and overlapping runs across reduction boundaries', () => {
+  for (const size of [5551, 5552, 5553, 11107]) {
+    const input = Uint8Array.from({ length: size }, (_, i) => i % 257 < 230 ? 255 : (i * 31) & 255)
+    for (const level of [0, 1, 9] as const) {
+      expect(zlibInflate(deflateSync(input, { level }))).toEqual(input)
+    }
+  }
+})

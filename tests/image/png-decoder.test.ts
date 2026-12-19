@@ -1,3 +1,4 @@
+import { encodePngRgba } from '../../src/image/png-encoder.js'
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { zlibDeflate } from '../../src/compression/deflate.js'
@@ -302,6 +303,26 @@ function buildTestImage(colorType: number, bitDepth: number, width: number, heig
 /* ------------------------------------------------------------------ */
 /* Tests                                                              */
 /* ------------------------------------------------------------------ */
+
+describe('PNG chunk checksums', () => {
+  it('matches the bitwise CRC for stored and compressed RGBA rows', () => {
+    for (const height of [1, 2, 3, 4, 5, 6, 7, 8, 129]) {
+      const rgba = Uint8Array.from({ length: 133 * height * 4 }, (_, i) => i * 13)
+      for (const depth of [0, 4]) {
+        const png = encodePngRgba(133, height, rgba, depth)
+        const view = new DataView(png.buffer, png.byteOffset)
+        let pos = PNG_SIG.length
+        for (const name of ['IHDR', 'IDAT', 'IEND']) {
+          const end = pos + 8 + view.getUint32(pos)
+          expect(png.subarray(pos, end + 4)).toEqual(makeChunk(name, png.subarray(pos + 8, end)))
+          pos = end + 4
+        }
+        expect(pos).toBe(png.length)
+        expect(Buffer.from(decodePng(png).pixels).equals(rgba)).toBe(true)
+      }
+    }
+  })
+})
 
 describe('PNG decoder: color type x bit depth matrix', () => {
   // Verifies every valid color type / bit depth combination decodes to the

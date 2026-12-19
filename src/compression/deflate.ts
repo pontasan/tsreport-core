@@ -1,3 +1,5 @@
+import { adler32 } from './adler32.js'
+
 /**
  * Pure JavaScript deflate (compression) implementation
  * RFC 1951 compliant
@@ -68,16 +70,6 @@ class BitWriter {
     }
   }
 
-  /** Write bits reversed (for Huffman codes: written in MSB-first order) */
-  writeBitsReversed(code: number, length: number): void {
-    let reversed = 0
-    for (let i = 0; i < length; i++) {
-      reversed = (reversed << 1) | (code & 1)
-      code >>>= 1
-    }
-    this.writeBits(reversed, length)
-  }
-
   /** Flush the bit buffer and align to a byte boundary */
   flushBits(): void {
     if (this.bitCount > 0) {
@@ -143,7 +135,7 @@ let _matchDistance = 0
 
 /** Search for an LZ77 match (results stored in _matchLength, _matchDistance) */
 function findMatch(
-  data: Uint8Array, pos: number, dataLen: number,
+  data: Uint8Array, words: DataView, pos: number, dataLen: number,
   head: Int32Array, prev: Int32Array, maxChain: number,
 ): void {
   const maxLen = Math.min(MAX_MATCH, dataLen - pos)
@@ -160,6 +152,8 @@ function findMatch(
     // Compare the tail byte first for early termination
     if (data[chainIdx + bestLen] === data[pos + bestLen]) {
       let len = 0
+      // Compare complete words before locating the exact first unequal byte.
+      while (len + 4 <= maxLen && words.getUint32(chainIdx + len) === words.getUint32(pos + len)) len += 4
       while (len < maxLen && data[chainIdx + len] === data[pos + len]) len++
       if (len > bestLen) {
         bestLen = len
@@ -231,6 +225,7 @@ function lz77Compress(data: Uint8Array, maxChain: number = DEFAULT_CHAIN_LENGTH)
     return { literals, lengths, distances, count: dataLen }
   }
 
+  const words = new DataView(data.buffer, data.byteOffset, dataLen)
   const head = lz77HeadWorkspace
   const prev = lz77PrevWorkspace
   head.fill(-1)
@@ -244,7 +239,7 @@ function lz77Compress(data: Uint8Array, maxChain: number = DEFAULT_CHAIN_LENGTH)
       continue
     }
 
-    findMatch(data, pos, dataLen, head, prev, maxChain)
+    findMatch(data, words, pos, dataLen, head, prev, maxChain)
 
     if (_matchLength >= MIN_MATCH) {
       literals[count] = -1
@@ -275,20 +270,23 @@ function lz77Compress(data: Uint8Array, maxChain: number = DEFAULT_CHAIN_LENGTH)
 
 // ─── Huffman code generation ───
 
-/** Convert a length to a code */
-function lengthToCode(len: number): number {
-  for (let i = 0; i < LENGTH_BASE.length; i++) {
-    if (i === LENGTH_BASE.length - 1 || len < LENGTH_BASE[i + 1]!) return i + 257
-  }
-  return 285
+// The same length and distance are encoded during sizing, frequency
+// counting and emission. Expand the RFC 1951 ranges only once.
+function codeIndices(bases: Uint16Array, max: number): Uint8Array {
+  const table = new Uint8Array(max + 1)
+  for (let i = 0; i < bases.length; i++) table.fill(i, bases[i]!, bases[i + 1])
+  return table
 }
 
-/** Convert a distance to a code */
+const lengthIndices = codeIndices(LENGTH_BASE, MAX_MATCH)
+const distanceIndices = codeIndices(DIST_BASE, WINDOW_SIZE)
+
+function lengthToCode(len: number): number {
+  return lengthIndices[len]! + 257
+}
+
 function distanceToCode(dist: number): number {
-  for (let i = 0; i < DIST_BASE.length; i++) {
-    if (i === DIST_BASE.length - 1 || dist < DIST_BASE[i + 1]!) return i
-  }
-  return 29
+  return distanceIndices[dist]!
 }
 
 /** Generate canonical Huffman codes from a code length array */
@@ -309,8 +307,15 @@ function buildCodes(lengths: Uint8Array, count: number): { codes: Uint16Array, c
   for (let n = 0; n < count; n++) {
     const len = lengths[n]!
     if (len !== 0) {
-      codes[n] = nextCode[len]!
-      nextCode[len]!++
+      // The bit writer emits the low bit first. Store each Huffman code
+      // in transmission order instead of reversing it for every token.
+      let value = nextCode[len]!++
+      let reversed = 0
+      for (let i = 0; i < len; i++) {
+        reversed = (reversed << 1) | (value & 1)
+        value >>>= 1
+      }
+      codes[n] = reversed
     }
   }
 
@@ -455,19 +460,19 @@ function writeFixedBlock(writer: BitWriter, tokens: LZ77Tokens, isFinal: boolean
     const lit = literals[i]!
     if (lit >= 0) {
       // Literal
-      writer.writeBitsReversed(FIXED_LIT_LEN.codes[lit]!, FIXED_LIT_LEN.codeLengths[lit]!)
+      writer.writeBits(FIXED_LIT_LEN.codes[lit]!, FIXED_LIT_LEN.codeLengths[lit]!)
     } else {
       // Length/distance pair
       const length = lengths[i]!
       const distance = distances[i]!
       const lenCode = lengthToCode(length)
-      writer.writeBitsReversed(FIXED_LIT_LEN.codes[lenCode]!, FIXED_LIT_LEN.codeLengths[lenCode]!)
+      writer.writeBits(FIXED_LIT_LEN.codes[lenCode]!, FIXED_LIT_LEN.codeLengths[lenCode]!)
       const lenIdx = lenCode - 257
       if (LENGTH_EXTRA_BITS[lenIdx]!) {
         writer.writeBits(length - LENGTH_BASE[lenIdx]!, LENGTH_EXTRA_BITS[lenIdx]!)
       }
       const distCode = distanceToCode(distance)
-      writer.writeBitsReversed(FIXED_DIST.codes[distCode]!, FIXED_DIST.codeLengths[distCode]!)
+      writer.writeBits(FIXED_DIST.codes[distCode]!, FIXED_DIST.codeLengths[distCode]!)
       if (DIST_EXTRA_BITS[distCode]!) {
         writer.writeBits(distance - DIST_BASE[distCode]!, DIST_EXTRA_BITS[distCode]!)
       }
@@ -475,7 +480,7 @@ function writeFixedBlock(writer: BitWriter, tokens: LZ77Tokens, isFinal: boolean
   }
 
   // End of block
-  writer.writeBitsReversed(FIXED_LIT_LEN.codes[256]!, FIXED_LIT_LEN.codeLengths[256]!)
+  writer.writeBits(FIXED_LIT_LEN.codes[256]!, FIXED_LIT_LEN.codeLengths[256]!)
 }
 
 /** Exact byte length of one final fixed-Huffman block without serializing it. */
@@ -615,7 +620,7 @@ function writeDynamicBlock(writer: BitWriter, tokens: LZ77Tokens, isFinal: boole
   // Code length sequence
   for (let i = 0; i < clTokens.length; i++) {
     const sym = clTokens[i]!
-    writer.writeBitsReversed(clCodes.codes[sym]!, clCodes.codeLengths[sym]!)
+    writer.writeBits(clCodes.codes[sym]!, clCodes.codeLengths[sym]!)
     if (clExtraBits[i]!) {
       writer.writeBits(clExtra[i]!, clExtraBits[i]!)
     }
@@ -625,18 +630,18 @@ function writeDynamicBlock(writer: BitWriter, tokens: LZ77Tokens, isFinal: boole
   for (let i = 0; i < count; i++) {
     const lit = literals[i]!
     if (lit >= 0) {
-      writer.writeBitsReversed(litLenCodes.codes[lit]!, litLenCodes.codeLengths[lit]!)
+      writer.writeBits(litLenCodes.codes[lit]!, litLenCodes.codeLengths[lit]!)
     } else {
       const length = lengths[i]!
       const distance = distances[i]!
       const lenCode = lengthToCode(length)
-      writer.writeBitsReversed(litLenCodes.codes[lenCode]!, litLenCodes.codeLengths[lenCode]!)
+      writer.writeBits(litLenCodes.codes[lenCode]!, litLenCodes.codeLengths[lenCode]!)
       const lenIdx = lenCode - 257
       if (LENGTH_EXTRA_BITS[lenIdx]!) {
         writer.writeBits(length - LENGTH_BASE[lenIdx]!, LENGTH_EXTRA_BITS[lenIdx]!)
       }
       const distCode = distanceToCode(distance)
-      writer.writeBitsReversed(distCodes.codes[distCode]!, distCodes.codeLengths[distCode]!)
+      writer.writeBits(distCodes.codes[distCode]!, distCodes.codeLengths[distCode]!)
       if (DIST_EXTRA_BITS[distCode]!) {
         writer.writeBits(distance - DIST_BASE[distCode]!, DIST_EXTRA_BITS[distCode]!)
       }
@@ -644,7 +649,7 @@ function writeDynamicBlock(writer: BitWriter, tokens: LZ77Tokens, isFinal: boole
   }
 
   // End of block
-  writer.writeBitsReversed(litLenCodes.codes[256]!, litLenCodes.codeLengths[256]!)
+  writer.writeBits(litLenCodes.codes[256]!, litLenCodes.codeLengths[256]!)
 }
 
 /** Write a stored (uncompressed) block */
@@ -678,7 +683,7 @@ function writeStoredBlocks(writer: BitWriter, data: Uint8Array): void {
 /**
  * Raw deflate compression
  * @param data Input data
- * @param maxChain LZ77 hash chain search length (default 128; 4 recommended for image data)
+ * @param maxChain LZ77 hash chain search length (default 128, 4 for image data, 0 for stored blocks)
  * @returns Compressed data
  */
 export function deflate(data: Uint8Array, maxChain: number = DEFAULT_CHAIN_LENGTH): Uint8Array {
@@ -687,13 +692,13 @@ export function deflate(data: Uint8Array, maxChain: number = DEFAULT_CHAIN_LENGT
     const writer = new BitWriter(16)
     writer.writeBits(1, 1)   // bfinal
     writer.writeBits(1, 2)   // btype=1
-    writer.writeBitsReversed(FIXED_LIT_LEN.codes[256]!, FIXED_LIT_LEN.codeLengths[256]!)
+    writer.writeBits(FIXED_LIT_LEN.codes[256]!, FIXED_LIT_LEN.codeLengths[256]!)
     return writer.toUint8Array()
   }
 
   // Very small data (< 32 bytes) may be more efficient uncompressed
-  if (data.length < 32) {
-    const writer = new BitWriter(data.length + 16)
+  if (data.length < 32 || maxChain === 0) {
+    const writer = new BitWriter(data.length + 5 * Math.ceil(data.length / 65535) + 8)
     writeStoredBlocks(writer, data)
     return writer.toUint8Array()
   }
@@ -733,58 +738,27 @@ export function deflate(data: Uint8Array, maxChain: number = DEFAULT_CHAIN_LENGT
   return huffmanResult
 }
 
-// ─── Adler-32 ───
-
-function adler32(data: Uint8Array): number {
-  let a = 1
-  let b = 0
-  const MOD = 65521
-  const len = data.length
-  // Nmax = 5552 (maximum iteration count that does not exceed MOD_ADLER)
-  let i = 0
-  while (i < len) {
-    const end = Math.min(i + 5552, len)
-    for (; i < end; i++) {
-      a += data[i]!
-      b += a
-    }
-    a %= MOD
-    b %= MOD
-  }
-  return (b << 16) | a
-}
-
 /**
  * Compress in zlib format (RFC 1950)
  * 2-byte header + raw deflate + 4-byte Adler-32
  * @param data Input data
- * @param maxChain LZ77 hash chain search length (default 128; 4 recommended for image data)
+ * @param maxChain LZ77 hash chain search length (default 128, 4 for image data, 0 for stored blocks)
  */
 export function zlibDeflate(data: Uint8Array, maxChain: number = DEFAULT_CHAIN_LENGTH): Uint8Array {
-  const compressed = deflate(data, maxChain)
-  const checksum = adler32(data)
-
-  const result = new Uint8Array(2 + compressed.length + 4)
-  // zlib header: CM=8 (deflate), CINFO=7 (32K window)
-  // CMF = 0x78, FLG: FCHECK + FLEVEL
-  result[0] = 0x78  // CMF
-  // FLG: FCHECK = (0x7800 + FLG) % 31 === 0
-  // FLEVEL = 2 (default compression)
-  // FLG = 0x01 → (0x7801) % 31 = 30721 % 31 = 0? → Let's compute
-  // 0x78 * 256 + FLG must be % 31 === 0
-  // 0x7800 = 30720, 30720 % 31 = 30720 - 991*31 = 30720 - 30721 = ... let me compute
-  // 31 * 991 = 30721, so 30720 % 31 = 30. FLG needs FCHECK such that (30720 + FLG) % 31 = 0
-  // FLG = 1 → 30721 % 31 = 0 ✓
-  result[1] = 0x01  // FLG (FCHECK=1, FLEVEL=0)
-
-  result.set(compressed, 2)
-
-  // Adler-32 (big-endian)
-  const off = 2 + compressed.length
-  result[off] = (checksum >> 24) & 0xFF
-  result[off + 1] = (checksum >> 16) & 0xFF
-  result[off + 2] = (checksum >> 8) & 0xFF
-  result[off + 3] = checksum & 0xFF
-
+  let result: Uint8Array
+  if (maxChain === 0 && data.length > 0) {
+    // Store the raster directly between the two-byte header and checksum.
+    const writer = new BitWriter(2 + data.length + 5 * Math.ceil(data.length / 0xFFFF) + 4)
+    writer.pos = 2
+    writeStoredBlocks(writer, data)
+    result = writer.buf
+  } else {
+    const compressed = deflate(data, maxChain)
+    result = new Uint8Array(2 + compressed.length + 4)
+    result.set(compressed, 2)
+  }
+  result[0] = 0x78 // DEFLATE with a 32 KiB window
+  result[1] = 0x01 // FCHECK, no preset dictionary
+  new DataView(result.buffer).setUint32(result.length - 4, adler32(data))
   return result
 }

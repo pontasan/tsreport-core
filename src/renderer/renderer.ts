@@ -164,7 +164,7 @@ function renderNode(
   const captureOverprint = overprint
     && backend.beginOverprintObject !== undefined
     && backend.endOverprintObject !== undefined
-  if (captureOverprint) backend.beginOverprintObject!()
+  if (captureOverprint) backend.beginOverprintObject!(node)
 
   renderNodeContent(node, backend, absX, absY, pageIndex, pageHeight)
 
@@ -299,7 +299,7 @@ function renderGroup(
       hasSoftMask: group.softMask !== undefined,
       singleMaskedForm: group.softMask?.pdfSource !== undefined && !group.isolated && !group.knockout
         && hasSingleTransparencyForm(group),
-    })
+    }, group.children)
     applyGroupClip(group, backend)
     if (group.link && backend.addAnnotation) {
       emitLinkAnnotation(backend, group.link, newAbsX, newAbsY, group.width, group.height, pageIndex, pageHeight)
@@ -327,7 +327,15 @@ function renderGroup(
   }
 
   for (let i = 0; i < group.children.length; i++) {
-    renderNode(group.children[i]!, backend, newAbsX, newAbsY, pageIndex, pageHeight)
+    const node = group.children[i]!
+    if (node.type === 'path' && node.overprintStroke && backend.drawOverprintPaths) {
+      const count = backend.drawOverprintPaths(group.children, i)
+      if (count) {
+        i += count - 1
+        continue
+      }
+    }
+    renderNode(node, backend, newAbsX, newAbsY, pageIndex, pageHeight)
   }
 
   if (deviceLayer) backend.endDeviceParams!()

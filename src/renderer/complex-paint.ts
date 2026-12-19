@@ -187,9 +187,10 @@ export function parseHexColor(color: string): [number, number, number] {
   throw new Error(`Mesh gradient color must be #RGB or #RRGGBB: ${color}`)
 }
 
+const hexBytes = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'))
+
 function toHex2(value: number): string {
-  const clamped = Math.max(0, Math.min(255, Math.round(value)))
-  return (clamped < 16 ? '0' : '') + clamped.toString(16)
+  return hexBytes[Math.max(0, Math.min(255, Math.round(value)))]!
 }
 
 export function rgbToHexColor(r: number, g: number, b: number): string {
@@ -322,12 +323,11 @@ function patchColor(colors: [string, string, string, string], u: number, v: numb
 function inflateTriangle(points: [number, number, number, number, number, number]): [number, number, number, number, number, number] {
   const cx = (points[0] + points[2] + points[4]) / 3
   const cy = (points[1] + points[3] + points[5]) / 3
-  const result: number[] = []
   for (let i = 0; i < 6; i += 2) {
-    result.push(cx + (points[i]! - cx) * SEAM_INFLATE)
-    result.push(cy + (points[i + 1]! - cy) * SEAM_INFLATE)
+    points[i] = cx + (points[i]! - cx) * SEAM_INFLATE
+    points[i + 1] = cy + (points[i + 1]! - cy) * SEAM_INFLATE
   }
-  return result as [number, number, number, number, number, number]
+  return points
 }
 
 function segmentsForExtent(extent: number): number {
@@ -371,10 +371,7 @@ function tessellatePatch(patch: MeshPatch, out: MeshFillTriangle[], smoothness: 
   }
 }
 
-function triangleColorAt(colors: [string, string, string], w0: number, w1: number, w2: number): string {
-  const c0 = parseHexColor(colors[0])
-  const c1 = parseHexColor(colors[1])
-  const c2 = parseHexColor(colors[2])
+function triangleColorAt(c0: [number, number, number], c1: [number, number, number], c2: [number, number, number], w0: number, w1: number, w2: number): string {
   return rgbToHexColor(
     c0[0] * w0 + c1[0] * w1 + c2[0] * w2,
     c0[1] * w0 + c1[1] * w1 + c2[1] * w2,
@@ -387,6 +384,7 @@ function tessellateTriangle(
   out: MeshFillTriangle[],
   smoothness?: number,
   includeExtent = true,
+  cache?: Map<string, string[]>,
 ): void {
   const [x0, y0, x1, y1, x2, y2] = triangle.points as [number, number, number, number, number, number]
   const extent = Math.max(
@@ -395,6 +393,14 @@ function tessellateTriangle(
     Math.hypot(x0 - x2, y0 - y2),
   )
   const n = Math.max(includeExtent ? segmentsForExtent(extent) : 1, segmentsForColors(triangle.colors, smoothness))
+  // Translation changes the coordinates of a repeated mesh, but its
+  // barycentric colors depend only on the ordered vertices and subdivision.
+  const key = cache && n <= 8 ? n + triangle.colors.join('') : undefined
+  const colors = key ? cache!.get(key) : undefined
+  const base = out.length
+  const c0 = colors ? undefined : parseHexColor(triangle.colors[0]!)
+  const c1 = colors ? undefined : parseHexColor(triangle.colors[1]!)
+  const c2 = colors ? undefined : parseHexColor(triangle.colors[2]!)
   // Barycentric subdivision into n^2 sub-triangles
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < n - i; j++) {
@@ -406,7 +412,7 @@ function tessellateTriangle(
       const w2c = (j + 1 / 3) / n
       out.push({
         points: inflateTriangle([a[0], a[1], b[0], b[1], c[0], c[1]]),
-        color: triangleColorAt(triangle.colors as [string, string, string], 1 - w1c - w2c, w1c, w2c),
+        color: colors ? colors[out.length - base]! : triangleColorAt(c0!, c1!, c2!, 1 - w1c - w2c, w1c, w2c),
       })
       if (j < n - i - 1) {
         // Inverted companion sub-triangle
@@ -415,10 +421,15 @@ function tessellateTriangle(
         const w2d = (j + 2 / 3) / n
         out.push({
           points: inflateTriangle([b[0], b[1], d[0], d[1], c[0], c[1]]),
-          color: triangleColorAt(triangle.colors as [string, string, string], 1 - w1d - w2d, w1d, w2d),
+          color: colors ? colors[out.length - base]! : triangleColorAt(c0!, c1!, c2!, 1 - w1d - w2d, w1d, w2d),
         })
       }
     }
+  }
+  if (key && !colors && cache!.size < 2048) {
+    const samples: string[] = []
+    for (let i = base; i < out.length; i++) samples.push(out[i]!.color)
+    cache!.set(key, samples)
   }
 }
 
@@ -463,12 +474,13 @@ function barycentricPoint(
 export function tessellateMeshGradient(
   paint: MeshGradientPaint,
   options?: ShadingTessellationOptions,
+  colors?: Map<string, string[]>,
 ): MeshFillTriangle[] {
   const out: MeshFillTriangle[] = []
   for (let i = 0; i < paint.triangles.length; i++) {
     const triangle = paint.triangles[i]!
     if (options?.bounds === undefined || pointArrayIntersectsBounds(triangle.points, options.bounds)) {
-      tessellateTriangle(triangle, out, options?.smoothness)
+      tessellateTriangle(triangle, out, options?.smoothness, true, colors)
     }
   }
   for (let i = 0; i < paint.patches.length; i++) {

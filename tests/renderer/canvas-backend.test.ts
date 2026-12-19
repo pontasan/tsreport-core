@@ -43,6 +43,7 @@ function createMockCtx() {
     clip: vi.fn(() => calls.push(['clip'])),
     fill: vi.fn(() => calls.push(['fill'])),
     stroke: vi.fn(() => calls.push(['stroke'])),
+    clearRect: vi.fn(),
     fillRect: vi.fn((x: number, y: number, w: number, h: number) => calls.push(['fillRect', x, y, w, h])),
     strokeRect: vi.fn((x: number, y: number, w: number, h: number) => calls.push(['strokeRect', x, y, w, h])),
     drawImage: vi.fn((...args: unknown[]) => calls.push(['drawImage', ...args])),
@@ -65,6 +66,110 @@ describe('CanvasBackend', () => {
 
   beforeEach(() => {
     ctx = createMockCtx()
+  })
+
+  it('loads a referenced raster once before painting and releases its object URL', async () => {
+    const loaded = vi.fn()
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    vi.stubGlobal('Image', class {
+      onload!: () => void
+      set src(url: string) {
+        loaded(url)
+        queueMicrotask(() => this.onload())
+      }
+    })
+    const image = { type: 'image' as const, imageId: 'stamp', x: 0, y: 0, width: 1, height: 1 }
+    const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
+    try {
+      await CanvasBackend.renderPage({ width: 4, height: 4, children: [image, image] }, ctx,
+        { images: { stamp: png, unused: png } })
+      expect(loaded).toHaveBeenCalledTimes(1)
+      expect(revoke).toHaveBeenCalledTimes(1)
+      expect(ctx.drawImage).toHaveBeenCalledTimes(2)
+      expect(ctx.fillRect).toHaveBeenCalledTimes(1)
+    } finally {
+      revoke.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('propagates raster decoding errors and releases the URL before any paint', async () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    vi.stubGlobal('Image', class {
+      onerror!: () => void
+      set src(_url: string) { queueMicrotask(() => this.onerror()) }
+    })
+    try {
+      const page: RenderPage = { width: 4, height: 4, children: [
+        { type: 'image', imageId: 'stamp', x: 0, y: 0, width: 1, height: 1 },
+      ] }
+      await expect(CanvasBackend.renderPage(page, ctx, {
+        images: { stamp: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]) },
+      })).rejects.toThrow('Canvas could not load raster image stamp')
+      expect(revoke).toHaveBeenCalledTimes(1)
+      expect(ctx.fillRect).not.toHaveBeenCalled()
+    } finally {
+      revoke.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('settles the original request after eviction without completing a replacement request', async () => {
+    const images: Array<{ onload: () => void }> = []
+    vi.stubGlobal('Image', class {
+      onload!: () => void
+      set src(_url: string) { images.push(this) }
+    })
+    const page: RenderPage = { width: 20, height: 20, children: [
+      { type: 'image', x: 0, y: 0, width: 20, height: 20, imageId: 'photo' },
+    ] }
+    const opts = { images: { photo: 'https://example.com/photo.png' } }
+    try {
+      const first = CanvasBackend.renderPage(page, ctx, opts)
+      await vi.waitFor(() => expect(images).toHaveLength(1))
+      clearCanvasImageCache()
+      const other = createMockCtx()
+      const next = CanvasBackend.renderPage(page, other, opts)
+      await vi.waitFor(() => expect(images).toHaveLength(2))
+      images[0]!.onload()
+      await Promise.resolve()
+      expect(other.drawImage).not.toHaveBeenCalled()
+      images[1]!.onload()
+      await Promise.all([first, next])
+      expect(ctx.drawImage).toHaveBeenCalledOnce()
+      expect(other.drawImage).toHaveBeenCalledOnce()
+    } finally {
+      clearCanvasImageCache()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('caches only complete layers when an external image loads during painting', async () => {
+    const layers: ReturnType<typeof createMockCtx>[] = []
+    vi.stubGlobal('OffscreenCanvas', class {
+      context = createMockCtx()
+      constructor(readonly width: number, readonly height: number) { layers.push(this.context) }
+      getContext() { return this.context }
+    })
+    vi.stubGlobal('Image', class {
+      onload!: () => void
+      set src(_url: string) { queueMicrotask(() => this.onload()) }
+    })
+    const page: RenderPage = { width: 20, height: 20, cacheKey: 'page', revision: 1, children: [
+      { type: 'image', x: 0, y: 0, width: 20, height: 20, imageId: 'photo' },
+    ] }
+    const opts = { renderCache: new CanvasRenderCache(), images: { photo: 'https://example.com/photo.png' } }
+    try {
+      await CanvasBackend.renderPage(page, ctx, opts)
+      await CanvasBackend.renderPage(page, ctx, opts)
+      expect(layers).toHaveLength(2)
+      expect(layers[0]!.drawImage).not.toHaveBeenCalled()
+      expect(layers[1]!.drawImage).toHaveBeenCalledOnce()
+      expect(ctx.drawImage.mock.calls[2]![0]).toBe(ctx.drawImage.mock.calls[1]![0])
+    } finally {
+      clearCanvasImageCache()
+      vi.unstubAllGlobals()
+    }
   })
 
   it('owns image maps and restores constructor images at each document boundary', () => {
@@ -209,6 +314,154 @@ describe('CanvasBackend', () => {
   })
 
   describe('transparency layers', () => {
+    it.each([false, true])('maps cropped group bounds back to the overprint surface (overprint %s)', async overprintFill => {
+      class Surface {
+        context = createMockCtx()
+        style = { width: '', height: '' }
+        constructor(readonly width: number, readonly height: number) {
+          const matrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }
+          this.context.canvas = this
+          this.context.getTransform.mockReturnValue(matrix)
+          this.context.setTransform.mockImplementation((...args: unknown[]) => {
+            matrix.e = Number(args[4])
+            matrix.f = Number(args[5])
+            return 0
+          })
+          this.context.translate.mockImplementation((x, y) => {
+            matrix.e += x
+            matrix.f += y
+            return 0
+          })
+        }
+        getContext() { return this.context }
+      }
+      vi.stubGlobal('OffscreenCanvas', Surface)
+      vi.stubGlobal('Image', class {
+        onload!: () => void
+        set src(_url: string) { queueMicrotask(() => this.onload()) }
+      })
+      try {
+        ctx.getTransform.mockReturnValue({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 })
+        const path = { type: 'path' as const, commands: new Uint8Array([0, 1, 1, 1, 3]),
+          coords: new Float32Array([0, 0, 20, 0, 20, 20, 0, 20]), fill: '#FF0000' }
+        const image = { type: 'image' as const, x: 0, y: 0, width: 20, height: 20, imageId: 'stamp' }
+        for (const child of [path, image]) {
+          const group = { type: 'group' as const, x: 60, y: 60, width: 20, height: 20, children: [child],
+            transparencyGroup: true, isolated: true, opacity: 0.5, overprintFill }
+          await CanvasBackend.renderPage({ width: 120, height: 120, children: [group] }, ctx, {
+            images: { stamp: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]) },
+          })
+          expect(ctx.getImageData).toHaveBeenLastCalledWith(58, 58, 24, 24)
+        }
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
+    it.each([
+      { style: {}, captures: 5, writes: 3 },
+      { style: { coords: new Float32Array([0, 1, 2, 2]) }, captures: 33, writes: 33 },
+      { style: { commands: new Uint8Array([0, 2]), coords: new Float32Array([0, 1, 1, 0, 1, 2, 2, 1]) }, captures: 33, writes: 33 },
+      { style: { strokeWidth: 1.5 }, captures: 33, writes: 33 },
+      { style: { strokeDasharray: [1, 2] }, captures: 33, writes: 33 },
+      { style: { strokeLinecap: 'square' as const }, captures: 33, writes: 33 },
+      { style: { strokeLinejoin: 'miter' as const }, captures: 33, writes: 33 },
+    ])('batches only disjoint adjusted round strokes, preserving overlaps and paint changes: $style', async ({ style, captures, writes }) => {
+      const surfaces: ReturnType<typeof createMockCtx>[] = []
+      class Surface {
+        context = createMockCtx()
+        style = { width: '', height: '' }
+        constructor(readonly width: number, readonly height: number) {
+          this.context.canvas = this
+          surfaces.push(this.context)
+        }
+        getContext() { return this.context }
+      }
+      vi.stubGlobal('OffscreenCanvas', Surface)
+      try {
+        const lines = Array.from({ length: 16 }, (_, i) => ({
+          type: 'path' as const, commands: new Uint8Array([0, 1]),
+          coords: new Float32Array([i % 8 * 14, 1, i % 8 * 14 + 2, 1]),
+          stroke: 'cmyk(0,0,0,100)', strokeWidth: 1, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const,
+          overprintStroke: true, overprintMode: 1 as const, ...style,
+        }))
+        await CanvasBackend.renderPage({ width: 180, height: 90, children: [{
+          type: 'group', x: 0, y: 0, width: 180, height: 90, deviceParams: { strokeAdjustment: true },
+          children: [...lines, { ...lines[0]!, stroke: '#ff0000' }, ...lines],
+        }] }, ctx, { devicePixelRatio: 1 })
+        expect(surfaces).toHaveLength(1)
+        expect(surfaces[0]!.stroke).toHaveBeenCalledTimes(33)
+        expect(surfaces[0]!.getImageData).toHaveBeenCalledTimes(captures)
+        expect(ctx.getImageData).toHaveBeenCalledTimes(writes)
+        expect(ctx.putImageData).toHaveBeenCalledTimes(writes)
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
+    it('reuses a clean overprint surface and reads only the transformed stroked cubic bounds', () => {
+      const layers: ReturnType<typeof createMockCtx>[] = []
+      const matrix = { a: 2, b: 0, c: 0, d: 3, e: 30, f: 18 }
+      class Surface {
+        context = createMockCtx()
+        style = { width: '', height: '' }
+        constructor(readonly width: number, readonly height: number) {
+          this.context.canvas = this
+          this.context.getTransform.mockReturnValue(matrix)
+          layers.push(this.context)
+        }
+        getContext() { return this.context }
+      }
+      vi.stubGlobal('OffscreenCanvas', Surface)
+      try {
+        ctx.canvas.width = ctx.canvas.height = 1024
+        ctx.getTransform.mockReturnValue(matrix)
+        const backend = new CanvasBackend(ctx)
+        const path = {
+          type: 'path' as const, commands: new Uint8Array([0, 2]),
+          coords: new Float32Array([2, 3, 4, 1, 8, 10, 12, 4]),
+          stroke: '#000000', strokeWidth: 2, strokeLinejoin: 'round' as const,
+        }
+        for (let i = 0; i < 2; i++) {
+          backend.beginOverprintObject(path)
+          backend.drawPathWithPaints(path.commands, path.coords, path)
+          backend.endOverprintObject()
+        }
+        expect(layers).toHaveLength(1)
+        expect(layers[0]!.getImageData.mock.calls).toEqual([[29, 14, 30, 41], [29, 14, 30, 41]])
+        expect(layers[0]!.clearRect.mock.calls).toEqual(layers[0]!.getImageData.mock.calls)
+        expect(ctx.getImageData.mock.calls).toEqual(layers[0]!.getImageData.mock.calls)
+        expect(ctx.putImageData).toHaveBeenLastCalledWith(expect.anything(), 29, 14)
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
+    it('keeps tiny masks off the page stack and drops incompatible page surfaces', () => {
+      const widths: number[] = []
+      class Surface {
+        context = createMockCtx()
+        style = { width: '', height: '' }
+        constructor(readonly width: number, readonly height: number) {
+          this.context.canvas = this
+          widths.push(width)
+        }
+        getContext() { return this.context }
+      }
+      vi.stubGlobal('OffscreenCanvas', Surface)
+      try {
+        const backend = new CanvasBackend(ctx)
+        for (const size of [128, 4, 128, 64, 128]) {
+          ctx.canvas.width = ctx.canvas.height = size
+          backend.beginOverprintObject()
+          backend.endOverprintObject()
+        }
+        expect(widths).toEqual([128, 4, 64, 128])
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
     it('bounds a top-level transparency layer to the transformed group extent', () => {
       const offscreenSizes: Array<[number, number]> = []
       class MockOffscreenCanvas {
@@ -285,6 +538,7 @@ describe('CanvasBackend', () => {
     })
 
     it('retains the complete transparency backdrop when a group has overlapping paints', () => {
+      const surfaces: ReturnType<typeof createMockCtx>[] = []
       const offscreenSizes: Array<[number, number]> = []
       class MockOffscreenCanvas {
         width: number
@@ -296,6 +550,7 @@ describe('CanvasBackend', () => {
           this.height = height
           this.context.canvas = this as unknown as ReturnType<typeof createMockCtx>['canvas']
           this.context.getTransform.mockReturnValue({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 })
+          surfaces.push(this.context)
           offscreenSizes.push([width, height])
         }
 
@@ -321,7 +576,14 @@ describe('CanvasBackend', () => {
       backend.beginPage(100, 100)
       renderPage(page, backend)
 
-      expect(offscreenSizes).toEqual([[100, 100], [100, 100], [100, 100]])
+      // Retain the group backdrop while reusing one cleared source for both paints.
+      expect(offscreenSizes).toEqual([[100, 100], [100, 100]])
+      const [group, source] = surfaces
+      expect(group!.clearRect).not.toHaveBeenCalled()
+      expect(group!.putImageData).toHaveBeenCalledTimes(3)
+      expect(source!.getImageData.mock.calls).toEqual([[0, 0, 100, 100], [0, 0, 100, 100]])
+      expect(source!.clearRect.mock.calls).toEqual(source!.getImageData.mock.calls)
+      expect(source!.clearRect.mock.invocationCallOrder[0]).toBeLessThan(source!.getImageData.mock.invocationCallOrder[1]!)
     })
   })
 

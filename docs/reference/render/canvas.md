@@ -19,6 +19,7 @@ Pass a 2D drawing context. On image readiness redraw the selected page. Supply a
 // Canvas 2D backend Pass a CanvasRenderingContext2D to the constructor. Only used in browser environments.
 class CanvasBackend implements RenderBackend {
   readonly directSinglePaintGroupOpacity = true;
+  static renderPage(page: RenderPage, ctx: unknown, options?: Omit<CanvasBackendOptions, 'onImagesReady'>): Promise<void>;
   constructor(ctx: unknown, options?: CanvasBackendOptions);
   beginDocument(): void;
   endDocument(): void;

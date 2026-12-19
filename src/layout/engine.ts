@@ -37,6 +37,7 @@ import { layoutCrosstab, layoutCrosstabPaged, type CrosstabDef, type CrosstabLay
 import { ResourceResolver, type ReportResources } from './resource-resolver.js'
 import { appendBorderNodes, buildBackgroundRect, lineStyleDash } from './decoration.js'
 import { parseSvgPath } from '../svg/svg-path-parser.js'
+import { canvasPathData } from '../svg/svg-path-builder.js'
 import { resolveFillPaint, offsetPaintValue, scalePaintY } from './gradient.js'
 import { currentWorkingDirectory } from '../runtime-environment.js'
 import { forEachRenderDocumentImageReference, type RenderImageReference } from '../render-image-reference.js'
@@ -3882,7 +3883,7 @@ export class LayoutEngine {
     const source = elem.pdfSourceVector
     const vector = source?.sourcePath !== undefined && source.sourcePath !== elem.d ? undefined : source
     const parsed = vector === undefined
-      ? parseSvgPath(elem.d)
+      ? canvasPathData.get(elem) ?? parseSvgPath(elem.d)
       : { commands: new Uint8Array(), coords: new Float32Array() }
     const coords = new Float32Array(parsed.coords.length)
     let sx = 1

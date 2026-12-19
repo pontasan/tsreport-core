@@ -17,6 +17,7 @@ export function compositePdfTransparencyObject(
   const pixels = accumulator.length / 4
   if (groupAlpha.length !== pixels || groupShape.length !== pixels || shape.length !== pixels) throw new Error('PDF transparency alpha buffers must match the pixel count')
   for (let pixel = 0, offset = 0; pixel < pixels; pixel++, offset += 4) {
+    if (source[offset + 3] === 0 && shape[pixel] === 0) continue
     const sourceAlpha = source[offset + 3]! / 255
     const oldGroupAlpha = groupAlpha[pixel]! / 255
     const objectShape = shape[pixel]! / 255
@@ -25,6 +26,15 @@ export function compositePdfTransparencyObject(
     groupShape[pixel] = Math.round((objectShape + oldGroupShape * (1 - objectShape)) * 255)
     if (sourceAlpha === 0) continue
     const backdrop = knockout ? initialBackdrop : accumulator
+    // Normal opaque paint and any paint over transparent black have
+    // exactly the source samples. A knockout still needs shape interpolation.
+    if (!knockout && (accumulator[offset + 3] === 0 || (sourceAlpha === 1 && blendMode === 'normal'))) {
+      accumulator[offset] = source[offset]!
+      accumulator[offset + 1] = source[offset + 1]!
+      accumulator[offset + 2] = source[offset + 2]!
+      accumulator[offset + 3] = source[offset + 3]!
+      continue
+    }
     const result = compositePdfPixel(backdrop, offset, source, offset, blendMode)
     if (knockout) {
       const currentAlpha = accumulator[offset + 3]! / 255
@@ -65,6 +75,7 @@ export function extractPdfTransparencyGroup(
       accumulated[offset + 3] = 0
       continue
     }
+    if (alpha === 1 && accumulated[offset + 3] === 255) continue
     if (!isolated) {
       const finalAlpha = accumulated[offset + 3]! / 255
       const backdropAlpha = initialBackdrop[offset + 3]! / 255

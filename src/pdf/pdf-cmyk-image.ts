@@ -18,11 +18,10 @@ const primaries = new Uint8Array([
 ])
 
 /** Interpolate ink coverage instead of clipping each ink plus black at 100%. */
-export function deviceCmykImageToRgb(values: number[]): [number, number, number] {
+export function deviceCmykImageToRgb(values: number[], rgb: [number, number, number] = [0, 0, 0]): [number, number, number] {
   const c = values[0]!, m = values[1]!, y = values[2]!, k = values[3]!
   const cm0 = (1 - c) * (1 - m), cm1 = (1 - c) * m, cm2 = c * (1 - m), cm3 = c * m
   const yk0 = (1 - y) * (1 - k), yk1 = (1 - y) * k, yk2 = y * (1 - k), yk3 = y * k
-  const rgb: [number, number, number] = [0, 0, 0]
   for (let i = 0; i < 3; i++) {
     rgb[i] = (
       cm0 * (primaries[i]! * yk0 + primaries[i+3]! * yk1 + primaries[i+6]! * yk2 + primaries[i+9]! * yk3)

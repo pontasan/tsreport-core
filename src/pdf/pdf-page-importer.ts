@@ -4,7 +4,7 @@ import { collectPdfPages, rebuildPageDrawing, type CollectedPage } from './pdf-i
 import { PdfContentInterpreter } from './content-interpreter.js'
 import { PdfContentLexer } from './content-lexer.js'
 import { createFontDecoder } from './pdf-text-decoder.js'
-import { importPdfImageXObject, rawPdfDictionary, rawPdfValue } from './pdf-image-importer.js'
+import { type CanvasImageSink, importPdfImageXObject, rawPdfDictionary, rawPdfValue } from './pdf-image-importer.js'
 import {
   DEFAULT_STRUCTURE_NAMESPACE, PDF_20_STRUCTURE_NAMESPACE,
   isDefaultStructureRole, isPdf20StructureRole,
@@ -912,6 +912,8 @@ export interface ImportedPageBoxes {
   artBox?: [number, number, number, number]
 }
 
+export const canvasImport = Symbol('canvasImport')
+
 export class PdfImporter {
   private readonly doc: PdfDocument
   private readonly pages: CollectedPage[]
@@ -948,6 +950,15 @@ export class PdfImporter {
   }
 
   importPage(pageIndex: number, options?: PdfImportOptions): ImportedPage {
+    return this.readPage(pageIndex, options)
+  }
+
+  /** @internal Display-only import, with image resolution deferred until paint. */
+  [canvasImport](pageIndex: number, images: CanvasImageSink): ImportedPage {
+    return this.readPage(pageIndex, { preserveFormPaints: true, outlineDpi: 144 }, images)
+  }
+
+  private readPage(pageIndex: number, options?: PdfImportOptions, canvasImages?: CanvasImageSink): ImportedPage {
     if (pageIndex < 0 || pageIndex >= this.pages.length) {
       throw new Error(`PDF import error: page index ${pageIndex} out of range`)
     }
@@ -976,6 +987,7 @@ export class PdfImporter {
       includeInvisibleText: options?.includeInvisibleText,
       outlineText: options?.outlineText,
       preserveTextRuns: options?.preserveTextRuns,
+      canvasImages,
       preserveFormPaints: options?.preserveFormPaints,
       outlineDpi: options?.outlineDpi,
       fontResolver: options?.fontResolver,

@@ -184,14 +184,42 @@ export function compositePdfOverprintRgba(
   mode: OverprintMode,
   blendMode: BlendMode,
   transform: PdfPrintColorTransform = defaultPrintColorTransform(),
+  tables?: Map<string, Uint32Array>,
 ): void {
   if (target.length !== source.length || target.length % 4 !== 0) throw new Error('PDF overprint RGBA buffers must have identical pixel counts')
+  // For one solid paint, the ink calculation depends only on backdrop RGB
+  // and source coverage. Cache exact samples locally to this paint/profile.
+  // A 16-bit slot bounds storage to 512 KiB even for a page-sized overlay.
+  const solid = paints.length === 1 ? paints[0] : undefined
+  const bits = target.length >= 4 * 65536 ? 16 : 10
+  let cache: Uint32Array | undefined
+  if (solid && (solid.stroke ? strokeOverprint : fillOverprint)) {
+    // A page repeats the same ink across many small objects. Include all
+    // inputs to the plate calculation; tables belong to one output profile.
+    if (tables && bits === 10) {
+      const color = solid.color
+      const key = [mode, blendMode, color.kind, ...color.processCmyk, ...color.displayRgb].join('/')
+      cache = tables.get(key)
+      if (!cache) {
+        cache = new Uint32Array(2 << bits)
+        if (tables.size === 64) tables.clear()
+        tables.set(key, cache)
+      }
+    } else if (target.length >= 4 * 256) cache = new Uint32Array(2 << bits)
+  }
   for (let offset = 0; offset < target.length; offset += 4) {
     const sourceAlpha = source[offset + 3]! / 255
     if (sourceAlpha === 0) continue
-    const paint = closestPaint(source, offset, paints)
+    const paint = solid ?? closestPaint(source, offset, paints)
     const overprint = paint !== null && (paint.stroke ? strokeOverprint : fillOverprint)
     if (!overprint) {
+      if (target[offset + 3] === 0 || (sourceAlpha === 1 && blendMode === 'normal')) {
+        target[offset] = source[offset]!
+        target[offset + 1] = source[offset + 1]!
+        target[offset + 2] = source[offset + 2]!
+        target[offset + 3] = source[offset + 3]!
+        continue
+      }
       const result = compositePdfPixel(target, offset, source, offset, blendMode)
       target[offset] = Math.round(result[0] * 255)
       target[offset + 1] = Math.round(result[1] * 255)
@@ -199,11 +227,28 @@ export function compositePdfOverprintRgba(
       target[offset + 3] = Math.round(result[3] * 255)
       continue
     }
-    const backdropRgb: [number, number, number] = [target[offset]! / 255, target[offset + 1]! / 255, target[offset + 2]! / 255]
     const backdropAlpha = target[offset + 3]! / 255
+    const outputAlpha = sourceAlpha + backdropAlpha * (1 - sourceAlpha)
+    target[offset + 3] = Math.round(outputAlpha * 255)
+    let slot = 0
+    if (cache) {
+      // Zero is never a key: transparent samples were skipped above.
+      const key = ((source[offset + 3]! << 24) | (target[offset]! << 16)
+        | (target[offset + 1]! << 8) | target[offset + 2]!) >>> 0
+      slot = (Math.imul(key, 0x9e3779b1) >>> (32 - bits)) * 2
+      if (cache[slot] === key) {
+        const rgb = cache[slot + 1]!
+        target[offset] = rgb >>> 16
+        target[offset + 1] = (rgb >>> 8) & 255
+        target[offset + 2] = rgb & 255
+        continue
+      }
+      cache[slot] = key
+    }
+    const backdropRgb: [number, number, number] = [target[offset]! / 255, target[offset + 1]! / 255, target[offset + 2]! / 255]
     const color = paint.color
-    const blendedRgb = blendPdfColor(backdropRgb, color.displayRgb, blendMode)
-    const sourceCmyk = blendMode === 'normal' ? color.processCmyk : transform.rgbToProcess(blendedRgb)
+    const sourceCmyk = blendMode === 'normal' ? color.processCmyk
+      : transform.rgbToProcess(blendPdfColor(backdropRgb, color.displayRgb, blendMode))
     const destinationCmyk = transform.rgbToProcess(backdropRgb)
     if (color.kind === 'separation' || color.kind === 'deviceN') {
       for (let component = 0; component < 4; component++) {
@@ -217,11 +262,10 @@ export function compositePdfOverprintRgba(
       }
     }
     const outputRgb = transform.processToRgb(destinationCmyk)
-    const outputAlpha = sourceAlpha + backdropAlpha * (1 - sourceAlpha)
     target[offset] = Math.round(outputRgb[0] * 255)
     target[offset + 1] = Math.round(outputRgb[1] * 255)
     target[offset + 2] = Math.round(outputRgb[2] * 255)
-    target[offset + 3] = Math.round(outputAlpha * 255)
+    if (cache) cache[slot + 1] = (target[offset]! << 16) | (target[offset + 1]! << 8) | target[offset + 2]!
   }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { decodeJpegSamples, decodeJpegToRgba, decodeJpegToRgbaWithSamples } from '../../src/image/jpeg-decoder.js'
+import { decodeJpegMask, decodeJpegSamples, decodeJpegToRgba, decodeJpegToRgbaWithSamples } from '../../src/image/jpeg-decoder.js'
 
 const JPEGTRAN_AVAILABLE = spawnSync('jpegtran', ['-version']).status === 0
 const LIBJPEG_TOOLS_AVAILABLE = spawnSync('cjpeg', ['-version']).status === 0 && spawnSync('djpeg', ['-version']).status === 0
@@ -145,6 +145,14 @@ function syntheticArithmeticHierarchicalJpeg(progressive: boolean): Uint8Array {
 }
 
 describe('JPEG decoder', () => {
+  it('extracts the same soft mask samples as the full RGBA decoder', () => {
+    for (const encoded of [PROGRESSIVE_GRADIENT_JPEG, RED_JPEG, CMYK_JPEG]) {
+      const jpeg = bytes(encoded)
+      const { rgba } = decodeJpegToRgba(jpeg)
+      expect(decodeJpegMask(jpeg)).toEqual(rgba.filter((_, i) => i % 4 === 0))
+    }
+  })
+
   it('decodes a YCbCr JPEG to the exact RGB color', () => {
     const d = decodeJpegToRgba(bytes(RED_JPEG))
     expect(d.width).toBe(64)
@@ -310,6 +318,14 @@ describe("JPEG arithmetic entropy coding (SOF9/SOF10)", () => {
   // jpegtran -arithmetic -restart 1 (RST markers reset the coder and statistics)
   const ARITH_RESTART = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh7/yQARCAAQABADASIAAhEBAxEB/8wACgAQEAUBEBEF/90ABAAB/9oADAMBAAIRAxEAPwD/AMtUL1AOZ7399HGmlPuhG+zsgeLri3s0tQO9ncZI9nrjerh1rsVts6/ShikgDPiJ3a7zpJnX7TWn9cCpYv44ABOz8Y3XBMV6XndXzxGTcLlama0rVv0VsM8rd49/LuHNof1vanC8Nhhg/9k="
 
+  it('keeps the chroma grid aligned for strips starting on odd rows', () => {
+    const source = bytes(HUFFMAN_REFERENCE)
+    const full = decodeJpegSamples(source)
+    const strip = decodeJpegSamples(source, undefined, { start: 5, end: 14 })
+    const stride = full.width * full.componentCount
+    expect(strip.samples).toEqual(full.samples.slice(5 * stride, 14 * stride))
+  })
+
   it("decodes sequential, progressive, and restart-interval arithmetic JPEGs identically to the Huffman source", () => {
     const reference = decodeJpegToRgba(bytes(HUFFMAN_REFERENCE))
     expect(reference.width).toBe(16)
@@ -433,4 +449,15 @@ describe("JPEG 12-bit DCT precision (SOF1/SOF2/SOF9)", () => {
       expect(Math.abs(mine - DJPEG_REFERENCE[i]!), `sample ${i}`).toBeLessThanOrEqual(3)
     }
   })
+})
+
+it('reconstructs the same component samples across partial block rows', () => {
+  for (const encoded of [CMYK_JPEG, RED_JPEG, PROGRESSIVE_GRADIENT_JPEG]) {
+    const data = bytes(encoded)
+    const full = decodeJpegSamples(data)
+    const stride = full.width * full.componentCount
+    const end = full.height - 2
+    const strip = decodeJpegSamples(data, undefined, { start: 3, end })
+    expect(strip.samples).toEqual(full.samples.slice(3 * stride, end * stride))
+  }
 })

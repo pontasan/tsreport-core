@@ -49,8 +49,10 @@ export interface RenderBackend {
   setOpacity(opacity: number): void
   setBlendMode?(mode: BlendMode): void
   setOverprint?(fill: boolean, stroke: boolean, mode: OverprintMode): void
+  /** Draw a run of overprinted paths and return the number consumed, or zero for individual painting. */
+  drawOverprintPaths?(nodes: readonly RenderNode[], start: number): number
   /** Raster backends capture an overprinted object so native colorants survive compositing. */
-  beginOverprintObject?(): void
+  beginOverprintObject?(node?: RenderNode): void
   endOverprintObject?(): void
   setRenderingIntent?(intent: RenderingIntent): void
   setTransparencyParameters?(alphaIsShape: boolean | undefined, textKnockout: boolean | undefined): void
@@ -219,7 +221,7 @@ export interface RenderBackend {
    * begin/end is composited as an isolated/knockout unit, then drawn under the
    * current CTM with the given group opacity and any pending soft mask.
    */
-  beginTransparencyGroup?(width: number, height: number, options: TransparencyGroupOptions): void
+  beginTransparencyGroup?(width: number, height: number, options: TransparencyGroupOptions, children?: readonly RenderNode[]): void
   endTransparencyGroup?(): void
   /** Raster backend can apply constant alpha directly when the subtree has exactly one solid paint. */
   directSinglePaintGroupOpacity?: boolean

@@ -201,12 +201,23 @@ export class PdfContentLexer {
 
   private readNumber(): number {
     const start = this.pos
+    const negative = this.data[start] === 0x2D
+    if (negative || this.data[start] === 0x2B) this.pos++
+    let value = 0, digits = 0, decimal = -1
     while (this.pos < this.data.length) {
       const b = this.data[this.pos]!
-      if (!((b >= 0x30 && b <= 0x39) || b === 0x2B || b === 0x2D || b === 0x2E)) break
+      if (b >= 48 && b <= 57) {
+        value = value * 10 + b - 48
+        digits++
+      } else if (b === 46 && decimal < 0) decimal = digits
+      else if (b === 43 || b === 45 || b === 46) digits = 16
+      else break
       this.pos++
     }
-    return Number(ascii(this.data, start, this.pos))
+    // Both operands are exact integers up to 15 decimal digits.
+    if (digits === 0 || digits > 15) return Number(ascii(this.data, start, this.pos))
+    if (decimal >= 0) value /= 10 ** (digits - decimal)
+    return negative ? -value : value
   }
 
   private readWord(): string {

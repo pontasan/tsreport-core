@@ -480,6 +480,52 @@ describe('Canvas transparency group output (preview parity)', () => {
     expect(log).toContain('lineWidth=1')
   })
 
+  it.each([0, 128, 255])('limits nested vector readback with sample alpha %i', alpha => {
+    const { ctx, log } = createRecordingCanvas(alpha)
+    const child = isolatedGroup({
+      opacity: 0.7, isolated: false, transparencyGroup: true,
+      children: [{
+        type: 'path', commands: new Uint8Array([0, 1, 1, 3]),
+        coords: new Float32Array([20, 30, 25, 30, 25, 35]), fill: '#884422',
+      }],
+    })
+    const group = isolatedGroup({ knockout: true, children: [child, child] })
+    render(docWith(group), new CanvasBackend(ctx, { devicePixelRatio: 1 }))
+    expect(log.filter(entry => entry === 'createElement:canvas')).toHaveLength(4)
+    // No first-backdrop readback. Translucent samples still require
+    // the canvas round trip before group extraction.
+    expect(log.filter(entry => entry === 'read=18,28,9,9')).toHaveLength(alpha === 0 ? 4 : alpha === 255 ? 8 : 10)
+    expect(log.filter(entry => entry === 'drawArgs=3')).toHaveLength(alpha === 0 ? 1 : 3)
+  })
+
+  it.each([false, true])('reads the first isolated backdrop only for knockout (%s)', knockout => {
+    const { ctx, log } = createRecordingCanvas(128)
+    const child = isolatedGroup({
+      isolated: true, knockout, transparencyGroup: true,
+      children: [{
+        type: 'path', commands: new Uint8Array([0, 1, 1, 3]),
+        coords: new Float32Array([20, 30, 25, 30, 25, 35]), fill: '#884422', blendMode: 'multiply',
+      }],
+    })
+    render(docWith(isolatedGroup({ children: [child] })), new CanvasBackend(ctx, { devicePixelRatio: 1 }))
+    // The parent always reads source and backdrop. A knockout child also
+    // needs its backdrop and group extraction in addition to its source.
+    expect(log.filter(entry => entry === 'read=18,28,9,9')).toHaveLength(knockout ? 5 : 3)
+  })
+
+  it.each([true, false])('preserves the object clip across a geometry-only device scope (clip %s)', clip => {
+    const { ctx, log } = createRecordingCanvas(128)
+    const inner = isolatedGroup({ isolated: false, transparencyGroup: true, children: [{
+      type: 'path', commands: new Uint8Array([0, 1, 1, 3]),
+      coords: new Float32Array([20, 30, 25, 30, 25, 35]), fill: '#884422',
+    }] })
+    const wrapper = isolatedGroup({
+      isolated: false, clip, deviceParams: { strokeAdjustment: true }, children: [inner],
+    })
+    render(docWith(isolatedGroup({ children: [wrapper] })), new CanvasBackend(ctx, { devicePixelRatio: 1 }))
+    expect(log.filter(entry => entry === 'read=18,28,9,9')).toHaveLength(clip ? 5 : 2)
+  })
+
   it('keeps geometry-only device parameters inside the current transparency backdrop', () => {
     const { ctx, log } = createRecordingCanvas()
     const group = isolatedGroup({
@@ -682,7 +728,7 @@ function collectFills(elements: unknown[], out: string[]): void {
 }
 
 /** A recording Canvas 2D context + canvas that supports offscreen layers. */
-function createRecordingCanvas(): { ctx: RecordingCtx, log: string[] } {
+function createRecordingCanvas(alpha = 0): { ctx: RecordingCtx, log: string[] } {
   const log: string[] = []
   function makeCanvas(width: number, height: number): RecordingCanvas {
     const canvas: RecordingCanvas = {
@@ -713,10 +759,14 @@ function createRecordingCanvas(): { ctx: RecordingCtx, log: string[] } {
       setTransform() { log.push('setTransform') },
       getTransform() { return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
       getImageData(_x: number, _y: number, w: number, h: number) {
-        return { data: new Uint8ClampedArray(w * h * 4), width: w, height: h }
+        log.push('read=' + [_x, _y, w, h].join(','))
+        const data = new Uint8ClampedArray(w * h * 4)
+        if (alpha) for (let i = 3; i < data.length; i += 4) data[i] = alpha
+        return { data, width: w, height: h }
       },
+      clearRect() {},
       putImageData() { log.push('putImageData') },
-      drawImage() { log.push('drawImage') },
+      drawImage(...args: unknown[]) { log.push('drawImage', 'drawArgs=' + args.length) },
     }
     // Proxy scalar setters we care about into the log.
     return new Proxy(ctx, {
@@ -791,6 +841,7 @@ function createTransformTrackingCanvas(): { ctx: RecordingCtx, maskOffsets: Arra
       getImageData(_x: number, _y: number, width: number, height: number) {
         return { data: new Uint8ClampedArray(width * height * 4), width, height }
       },
+      clearRect() {},
       putImageData() {},
       drawImage(_image: unknown, x = 0, y = 0) {
         if (composite === 'destination-in') maskOffsets.push([x, y])

@@ -34,6 +34,11 @@
       "import": "./dist/node.js",
       "require": "./dist/node.cjs"
     },
+    "./pdf-image-worker": {
+      "types": "./dist/pdf-image-worker.d.ts",
+      "import": "./dist/pdf-image-worker.js",
+      "require": "./dist/pdf-image-worker.cjs"
+    },
     "./browser": {
       "types": "./dist/browser.d.ts",
       "import": "./dist/browser.js",
@@ -80,7 +85,9 @@
   "license": "MIT OR Apache-2.0",
   "sideEffects": [
     "./dist/node.js",
-    "./dist/node.cjs"
+    "./dist/node.cjs",
+    "./dist/pdf-image-worker.js",
+    "./dist/pdf-image-worker.cjs"
   ],
   "engines": {
     "node": ">=18"

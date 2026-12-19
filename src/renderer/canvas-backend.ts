@@ -24,6 +24,8 @@ import { paintFormFieldAppearance } from './form-field-appearance.js'
 import type { CompositeMode, ExtendMode } from '../parsers/tables/colr.js'
 import { detectImageFormat } from '../image/image-utils.js'
 import { resolveImageResource, type RasterImageFormat } from './image-resource.js'
+import { forEachRenderDocumentImageReference } from '../render-image-reference.js'
+import { renderPage } from './renderer.js'
 import { parseOpenTypeSvg, parseSvg } from '../svg/svg-parser.js'
 import { renderSvg, renderSvgGlyph } from '../svg/svg-renderer.js'
 import { forEachPackedMeshCell, isComplexPaint, pathCoordsBounds, pathStrokeBounds, tessellateFunctionShading, tessellateMeshGradient, tileIndexRange, type PackedMeshFillCell } from './complex-paint.js'
@@ -32,7 +34,7 @@ import { toDisplayColor } from './color.js'
 import type { SvgDocument } from '../svg/svg-types.js'
 import { applyDeviceRasterToRgba, validateRenderDeviceParams } from './device-raster.js'
 import { adjustPdfStrokePath, adjustPdfStrokeWidth, flattenPdfPath } from './pdf-scan-conversion.js'
-import type { OverprintMode, RenderingIntent, RenderCalculatorFunction, RenderDeviceParams, RenderTransferFunction, RenderPageTransparencyGroup, RenderNode, RenderPage } from '../types/render.js'
+import type { OverprintMode, RenderingIntent, RenderCalculatorFunction, RenderDeviceParams, RenderTransferFunction, RenderPageTransparencyGroup, RenderPath, RenderNode, RenderPage } from '../types/render.js'
 import { BackendImageResources } from '../image-resource-map.js'
 import { evaluateTransferFunctionDef } from '../pdf/pdf-function.js'
 import { prepareBitmapGlyph } from './bitmap-glyph.js'
@@ -122,6 +124,12 @@ export function clearCanvasImageCache(): void {
   sharedRasterImageCache.clear()
 }
 
+// Keep the shared backend's declaration usable without the browser library.
+interface RasterSurface { readonly width: number, readonly height: number }
+interface GrayPlane extends RasterSurface { gray: Uint8Array }
+export type DecodedImage = RasterSurface | GrayPlane
+export const renderDecoded = Symbol('renderDecoded')
+
 /**
  * Canvas 2D backend
  *
@@ -139,6 +147,7 @@ export class CanvasBackend implements RenderBackend {
   private background: string | null
   private viewport: { x: number, y: number, width: number, height: number } | undefined
   private rasterImageCache = sharedRasterImageCache
+  private decodedImages?: Map<string, DecodedImage>
   private pathDataCache = new Map<string, unknown>()
   private imageContentKeys = new Map<string, string>()
   private onImagesReady: (() => void) | undefined
@@ -148,6 +157,10 @@ export class CanvasBackend implements RenderBackend {
   private svgGlyphDocCache = new Map<string, SvgDocument>()
   /** Transparency group / soft mask layer stack (A6.2/A6.3). */
   private layerStack: CanvasLayerFrame[] = []
+  private readonly scratchLayers: CanvasLayer[] = []
+  private readonly smallScratchLayers: CanvasLayer[] = []
+  private readonly meshColors = new Map<string, string[]>()
+  private readonly overprintTables = new Map<string, Uint32Array>()
   /** A finalized soft-mask layer awaiting the next beginTransparencyGroup. */
   private pendingMask: CanvasMaskLayer | null = null
   private renderingIntent: RenderingIntent = 'RelativeColorimetric'
@@ -184,6 +197,68 @@ export class CanvasBackend implements RenderBackend {
       ?? (typeof globalThis !== 'undefined' && 'devicePixelRatio' in globalThis
         ? (globalThis as Record<string, unknown>).devicePixelRatio as number
         : 1)
+  }
+
+  /**
+   * Draw a complete page in a browser. Load the embedded raster resources
+   * in parallel before traversing the page, so complex groups are painted
+   * once. Image elements are local to this render and can be released
+   * as soon as the caller has the finished canvas.
+   */
+  static async renderPage(
+    page: RenderPage,
+    ctx: unknown,
+    options: Omit<CanvasBackendOptions, 'onImagesReady'> = {},
+  ): Promise<void> {
+    await CanvasBackend[renderDecoded](page, ctx, options, new Map())
+  }
+
+  /** @internal Use the already decoded PDF resources for this render. */
+  static async [renderDecoded](
+    page: RenderPage,
+    ctx: unknown,
+    options: Omit<CanvasBackendOptions, 'onImagesReady'>,
+    decoded: Map<string, DecodedImage>,
+  ): Promise<void> {
+    const backend = new CanvasBackend(ctx, options)
+    const loading = new Map<Uint8Array, Promise<HTMLImageElement>>()
+    const ids = new Set<string>()
+    forEachRenderDocumentImageReference({ pages: [page] }, (ref, set) => set.add(ref.imageId), ids)
+    await Promise.all(Array.from(ids, async id => {
+      if (decoded.has(id)) return
+      const resource = resolveImageResource(backend.images, id)
+      // External requests must follow actual paint visibility. An
+      // unpainted alternate may refer to a print-only external resource.
+      if (resource.kind !== 'raster') return
+      const pending = loading.get(resource.data)
+      if (pending) {
+        decoded.set(id, await pending)
+        return
+      }
+      const image = new Image()
+      const src = URL.createObjectURL(new Blob([resource.data as BlobPart], { type: rasterMimeType(resource.format) }))
+      try {
+        // Let drawImage request pixels at the destination size. Forcing
+        // a full decode up front can exceed the browser's image budget.
+        const ready = new Promise<HTMLImageElement>((resolve, reject) => {
+          image.onload = () => resolve(image)
+          image.onerror = () => reject(new Error(`Canvas could not load raster image ${id}`))
+          image.src = src
+        })
+        loading.set(resource.data, ready)
+        decoded.set(id, await ready)
+      } finally {
+        URL.revokeObjectURL(src)
+      }
+    }))
+    backend.decodedImages = decoded
+    // External images, inline SVG and bitmap glyphs can load at paint time.
+    do {
+      const ready = new Promise<void>(resolve => { backend.onImagesReady = resolve })
+      renderPage(page, backend)
+      if (backend.pendingRasterImages.size === 0) return
+      await ready
+    } while (true)
   }
 
   beginDocument(): void {
@@ -255,6 +330,10 @@ export class CanvasBackend implements RenderBackend {
   }
 
   endPage(): void {
+    this.scratchLayers.length = 0
+    this.smallScratchLayers.length = 0
+    this.meshColors.clear()
+    this.overprintTables.clear()
     if (this.pageTransparencyGroupActive) {
       this.endTransparencyGroup()
       this.pageTransparencyGroupActive = false
@@ -301,6 +380,7 @@ export class CanvasBackend implements RenderBackend {
     frame.target.setTransform(1, 0, 0, 1, 0, 0)
     frame.target.drawImage(frame.layer.canvas, 0, 0)
     frame.target.restore()
+    if (frame.pending) return
     this.renderCache!.set(frame.cacheKey, frame.revision, frame.layer.canvas, this.scale, this.dpr)
   }
 
@@ -356,7 +436,7 @@ export class CanvasBackend implements RenderBackend {
   }
 
   clipPath(commands: Uint8Array, coords: Float32Array, fillRule?: 'nonzero' | 'evenodd'): void {
-    this.buildPath(commands, coords)
+    this.buildPath(commands, coords, undefined, true)
     this.ctx.clip(fillRule === 'evenodd' ? 'evenodd' : 'nonzero')
   }
 
@@ -390,10 +470,171 @@ export class CanvasBackend implements RenderBackend {
     this.overprintMode = mode
   }
 
-  beginOverprintObject(): void {
-    const layer = this.createLayer()
+  // Keep the same device coordinates as the target. Translating paths to
+  // a cropped canvas can change antialiasing at fractional coordinates.
+  private scratchPool(canvas: CanvasLike): CanvasLayer[] {
+    // Clipped masks can be as small as a single pixel. Keep sub-4 KiB
+    // surfaces off the page stack. Within each stack discard mismatches
+    // instead of reviving older contexts: stroke coverage can differ by
+    // one alpha level after a context crosses a change in surface size.
+    return canvas.width * canvas.height <= 1024 ? this.smallScratchLayers : this.scratchLayers
+  }
+
+  private acquireScratch(): CanvasLayer {
+    const canvas = this.ctx.canvas
+    const cached = this.scratchPool(canvas).pop()
+    let layer: CanvasLayer
+    if (cached && cached.canvas.width === canvas.width && cached.canvas.height === canvas.height) {
+      layer = cached
+      const m = this.deviceTransform()
+      layer.ctx.setTransform(m.a, m.b, m.c, m.d, m.e, m.f)
+    } else layer = this.createLayer()
+    layer.ctx.save()
+    return layer
+  }
+
+  private releaseScratch(layer: CanvasLayer, region: PixelRegion): void {
+    const ctx = layer.ctx
+    ctx.restore()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(region.x, region.y, region.width, region.height)
+    this.scratchPool(layer.canvas).push(layer)
+  }
+
+  private alphaReadback?: Uint8ClampedArray
+
+  // A canvas stores premultiplied samples. Measure its byte rounding for
+  // every (alpha, channel) pair once, so a second stroke sees exactly the
+  // same input as an intervening putImageData/getImageData round trip.
+  private measureAlphaReadback(): Uint8ClampedArray {
+    const ctx = createDeviceCanvas(this.ctx.canvas, 256, 256).getContext('2d')
+    const ramp = ctx.createImageData(256, 256)
+    for (let i = 0; i < 65536; i++) {
+      ramp.data[i * 4] = i & 255
+      ramp.data[i * 4 + 3] = i >>> 8
+    }
+    ctx.putImageData(ramp, 0, 0)
+    return ctx.getImageData(0, 0, 256, 256).data
+  }
+
+  /** @internal Capture independent stroke coverage together, then apply each ink in PDF order. */
+  drawOverprintPaths(nodes: readonly RenderNode[], start: number): number {
+    const first = nodes[start]!
+    if (!this.decodedImages || first.type !== 'path' || typeof first.stroke !== 'string'
+      || !this.activeDeviceParams()?.strokeAdjustment || !first.strokeWidth) return 0
+    // Limit the number of overlap tests and the amount of packed coverage
+    // retained at a time. Sparse or page-sized paints use individual captures.
+    const end = Math.min(start + 2048, nodes.length)
+    if (end - start < 8) return 0
+    for (let i = start; i < start + 8; i++) {
+      if (!sameStroke(nodes[i]!, first)) return 0
+    }
+
+    const target = this.ctx
+    const layer = this.acquireScratch()
+    this.ctx = layer.ctx
+    const tiles: StrokeTile[] = []
+    const passes: StrokePass[] = []
+    const extent = emptyBounds()
+    let pixels = 0
+    let index = start
+    for (; index < end; index++) {
+      const node = nodes[index]!
+      if (!sameStroke(node, first)) break
+      const tile: StrokeTile = {
+        node, commands: node.commands, coords: node.coords, offset: pixels * 4,
+        x: 0, y: 0, width: 0, height: 0,
+      }
+      layer.ctx.save()
+      if (node.affineTransform) this.transform(...node.affineTransform)
+      // Only axis-aligned, uniformly scaled one-device-pixel strokes
+      // have the same coverage when rasterized together. Wider strokes
+      // and skewed transforms can change edge rounding between draws.
+      const m = this.deviceTransform()
+      if (m.b !== 0 || m.c !== 0 || Math.abs(m.a) !== Math.abs(m.d)
+        || Math.abs(m.a) * first.strokeWidth >= 1.5) {
+        layer.ctx.restore()
+        break
+      }
+      this.buildPath(node.commands, node.coords, node, false, tile)
+      layer.ctx.restore()
+      if (tile.width <= 0 || tile.height <= 0) continue
+      const area = tile.width * tile.height
+      const left = Math.min(extent[0], tile.x), top = Math.min(extent[1], tile.y)
+      const right = Math.max(extent[2], tile.x + tile.width), bottom = Math.max(extent[3], tile.y + tile.height)
+      if (pixels + area > 262144 || (right - left) * (bottom - top) > 524288) break
+      extent[0] = left
+      extent[1] = top
+      extent[2] = right
+      extent[3] = bottom
+      pixels += area
+      tiles.push(tile)
+      scheduleStroke(passes, tile)
+    }
+
+    const [x, y, right, bottom] = extent
+    const width = right - x, height = bottom - y
+    const samples = new Uint8ClampedArray(pixels * 4)
+    const color = toDisplayColor(first.stroke)
+    for (const pass of passes) this.captureStrokes(pass, color, samples)
+    this.ctx = target
+    // Each pass clears its own device bounds before yielding the surface.
+    this.releaseScratch(layer, { x: 0, y: 0, width: 0, height: 0 })
+    if (!tiles.length) return index - start
+
+    const image = target.getImageData(x, y, width, height)
+    const data = image.data as Uint8ClampedArray
+    const paints = [{ stroke: true, color: resolvePdfPrintColor(first.stroke, this.printColorTransform) }]
+    for (const tile of tiles) {
+      for (let row = 0; row < tile.height; row++) {
+        const dest = ((tile.y - y + row) * width + tile.x - x) * 4
+        const src = tile.offset + row * tile.width * 4
+        const bytes = tile.width * 4
+        compositePdfOverprintRgba(data.subarray(dest, dest + bytes), samples.subarray(src, src + bytes),
+          paints, false, true, first.overprintMode ?? 0, this.blendMode, this.printColorTransform, this.overprintTables)
+        for (let i = dest; i < dest + bytes; i += 4) {
+          const alpha = data[i + 3]!
+          if (!alpha || alpha === 255 || !samples[src + i - dest + 3]) continue
+          const table = this.alphaReadback ??= this.measureAlphaReadback()
+          for (let j = i; j < i + 3; j++) data[j] = table[(alpha * 256 + data[j]!) * 4]!
+        }
+      }
+    }
+    target.putImageData(image, x, y)
+    return index - start
+  }
+
+  private captureStrokes(pass: StrokePass, color: string, samples: Uint8ClampedArray): void {
+    const ctx = this.ctx
+    ctx.strokeStyle = color
+    for (const tile of pass.tiles) {
+      ctx.save()
+      if (tile.node.affineTransform) this.transform(...tile.node.affineTransform)
+      this.tracePath(tile.commands, tile.coords)
+      this.applyShapeStrokeStyle(tile.node)
+      ctx.stroke()
+      ctx.restore()
+    }
+    const { x, y, right, bottom } = pass
+    const stride = right - x
+    const data = ctx.getImageData(x, y, stride, bottom - y).data
+    for (const tile of pass.tiles) {
+      for (let row = 0; row < tile.height; row++) {
+        const i = ((tile.y - y + row) * stride + tile.x - x) * 4
+        samples.set(data.subarray(i, i + tile.width * 4), tile.offset + row * tile.width * 4)
+      }
+    }
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(x, y, stride, bottom - y)
+    ctx.restore()
+  }
+
+  beginOverprintObject(node?: RenderNode): void {
+    const layer = this.acquireScratch()
     this.layerStack.push({
       kind: 'overprint',
+      paintBounds: node && boundedPaint(node, this.decodedImages) ? emptyBounds() : undefined,
       target: this.ctx,
       layer,
       overprintFill: this.overprintFill,
@@ -409,10 +650,15 @@ export class CanvasBackend implements RenderBackend {
     const frame = this.layerStack.pop()
     if (frame === undefined || frame.kind !== 'overprint') throw new Error('endOverprintObject without a matching beginOverprintObject')
     this.ctx = frame.target
-    const width = frame.layer.canvas.width
-    const height = frame.layer.canvas.height
-    const source = frame.layer.ctx.getImageData(0, 0, width, height).data as Uint8ClampedArray
-    const targetImage = frame.target.getImageData(0, 0, width, height)
+    const region = paintRegion(frame)
+    const { x, y, width, height } = region
+    if (outsideSurface(frame)) {
+      this.releaseScratch(frame.layer, region)
+      return
+    }
+    const source = frame.layer.ctx.getImageData(x, y, width, height).data as Uint8ClampedArray
+    this.releaseScratch(frame.layer, region)
+    const targetImage = frame.target.getImageData(x, y, width, height)
     compositePdfOverprintRgba(
       targetImage.data,
       source,
@@ -421,9 +667,9 @@ export class CanvasBackend implements RenderBackend {
       frame.overprintStroke === true,
       frame.overprintMode!,
       frame.blendMode ?? 'normal',
-      this.printColorTransform,
+      this.printColorTransform, this.overprintTables,
     )
-    frame.target.putImageData(targetImage, 0, 0)
+    frame.target.putImageData(targetImage, x, y)
   }
 
   setRenderingIntent(intent: RenderingIntent): void {
@@ -526,21 +772,71 @@ export class CanvasBackend implements RenderBackend {
     }
   }
 
-  beginTransparencyGroup(width: number, height: number, options: TransparencyGroupOptions): void {
+  // Each ancestor must have a valid backdrop under the new object. Grow
+  // packed group buffers without changing the canvas origin or paint order.
+  private extendBackdrop(group: CanvasLayerFrame, region: PixelRegion, firstObject = false): ImageData | undefined {
+    const old = group.region
+    const x = Math.min(old?.x ?? region.x, region.x)
+    const y = Math.min(old?.y ?? region.y, region.y)
+    const width = Math.max(old ? old.x + old.width : 0, region.x + region.width) - x
+    const height = Math.max(old ? old.y + old.height : 0, region.y + region.height) - y
+    if (old && width === old.width && height === old.height) return
+    const next = { x, y, width, height }
+    const { parent, target } = group.deferred!
+    const ctx = group.layer.ctx
+    let initial: ImageData | undefined
+    // Capture on a separate surface. The group's own clip must remain
+    // active when its soft mask is applied, including at antialiased edges.
+    if (group.isolated) group.initialBackdrop = new Uint8ClampedArray(width * height * 4)
+    else {
+      if (parent?.deferred) this.extendBackdrop(parent, next)
+      const scratch = this.acquireScratch()
+      const surface = scratch.ctx
+      surface.setTransform(1, 0, 0, 1, 0, 0)
+      if (parent) surface.drawImage(parent.layer.canvas, x, y, width, height, x, y, width, height)
+      surface.drawImage(target.canvas, x, y, width, height, x, y, width, height)
+      const backdrop = surface.getImageData(x, y, width, height)
+      this.releaseScratch(scratch, next)
+      // The first object covers this entire packed region. Composite into
+      // the captured pixels directly, keeping a separate immutable backdrop.
+      if (firstObject && !old) {
+        initial = backdrop
+        group.initialBackdrop = backdrop.data.slice()
+      } else {
+        group.initialBackdrop = backdrop.data
+        const previous = old && ctx.getImageData(old.x, old.y, old.width, old.height)
+        ctx.putImageData(backdrop, x, y)
+        if (old) ctx.putImageData(previous, old.x, old.y)
+      }
+    }
+    group.groupAlpha = old ? placeShapeOverride({ ...old, data: group.groupAlpha! }, next) : new Uint8ClampedArray(width * height)
+    group.groupShape = old ? placeShapeOverride({ ...old, data: group.groupShape! }, next) : new Uint8ClampedArray(width * height)
+    group.accumulator = undefined
+    group.region = next
+    return initial
+  }
+
+  beginTransparencyGroup(width: number, height: number, options: TransparencyGroupOptions, children?: readonly RenderNode[]): void {
     const parentGroup = this.activeTransparencyGroup()
     const parentObject = this.activeTransparencyObject()
     const targetLayer = this.layerForContext(this.ctx)
-    // A nested group must retain its parent's device dimensions because the
-    // PDF transparency compositor exchanges full-size shape buffers between
-    // the nested group and its parent object. Top-level groups can be cropped
-    // to their transformed bounds, avoiding page-sized allocations for small
-    // semi-transparent PDF objects.
-    const layer = parentGroup === undefined
-      ? this.createLayer(width, height)
-      : this.createLayer()
-    const pixelCount = layer.canvas.width * layer.canvas.height
-    const backdrop = new Uint8ClampedArray(pixelCount * 4)
-    if (!options.isolated) {
+    // Nested groups share the parent's device space. Delay backdrop
+    // capture until their objects have supplied actual device bounds.
+    // Growing a packed surface for a long list of siblings can recopy
+    // the same pixels quadratically. Use a fixed stride for large groups.
+    const deferred = parentGroup && (parentObject || (!targetLayer.originX && !targetLayer.originY))
+      && children && children.length <= 8
+      && children.every(child => boundedPaint(child, this.decodedImages))
+      ? { parent: parentObject ? parentGroup : undefined, target: targetLayer } : undefined
+    if (!deferred && parentGroup?.deferred) {
+      this.extendBackdrop(parentGroup, { x: 0, y: 0, width: targetLayer.canvas.width, height: targetLayer.canvas.height })
+    }
+    const layer = deferred ? this.acquireScratch()
+      : parentGroup ? this.createLayer() : this.createLayer(width, height)
+    const pixelCount = deferred ? 0 : layer.canvas.width * layer.canvas.height
+    let backdrop: Uint8ClampedArray
+    if (options.isolated || deferred) backdrop = new Uint8ClampedArray(pixelCount * 4)
+    else {
       if (parentGroup !== undefined && parentObject !== undefined) {
         // The current object capture is transparent by design. A nested
         // non-isolated group nevertheless composites against the accumulated
@@ -549,16 +845,30 @@ export class CanvasBackend implements RenderBackend {
         drawLocalCanvasLayer(layer, parentGroup.layer)
         drawLocalCanvasLayer(layer, targetLayer)
       } else drawCanvasLayer(layer, targetLayer)
-      backdrop.set(layer.ctx.getImageData(0, 0, layer.canvas.width, layer.canvas.height).data)
+      backdrop = layer.ctx.getImageData(0, 0, layer.canvas.width, layer.canvas.height).data
+    }
+    // A geometry-only device scope keeps the object's empty canvas as
+    // the backdrop. A single unmodulated draw into that transparent target
+    // can pass its samples straight to the enclosing object.
+    let forwardTo: CanvasLayerFrame | undefined
+    if (deferred && !parentObject && children?.length === 1 && !options.knockout
+      && !options.hasSoftMask && (options.opacity ?? 1) === 1
+      && this.ctx.globalAlpha === 1 && this.ctx.globalCompositeOperation === 'source-over') {
+      let i = this.layerStack.length - 1
+      while (this.layerStack[i]?.deviceRaster === false) i--
+      const wrapper = this.layerStack[i]
+      if (wrapper?.forwardChildren === children) forwardTo = wrapper
     }
     this.layerStack.push({
+      forwardTo,
+      singleIsolated: !!this.decodedImages && !deferred && options.isolated && !options.knockout && children?.length === 1,
       kind: 'group', target: this.ctx, layer,
       isolated: options.isolated,
       knockout: options.knockout,
       opacity: options.opacity,
       blendMode: this.blendMode,
       mask: options.hasSoftMask ? this.pendingMask : null,
-      initialBackdrop: backdrop,
+      initialBackdrop: backdrop, deferred,
       groupAlpha: new Uint8ClampedArray(pixelCount),
       groupShape: new Uint8ClampedArray(pixelCount),
     })
@@ -572,35 +882,62 @@ export class CanvasBackend implements RenderBackend {
     const target = frame.target
     this.ctx = target
     const content = frame.layer
-    const image = content.ctx.getImageData(0, 0, content.canvas.width, content.canvas.height)
-    extractPdfTransparencyGroup(image.data, frame.initialBackdrop!, frame.groupAlpha!, frame.isolated === true)
-    content.ctx.putImageData(image, 0, 0)
+    if (frame.forwardTo?.capture) {
+      this.releaseScratch(content, frame.region!)
+      return
+    }
+    if (frame.deferred && !frame.region) {
+      const parent = this.activeTransparencyObject()
+      if (parent) parent.shapeOverride = { x: 0, y: 0, width: 0, height: 0, data: frame.groupShape! }
+      this.releaseScratch(content, { x: 0, y: 0, width: 0, height: 0 })
+      return
+    }
+    const region = frame.region ?? paintRegion(frame)
+    const { x, y, width, height } = region
+    // In an isolated non-knockout group the accumulator already carries
+    // exactly the group alpha. No initial backdrop needs to be removed.
+    if (!frame.isolated || frame.knockout) {
+      const image = frame.accumulator ?? content.ctx.getImageData(x, y, width, height)
+      extractPdfTransparencyGroup(image.data, frame.initialBackdrop!, frame.groupAlpha!, frame.isolated === true)
+      content.ctx.putImageData(image, x, y)
+    }
     const parentObject = this.activeTransparencyObject()
     if (parentObject !== undefined) {
       parentObject.shapeOverride = {
         data: frame.groupShape!,
-        width: content.canvas.width,
-        height: content.canvas.height,
-        x: content.originX,
-        y: content.originY,
+        width, height, x: content.originX + x, y: content.originY + y,
       }
     }
-    if (frame.mask) applyCanvasMask(content, frame.mask)
+    if (frame.mask) applyCanvasMask(content, frame.mask, frame.region)
     // Composite the finished layer onto the target in device pixels. The
     // target's clip (device space) and blend mode (set by the caller) still
     // apply; constant alpha is applied once to the whole layer.
     target.save()
     target.setTransform(1, 0, 0, 1, 0, 0)
     if (frame.opacity != null && frame.opacity < 1) target.globalAlpha = frame.opacity
-    target.drawImage(content.canvas, content.originX, content.originY)
+    // A source subrectangle changes browser rounding with constant alpha.
+    // Restrict the blit only for an unmodulated source-over copy.
+    if (frame.deferred && target.globalAlpha === 1 && target.globalCompositeOperation === 'source-over') {
+      target.drawImage(content.canvas, x, y, width, height, x, y, width, height)
+    } else {
+      if (frame.deferred) {
+        target.beginPath()
+        target.rect(x, y, width, height)
+        target.clip()
+      }
+      target.drawImage(content.canvas, content.originX, content.originY)
+    }
     target.restore()
+    if (frame.deferred) this.releaseScratch(content, region)
   }
 
-  beginTransparencyObject(): void {
+  beginTransparencyObject(node?: RenderNode): void {
     if (this.activeTransparencyGroup() === undefined) return
-    const layer = this.createLayer()
+    const layer = this.acquireScratch()
     this.layerStack.push({
       kind: 'object', target: this.ctx, layer,
+      forwardChildren: node && singleGroupChildren(node),
+      paintBounds: node && boundedPaint(node, this.decodedImages) ? emptyBounds() : undefined,
       blendMode: 'normal', alphaIsShape: this.alphaIsShape, objectOpacity: 1,
     })
     this.ctx = layer.ctx
@@ -613,13 +950,30 @@ export class CanvasBackend implements RenderBackend {
     this.ctx = frame.target
     const group = this.activeTransparencyGroup()
     if (group === undefined) throw new Error('Transparency object has no parent group')
-    const width = frame.layer.canvas.width
-    const height = frame.layer.canvas.height
-    const source = frame.layer.ctx.getImageData(0, 0, width, height).data as Uint8ClampedArray
-    const accumulatedImage = group.layer.ctx.getImageData(0, 0, width, height)
+    const region = frame.region ?? paintRegion(frame)
+    const { x, y, width, height } = region
+    if (outsideSurface(frame) && !frame.shapeOverride?.width) {
+      this.releaseScratch(frame.layer, region)
+      return
+    }
+    const capture = frame.capture ?? frame.layer.ctx.getImageData(x, y, width, height)
+    const source = capture.data as Uint8ClampedArray
+    this.releaseScratch(frame.layer, region)
+    if (group.forwardTo && !group.region) {
+      group.forwardTo.capture = capture
+      group.forwardTo.region = region
+      group.region = region
+      return
+    }
+    const ctx = group.layer.ctx
+    // Transparent samples cannot change alpha or shape unless a nested
+    // group supplied a shape independent of its painted alpha.
+    if ((group.deferred || frame.shapeOverride) && !frame.shapeOverride?.width && !hasCoverage(source)) return
+    const firstIsolated = group.deferred && !group.region && group.isolated && !group.knockout
+    const initial = group.deferred && this.extendBackdrop(group, region, true)
     const shape = frame.shapeOverride === undefined
       ? new Uint8ClampedArray(width * height)
-      : placeShapeOverride(frame.shapeOverride, width, height)
+      : placeShapeOverride(frame.shapeOverride, region)
     if (frame.shapeOverride === undefined) {
       const opacity = frame.objectOpacity ?? 1
       for (let pixel = 0, offset = 3; pixel < shape.length; pixel++, offset += 4) {
@@ -629,17 +983,47 @@ export class CanvasBackend implements RenderBackend {
           : Math.min(255, Math.round(alpha / opacity))
       }
     }
-    compositePdfTransparencyObject(
-      accumulatedImage.data,
-      group.initialBackdrop!,
-      source,
-      group.groupAlpha!,
-      group.groupShape!,
-      shape,
-      group.knockout === true,
-      frame.blendMode ?? 'normal',
-    )
-    group.layer.ctx.putImageData(accumulatedImage, 0, 0)
+    // With a transparent initial backdrop the first non-knockout object
+    // supplies the exact output samples, even for non-normal blend modes.
+    if (firstIsolated || group.singleIsolated) {
+      if (firstIsolated) {
+        const alpha = group.groupAlpha!
+        for (let i = 0; i < shape.length; i++) alpha[i] = source[i * 4 + 3]!
+        group.groupShape = shape
+      } else {
+        // A single object on a fixed-size group needs no accumulated
+        // alpha for subsequent objects or backdrop extraction.
+        for (let row = 0; row < height; row++) {
+          group.groupShape!.set(shape.subarray(row * width, (row + 1) * width), (y + row) * ctx.canvas.width + x)
+        }
+      }
+      ctx.putImageData(capture, x, y)
+      return
+    }
+    const accumulatedImage = initial ?? ctx.getImageData(x, y, width, height)
+    const stride = group.region?.width ?? group.layer.canvas.width
+    if (width === stride && height === (group.region?.height ?? group.layer.canvas.height)) {
+      compositePdfTransparencyObject(accumulatedImage.data, group.initialBackdrop!, source,
+        group.groupAlpha!, group.groupShape!, shape, group.knockout === true, frame.blendMode ?? 'normal')
+    } else {
+      // The object is packed, but the persistent group buffers have a page stride.
+      for (let row = 0; row < height; row++) {
+        const p = (y - (group.region?.y ?? 0) + row) * stride + x - (group.region?.x ?? 0)
+        const i = row * width
+        compositePdfTransparencyObject(
+          accumulatedImage.data.subarray(i * 4, (i + width) * 4),
+          group.initialBackdrop!.subarray(p * 4, (p + width) * 4),
+          source.subarray(i * 4, (i + width) * 4),
+          group.groupAlpha!.subarray(p, p + width),
+          group.groupShape!.subarray(p, p + width),
+          shape.subarray(i, i + width), group.knockout === true, frame.blendMode ?? 'normal',
+        )
+      }
+    }
+    // Opaque samples survive the canvas premultiplication round trip
+    // exactly. Reuse them until the next object changes the group.
+    group.accumulator = initial && isOpaque(initial.data) ? initial : undefined
+    ctx.putImageData(accumulatedImage, x, y)
   }
 
   beginDeviceParams(params: RenderDeviceParams): void {
@@ -824,7 +1208,7 @@ export class CanvasBackend implements RenderBackend {
     }
     if (options?.stroke) {
       this.recordPrintPaint(options.stroke, true)
-      this.buildPath(commands, coords, options.strokeWidth ?? 1)
+      this.buildPath(commands, coords, options)
       ctx.strokeStyle = toDisplayColor(options.stroke)
       this.applyShapeStrokeStyle(options)
       const restoreOpacity = this.beginLocalOpacity(options.strokeOpacity)
@@ -920,7 +1304,7 @@ export class CanvasBackend implements RenderBackend {
     }
 
     if (options.stroke) {
-      this.buildPath(commands, coords, options.strokeWidth ?? 1)
+      this.buildPath(commands, coords, options)
       const strokeStyle = this.resolveCanvasPaint(options.stroke as string | PdfSpecialColorDef | GradientPaint, true)
       if (strokeStyle) {
         ctx.strokeStyle = strokeStyle
@@ -948,7 +1332,7 @@ export class CanvasBackend implements RenderBackend {
       const ctx = this.ctx
       ctx.save()
       ctx.globalCompositeOperation = 'destination-in'
-      this.buildPath(commands, coords, options.strokeWidth ?? 1)
+      this.buildPath(commands, coords, options)
       ctx.strokeStyle = '#000000'
       this.applyShapeStrokeStyle(options)
       ctx.stroke()
@@ -978,7 +1362,7 @@ export class CanvasBackend implements RenderBackend {
         ...paint,
         patches: rasterizePatches ? [] : paint.patches,
         packedPatches: undefined,
-      }, options))
+      }, options, this.meshColors))
     }
   }
 
@@ -1030,14 +1414,15 @@ export class CanvasBackend implements RenderBackend {
 
   private paintTessellated(triangles: ReturnType<typeof tessellateMeshGradient>): void {
     const ctx = this.ctx
+    let lastColor: string | undefined
     for (let i = 0; i < triangles.length; i++) {
       const t = triangles[i]!
       ctx.beginPath()
       ctx.moveTo(t.points[0], t.points[1])
       ctx.lineTo(t.points[2], t.points[3])
       ctx.lineTo(t.points[4], t.points[5])
-      ctx.closePath()
-      ctx.fillStyle = t.color
+      // fill implicitly closes each triangle.
+      if (lastColor !== t.color) ctx.fillStyle = lastColor = t.color
       ctx.fill()
     }
   }
@@ -1125,6 +1510,22 @@ export class CanvasBackend implements RenderBackend {
     imageId: string,
     options?: ImageDrawOptions,
   ): void {
+    const decoded = this.decodedImages?.get(imageId)
+    if (decoded) {
+      const matrix = this.deviceTransform()
+      const x0 = matrix.a * x + matrix.c * y + matrix.e
+      const y0 = matrix.b * x + matrix.d * y + matrix.f
+      const x1 = x0 + matrix.a * width, x2 = x0 + matrix.c * height
+      const y1 = y0 + matrix.b * width, y2 = y0 + matrix.d * height
+      this.includePaintBounds(
+        Math.min(x0, x1, x2, x1 + matrix.c * height), Math.min(y0, y1, y2, y1 + matrix.d * height),
+        Math.max(x0, x1, x2, x1 + matrix.c * height), Math.max(y0, y1, y2, y1 + matrix.d * height),
+      )
+      if ('gray' in decoded) {
+        this.paintGrayPlane(decoded, x, y, width, height, options)
+      } else this.paintRasterImage(decoded, x, y, width, height, options)
+      return
+    }
     const resolved = resolveImageResource(this.images, imageId)
     if (resolved.kind === 'missing' || resolved.kind === 'unsupported' || resolved.kind === 'pdf-passthrough') {
       this.drawImagePlaceholder(x, y, width, height)
@@ -1210,32 +1611,72 @@ export class CanvasBackend implements RenderBackend {
    * while it was loading, so owners re-render with the image available.
    */
   private loadImageEntry(cacheKey: string, src: string, imageCtor: { new(): unknown }): RasterImageCacheEntry {
-    let entry = this.rasterImageCache.get(cacheKey)
-    if (entry) return entry
+    const cached = this.rasterImageCache.get(cacheKey)
+    if (cached) return cached
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const img = new imageCtor() as any
-    entry = { image: img, state: 'loading', readyObservers: new Set() }
+    const entry: RasterImageCacheEntry = { image: img, state: 'loading', readyObservers: new Set() }
     this.rasterImageCache.set(cacheKey, entry)
 
-    img.onload = () => {
-      const current = this.rasterImageCache.get(cacheKey)
-      if (!current) return
-      current.state = 'ready'
-      const observers = current.readyObservers
-      current.readyObservers = new Set()
+    // Notify the original subscribers even if the cache has since been cleared.
+    const settle = (state: 'ready' | 'error') => {
+      entry.state = state
+      const observers = entry.readyObservers
+      entry.readyObservers = new Set()
       for (const observer of observers) observer.rasterImageSettled()
     }
-    img.onerror = () => {
-      const current = this.rasterImageCache.get(cacheKey)
-      if (!current) return
-      current.state = 'error'
-      const observers = current.readyObservers
-      current.readyObservers = new Set()
-      for (const observer of observers) observer.rasterImageSettled()
-    }
+    img.onload = () => settle('ready')
+    img.onerror = () => settle('error')
     img.src = src
     if (img.complete) entry.state = 'ready'
     return entry
+  }
+
+  private paintGrayPlane(plane: GrayPlane, x: number, y: number, width: number, height: number, options?: ImageDrawOptions): void {
+    const ctx = this.ctx
+    const m = this.deviceTransform()
+    const w = ctx.canvas.width, h = ctx.canvas.height
+    if (options?.interpolate === false && !m.b && !m.c && m.a > 0 && m.d > 0
+      && plane.width * plane.height > w * h && plane.width <= 65536 && plane.height <= 65536) {
+      // Let the same nearest-neighbor sampler pick source indices in each
+      // direction. Preserve its pixel-center and edge rounding at this scale.
+      const xs = sampleAxis(plane.width, w, m.a, m.e, x, width)
+      const ys = sampleAxis(plane.height, h, m.d, m.f, y, height)
+      const layer = this.acquireScratch()
+      const image = layer.ctx.createImageData(w, h)
+      const pixels = image.data
+      for (let row = 0; row < h; row++) {
+        if (ys[row]! < 0) continue
+        const offset = ys[row]! * plane.width
+        for (let col = 0; col < w; col++) {
+          if (xs[col]! < 0) continue
+          const index = (row * w + col) * 4
+          pixels[index] = pixels[index + 1] = pixels[index + 2] = plane.gray[offset + xs[col]!]!
+          pixels[index + 3] = 255
+        }
+      }
+      layer.ctx.putImageData(image, 0, 0)
+      ctx.save()
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.drawImage(layer.canvas, 0, 0)
+      ctx.restore()
+      this.releaseScratch(layer, { x: 0, y: 0, width: w, height: h })
+      return
+    }
+    const surface = new OffscreenCanvas(plane.width, plane.height)
+    const target = surface.getContext('2d')!
+    const image = target.createImageData(plane.width, plane.height)
+    for (let i = 0; i < plane.width * plane.height; i++) {
+      image.data[4 * i] = image.data[4 * i + 1] = image.data[4 * i + 2] = plane.gray[i]!
+      image.data[4 * i + 3] = 255
+    }
+    target.putImageData(image, 0, 0)
+    this.paintRasterImage(surface, x, y, width, height, options)
+  }
+
+  private paintRasterImage(image: RasterSurface, x: number, y: number, width: number, height: number, options?: ImageDrawOptions): void {
+    if ('imageSmoothingEnabled' in this.ctx) this.ctx.imageSmoothingEnabled = options?.interpolate !== false
+    this.ctx.drawImage(image, x, y, width, height)
   }
 
   private tryDrawRasterImage(
@@ -1283,11 +1724,12 @@ export class CanvasBackend implements RenderBackend {
    */
   private drawCachedImage(entry: RasterImageCacheEntry, x: number, y: number, width: number, height: number, options?: ImageDrawOptions): boolean {
     if (entry.state === 'ready') {
-      if ('imageSmoothingEnabled' in this.ctx) this.ctx.imageSmoothingEnabled = options?.interpolate !== false
-      this.ctx.drawImage(entry.image, x, y, width, height)
+      this.paintRasterImage(entry.image, x, y, width, height, options)
       return true
     }
     if (entry.state === 'loading') {
+      // Never publish an incomplete layer, even for synchronous callers.
+      if (this.contentCacheFrame?.mode === 'capture') this.contentCacheFrame.pending = true
       if (this.onImagesReady) {
         this.pendingRasterImages.add(entry)
         entry.readyObservers.add(this)
@@ -1437,7 +1879,42 @@ export class CanvasBackend implements RenderBackend {
     ]
   }
 
-  private buildPath(commands: Uint8Array, coords: Float32Array, strokeWidth?: number): void {
+  private tracksPaintBounds(): boolean {
+    for (let j = this.layerStack.length - 1; j >= 0; j--) {
+      const frame = this.layerStack[j]!
+      if (frame.kind === 'mask') break
+      if (frame.paintBounds) return true
+    }
+    return false
+  }
+
+  // Walk from local device space to each enclosing capture. A cropped
+  // group changes the origin only for layers outside that group.
+  private includePaintBounds(left: number, top: number, right: number, bottom: number): void {
+    for (let j = this.layerStack.length - 1; j >= 0; j--) {
+      const frame = this.layerStack[j]!
+      if (frame.kind === 'mask') break
+      const bounds = frame.paintBounds
+      if (bounds) {
+        bounds[0] = Math.min(bounds[0], left)
+        bounds[1] = Math.min(bounds[1], top)
+        bounds[2] = Math.max(bounds[2], right)
+        bounds[3] = Math.max(bounds[3], bottom)
+      }
+      if (frame.kind === 'group') {
+        left += frame.layer.originX
+        right += frame.layer.originX
+        top += frame.layer.originY
+        bottom += frame.layer.originY
+      }
+    }
+  }
+
+  private buildPath(
+    commands: Uint8Array, coords: Float32Array,
+    style?: PathPaintOptions | ShapeDrawOptions, clip = false, tile?: StrokeTile,
+  ): void {
+    const strokeWidth = style ? style.strokeWidth ?? 1 : undefined
     const ctx = this.ctx
     const flatness = this.activeDeviceParams()?.flatness
     if (flatness !== undefined && flatness > 0) {
@@ -1448,6 +1925,43 @@ export class CanvasBackend implements RenderBackend {
     if (strokeWidth !== undefined && this.activeDeviceParams()?.strokeAdjustment === true) {
       coords = adjustPdfStrokePath(coords, strokeWidth, this.deviceTransform())
     }
+    // Include all transformed control points, after flattening and stroke
+    // adjustment. Each glyph in a source vector has its own transform.
+    if (!clip && (tile || this.tracksPaintBounds())) {
+      const m = this.deviceTransform()
+      const miter = style?.strokeLinejoin === 'round' || style?.strokeLinejoin === 'bevel' ? 1 : style?.strokeMiterLimit ?? 10
+      const radius = strokeWidth === undefined ? 0
+        : this.canvasStrokeWidth(strokeWidth) * 0.5 * Math.max(Math.SQRT2, miter)
+      const dx = radius * Math.hypot(m.a, m.c)
+      const dy = radius * Math.hypot(m.b, m.d)
+      let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
+      for (let i = 0; i < coords.length; i += 2) {
+        const x = m.a * coords[i]! + m.c * coords[i + 1]! + m.e
+        const y = m.b * coords[i]! + m.d * coords[i + 1]! + m.f
+        left = Math.min(left, x - dx)
+        top = Math.min(top, y - dy)
+        right = Math.max(right, x + dx)
+        bottom = Math.max(bottom, y + dy)
+      }
+      this.includePaintBounds(left, top, right, bottom)
+      if (tile) {
+        // Stroke adjustment snaps the control hull to the pixel grid.
+        // Include the antialias footprint around the expanded stroke.
+        const padding = 0.5
+        tile.commands = commands
+        tile.coords = coords
+        tile.x = Math.max(0, Math.floor(left - padding))
+        tile.y = Math.max(0, Math.floor(top - padding))
+        tile.width = Math.min(ctx.canvas.width, Math.ceil(right + padding)) - tile.x
+        tile.height = Math.min(ctx.canvas.height, Math.ceil(bottom + padding)) - tile.y
+        return
+      }
+    }
+    this.tracePath(commands, coords)
+  }
+
+  private tracePath(commands: Uint8Array, coords: Float32Array): void {
+    const ctx = this.ctx
     ctx.beginPath()
     let ci = 0
 
@@ -2146,7 +2660,9 @@ function bytesToDataUri(
   btoaFn: (s: string) => string,
 ): string {
   let binary = ''
-  for (let i = 0; i < data.length; i++) binary += String.fromCharCode(data[i]!)
+  for (let i = 0; i < data.length; i += 8192) {
+    binary += String.fromCharCode(...data.subarray(i, i + 8192))
+  }
   return `data:${mimeType};base64,${btoaFn(binary)}`
 }
 
@@ -2625,19 +3141,145 @@ function packMeshPatches(paint: MeshGradientPaint): { points: Float32Array, colo
   return { points, colors }
 }
 
+type PixelRegion = { x: number, y: number, width: number, height: number }
+
+function sampleAxis(size: number, length: number, scale: number, offset: number, start: number, extent: number): Int32Array {
+  const source = new OffscreenCanvas(size, 1)
+  const ctx = source.getContext('2d')!
+  const ramp = ctx.createImageData(size, 1)
+  for (let i = 0; i < size; i++) {
+    ramp.data[4 * i] = i & 255
+    ramp.data[4 * i + 1] = i >>> 8
+    ramp.data[4 * i + 3] = 255
+  }
+  ctx.putImageData(ramp, 0, 0)
+  const target = new OffscreenCanvas(length, 1).getContext('2d')!
+  target.imageSmoothingEnabled = false
+  target.setTransform(scale, 0, 0, 1, offset, 0)
+  target.drawImage(source, start, 0, extent, 1)
+  const data = target.getImageData(0, 0, length, 1).data
+  const indices = new Int32Array(length)
+  for (let i = 0; i < length; i++) indices[i] = data[4 * i + 3] ? data[4 * i]! + 256 * data[4 * i + 1]! : -1
+  return indices
+}
+
+function sameStroke(node: RenderNode, first: RenderPath): node is RenderPath {
+  return node.type === 'path' && node.overprintStroke === true && node.stroke === first.stroke
+    && node.overprintMode === first.overprintMode && node.fill === undefined && !node.pdfSourceVector
+    && !node.blendMode && !node.tag && node.strokeOpacity === undefined
+    && node.textKnockout === undefined && node.alphaIsShape === undefined
+    && node.strokeWidth === first.strokeWidth && node.strokeLinecap === 'round'
+    && node.strokeLinejoin === 'round' && !node.strokeDasharray?.length
+    // The rasterizer can round antialias coverage differently for angled
+    // segments and curves when the readback covers multiple paths.
+    && node.commands.length === 2 && node.commands[0] === 0 && node.commands[1] === 1
+    && (node.coords[0] === node.coords[2] || node.coords[1] === node.coords[3])
+}
+
+interface StrokeTile extends PixelRegion {
+  node: RenderPath
+  commands: Uint8Array
+  coords: Float32Array
+  offset: number
+}
+
+interface StrokePass {
+  x: number
+  y: number
+  right: number
+  bottom: number
+  tiles: StrokeTile[]
+}
+
+// Only coverage is independent. A tile retains its original coordinates
+// and position in the composition sequence, even across overlapping passes.
+function scheduleStroke(passes: StrokePass[], tile: StrokeTile): void {
+  const { x, y, width, height } = tile
+  const right = x + width, bottom = y + height
+  nextPass: for (const pass of passes) {
+    for (const prior of pass.tiles) {
+      if (x < prior.x + prior.width && prior.x < right && y < prior.y + prior.height && prior.y < bottom) {
+        continue nextPass
+      }
+    }
+    pass.x = Math.min(pass.x, x)
+    pass.y = Math.min(pass.y, y)
+    pass.right = Math.max(pass.right, right)
+    pass.bottom = Math.max(pass.bottom, bottom)
+    pass.tiles.push(tile)
+    return
+  }
+  passes.push({ x, y, right, bottom, tiles: [tile] })
+}
+
+// Stop at any paint, clipping or compositing operation between a
+// transparency object and its sole nested group.
+function singleGroupChildren(node: RenderNode): readonly RenderNode[] | undefined {
+  while (node.type === 'group') {
+    if (node.overprintFill !== undefined || node.overprintStroke !== undefined || node.overprintMode !== undefined
+      || node.blendMode || (node.deviceParams && deviceParamsRequireRaster(node.deviceParams))) return
+    if (node.transparencyGroup || node.isolated || node.knockout || node.softMask) return node.children
+    if (node.children.length !== 1 || node.clip || node.clipPath || node.opacity !== undefined) return
+    node = node.children[0]!
+  }
+}
+
+function boundedPaint(node: RenderNode, decoded?: Map<string, DecodedImage>): boolean {
+  if (node.type === 'image') return decoded?.has(node.imageId) === true
+  if (node.type === 'path') return !isComplexPaint(node.fill) && !isComplexPaint(node.stroke)
+  if (node.type !== 'group' || (node.deviceParams && deviceParamsRequireRaster(node.deviceParams))) return false
+  return node.children.every(child => boundedPaint(child, decoded))
+}
+
+// Keep the same two-pixel margin as paintRegion. Beyond that margin
+// the scratch surface contains no samples from this object.
+function outsideSurface(frame: CanvasLayerFrame): boolean {
+  const b = frame.paintBounds
+  if (!b) return false
+  const { width, height } = frame.layer.canvas
+  return b[0] >= width + 2 || b[1] >= height + 2 || b[2] <= -2 || b[3] <= -2
+}
+
+function hasCoverage(data: Uint8ClampedArray): boolean {
+  for (let i = 3; i < data.length; i += 4) if (data[i]) return true
+  return false
+}
+
+function isOpaque(data: Uint8ClampedArray): boolean {
+  for (let i = 3; i < data.length; i += 4) if (data[i] !== 255) return false
+  return true
+}
+
+function emptyBounds(): [number, number, number, number] {
+  return [Infinity, Infinity, -Infinity, -Infinity]
+}
+
+function paintRegion(frame: CanvasLayerFrame): PixelRegion {
+  const { width, height } = frame.layer.canvas
+  const b = frame.paintBounds
+  if (!b) return { x: 0, y: 0, width, height }
+  // Leave two pixels for AA and rasterizer rounding. Off-page or empty
+  // objects use a single transparent sample (zero-sized reads are invalid).
+  const x = Math.max(0, Math.min(width - 1, Math.floor(b[0]) - 2))
+  const y = Math.max(0, Math.min(height - 1, Math.floor(b[1]) - 2))
+  return { x, y, width: Math.max(1, Math.min(width, Math.ceil(b[2]) + 2) - x),
+    height: Math.max(1, Math.min(height, Math.ceil(b[3]) + 2) - y) }
+}
+
 function placeShapeOverride(
-  override: { data: Uint8ClampedArray, width: number, height: number, x: number, y: number },
-  width: number,
-  height: number,
+  override: PixelRegion & { data: Uint8ClampedArray },
+  region: PixelRegion,
 ): Uint8ClampedArray {
-  const result = new Uint8ClampedArray(width * height)
-  const left = Math.max(0, override.x)
-  const top = Math.max(0, override.y)
-  const right = Math.min(width, override.x + override.width)
-  const bottom = Math.min(height, override.y + override.height)
+  if (override.x === region.x && override.y === region.y && override.width === region.width && override.height === region.height) return override.data
+  const result = new Uint8ClampedArray(region.width * region.height)
+  const left = Math.max(region.x, override.x)
+  const top = Math.max(region.y, override.y)
+  const right = Math.min(region.x + region.width, override.x + override.width)
+  const bottom = Math.min(region.y + region.height, override.y + override.height)
+  if (right <= left) return result
   for (let y = top; y < bottom; y++) {
     const sourceOffset = (y - override.y) * override.width + left - override.x
-    result.set(override.data.subarray(sourceOffset, sourceOffset + right - left), y * width + left)
+    result.set(override.data.subarray(sourceOffset, sourceOffset + right - left), (y - region.y) * region.width + left - region.x)
   }
   return result
 }
@@ -2732,7 +3374,7 @@ export class CanvasRenderCache {
 
 type CanvasContentCacheFrame =
   | { mode: 'reused' }
-  | { mode: 'capture', cacheKey: string, revision: number, target: any, layer: CanvasLayer }
+  | { mode: 'capture', pending?: boolean, cacheKey: string, revision: number, target: any, layer: CanvasLayer }
 
 /** A soft-mask layer finalized by endSoftMask, awaiting a transparency group. */
 interface CanvasMaskLayer {
@@ -2763,6 +3405,11 @@ interface CanvasLayerFrame {
   mask?: CanvasMaskLayer | null
   /** group: device-space backdrop captured when the group began. */
   initialBackdrop?: Uint8ClampedArray
+  accumulator?: ImageData
+  forwardChildren?: readonly RenderNode[]
+  forwardTo?: CanvasLayerFrame
+  singleIsolated?: boolean
+  capture?: ImageData
   /** group: accumulated source alpha independent of the backdrop. */
   groupAlpha?: Uint8ClampedArray
   /** group: union of object shapes before opacity and soft masks. */
@@ -2786,6 +3433,9 @@ interface CanvasLayerFrame {
   shapeOverride?: { data: Uint8ClampedArray, width: number, height: number, x: number, y: number }
   /** overprint: solid native paints observed while the object was captured. */
   printPaints?: PdfOverprintPaint[]
+  paintBounds?: [number, number, number, number]
+  deferred?: { parent?: CanvasLayerFrame, target: CanvasLayer }
+  region?: PixelRegion
   /** overprint: fill and stroke plate-preservation flags. */
   overprintFill?: boolean
   overprintStroke?: boolean
@@ -2834,7 +3484,7 @@ function buildTransferLut(transfer: RenderTransferFunction): number[] {
  * luminosity group was already composited over its opaque /BC backdrop while
  * it was rendered. For an alpha mask the mask's own alpha channel is used.
  */
-function applyCanvasMask(content: CanvasLayer, mask: CanvasMaskLayer): void {
+function applyCanvasMask(content: CanvasLayer, mask: CanvasMaskLayer, region?: PixelRegion): void {
   const contentCtx = content.ctx
   const w = mask.canvas.width
   const h = mask.canvas.height
@@ -2865,6 +3515,11 @@ function applyCanvasMask(content: CanvasLayer, mask: CanvasMaskLayer): void {
   }
   contentCtx.save()
   contentCtx.setTransform(1, 0, 0, 1, 0, 0)
+  if (region) {
+    contentCtx.beginPath()
+    contentCtx.rect(region.x, region.y, region.width, region.height)
+    contentCtx.clip()
+  }
   contentCtx.globalCompositeOperation = 'destination-in'
   contentCtx.globalAlpha = 1
   contentCtx.drawImage(maskCanvas, mask.originX - content.originX, mask.originY - content.originY)

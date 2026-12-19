@@ -9,6 +9,21 @@ import type { PdfSpecialColorDef } from '../../src/types/template.js'
 import { generateCmykIccProfile } from '../../src/renderer/icc-profile.js'
 
 describe('PDF native print-color compositing', () => {
+  it('matches per-pixel ICC compositing with repeated colors, variable coverage and backdrop alpha', () => {
+    const paint = [{ color: resolvePdfPrintColor('cmyk(0,40,80,20)'), stroke: false }]
+    const target = new Uint8ClampedArray(4 * 65536)
+    const source = new Uint8ClampedArray(target.length)
+    const pattern = new Uint8ClampedArray([0, 0, 0, 55, 255, 255, 255, 12, 0, 0, 0, 220, 0, 0, 0, 0])
+    const overlay = new Uint8ClampedArray([0, 0, 0, 153, 0, 0, 0, 255, 0, 0, 0, 153, 0, 0, 0, 0])
+    for (let i = 0; i < target.length; i += pattern.length) {
+      target.set(pattern, i)
+      source.set(overlay, i)
+    }
+    compositePdfOverprintRgba(pattern, overlay, paint, true, false, 1, 'multiply')
+    compositePdfOverprintRgba(target, source, paint, true, false, 1, 'multiply')
+    expect(target.every((v, i) => v === pattern[i % pattern.length])).toBe(true)
+  })
+
   it('retains native CMYK, Separation, and DeviceN colorants', () => {
     expect(resolvePdfPrintColor('cmyk(10,20,30,40)')).toMatchObject({
       kind: 'cmyk',

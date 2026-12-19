@@ -36,8 +36,12 @@ export class FormPaintRecorder {
     this.count++
   }
 
+  get complete(): boolean {
+    return !this.unboundObject && this.pending[this.pending.length - 1]?.operator !== 'Do'
+  }
+
   finish(elements: ElementDef[], images: Record<string, Uint8Array>): PdfFormScopeDef | undefined {
-    if (this.unboundObject || this.pending[this.pending.length - 1]?.operator === 'Do') return undefined
+    if (!this.complete) return undefined
     for (const key of ['Font', 'ExtGState', 'ColorSpace', 'Shading', 'Pattern', 'Properties']) {
       const value = this.resources.get(key)
       if (value !== undefined) this.bindings[key] = rawPdfValue(this.doc, value, new Set<object>())

@@ -6,6 +6,25 @@ import { inflate, zlibInflate } from '../../src/compression/inflate.js'
 import { parsePngInfo, decompressPng } from '../../src/image/png-parser.js'
 
 describe('deflate', () => {
+  it('preserves stored block boundaries and the zlib checksum for raster buffers', () => {
+    const bytes = Uint8Array.from({ length: 131072 }, (_, i) => i * 37)
+    for (const size of [0, 1, 5551, 5552, 5553, 65534, 65535, 65536, 131070, 131071]) {
+      const input = bytes.subarray(1, size + 1)
+      const stream = zlibDeflate(input, 0)
+      expect(Buffer.from(stream.subarray(2, -4)).equals(deflate(input, 0))).toBe(true)
+      expect(inflateSync(stream).equals(input)).toBe(true)
+    }
+  })
+
+  it('matches unaligned runs in a sliced input through the final partial word', () => {
+    const bytes = new Uint8Array(96009).subarray(3, 96004)
+    for (let i = 0; i < bytes.length; i++) bytes[i] = (i % 257) & 255
+    bytes[bytes.length - 1] = 119
+    for (const depth of [0, 4, 128]) {
+      expect(inflateRawSync(deflate(bytes, depth)).equals(bytes)).toBe(true)
+    }
+  })
+
   // Verifies deflate/inflate round-trips zero-length input without error.
   it('round-trip: 空データ', () => {
     const data = new Uint8Array(0)

@@ -9,6 +9,22 @@ const BLEND_MODES: BlendMode[] = [
 ]
 
 describe('PDF transparency compositor', () => {
+  it('keeps shape-only marks and copies paint over a transparent backdrop in every blend mode', () => {
+    for (const mode of BLEND_MODES) {
+      const backdrop = new Uint8ClampedArray([0, 0, 0, 0, 22, 33, 44, 255])
+      const accumulated = backdrop.slice()
+      const alpha = new Uint8ClampedArray(2)
+      const shape = new Uint8ClampedArray(2)
+      compositePdfTransparencyObject(
+        accumulated, backdrop, new Uint8ClampedArray([51, 101, 201, 127, 0, 0, 0, 0]),
+        alpha, shape, new Uint8ClampedArray([170, 140]), false, mode,
+      )
+      expect([...accumulated]).toEqual([51, 101, 201, 127, 22, 33, 44, 255])
+      expect([...alpha]).toEqual([127, 0])
+      expect([...shape]).toEqual([170, 140])
+    }
+  })
+
   it('extracts a non-isolated group without painting its backdrop twice', () => {
     const backdrop = new Uint8ClampedArray([255, 255, 255, 255])
     const accumulated = backdrop.slice()

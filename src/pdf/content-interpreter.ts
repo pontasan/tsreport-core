@@ -1,5 +1,5 @@
 import type { BlendModeDef, CalculatorFunctionDef, DeviceParamsDef, ElementDef, FillDef, FrameDef, GradientStopDef, HalftoneDef, HalftoneScreenDef, HalftoneThresholdDef, HalftoneAngledDef, HalftoneThreshold16Def, HalftoneCollectionDef, ImageDef, OptionalContentDef, OverprintModeDef, PathDef, PdfFormXObjectDef, PdfFunctionDef, PdfNativeMeshShadingDef, PdfOptionalContentConfigurationDef, PdfOptionalContentExpressionDef, PdfOptionalContentGroupDef, PdfOptionalContentMembershipDef, PdfOptionalContentOrderDef, PdfOptionalContentPropertiesDef, PdfOptionalContentUsageApplicationDef, PdfProcessColorSpaceDef, PdfRawValueDef, PdfShadingColorSpaceDef, PdfSpecialColorDef, RenderingIntentDef, StaticTextDef, StyleDef, TransferFunctionDef } from '../types/template.js'
-import { buildSvgPathD } from '../svg/svg-path-builder.js'
+import { buildSvgPathD, setCanvasPath, canvasPathData } from '../svg/svg-path-builder.js'
 import { parseSvgPath } from '../svg/svg-path-parser.js'
 import { FormPaintRecorder } from './pdf-form-paint.js'
 import { PdfContentLexer } from './content-lexer.js'
@@ -9,7 +9,8 @@ import { pdfStringToText, type ImportedFontInfo, type PdfFontResolver } from './
 import type { TileGraphicDef } from '../types/template.js'
 import { toDisplayColor } from '../renderer/color.js'
 import { coonsInteriorPoints } from '../renderer/complex-paint.js'
-import { flipImportedPdfImage, importInlinePdfImage, importPdfImageXObject, rawPdfDictionary, rawPdfValue, readPdfOpiMetadata, type ImportedPdfImageData } from './pdf-image-importer.js'
+import { jpxRowGrid } from '../compression/jpx-decoder.js'
+import { imageForCanvas, type CanvasImageSink, type CanvasImageJob, flipImportedPdfImage, importInlinePdfImage, importPdfImageXObject, rawPdfDictionary, rawPdfValue, readPdfOpiMetadata, type ImportedPdfImageData } from './pdf-image-importer.js'
 import { evaluateCalculatorFunction, evaluatePdfFunction, evaluateSampledFunction, readPdfFunctionDef } from './pdf-function.js'
 import { parsePdfColorSpace, pdfColorSpaceComponents, pdfColorToHex, pdfColorToRgb, pdfShadingColorSpaceDef, pdfSpecialColorDef } from './pdf-colorspace.js'
 import { decodePng } from '../image/png-parser.js'
@@ -265,6 +266,7 @@ interface TextState {
 }
 
 export interface PdfContentInterpreterOptions {
+  canvasImages?: CanvasImageSink
   doc: PdfDocument
   pageWidth: number
   pageHeight: number
@@ -315,6 +317,7 @@ export class PdfContentInterpreter {
   private readonly outlineText: boolean
   private readonly preserveTextRuns: boolean
   private readonly preserveFormPaints: boolean
+  private readonly canvasImages?: CanvasImageSink
   private recorder?: FormPaintRecorder
   private readonly sourceFonts = new Map<PdfDict, Record<string, PdfRawValueDef>>()
   private readonly outlineDpi: number | undefined
@@ -323,6 +326,10 @@ export class PdfContentInterpreter {
   private readonly onProgress?: (done: number, total: number) => void
   private readonly baseMatrix: Matrix
   private readonly images: Record<string, Uint8Array> = {}
+  // Reuse decoded pixels only between the constant-mask probe and its
+  // replay with the page transform. Placement is computed in each pass.
+  private maskProbe?: Map<PdfStream, ImportedPdfImageData>
+  private maskReplay?: Map<PdfStream, ImportedPdfImageData>
   private imageCounter = 0
   private state: GraphicsState
   private textState: TextState = createTextState()
@@ -357,6 +364,7 @@ export class PdfContentInterpreter {
     this.resources = options.resources
     this.includeInvisibleText = options.includeInvisibleText === true
     this.outlineText = options.outlineText === true
+    this.canvasImages = options.canvasImages
     this.preserveFormPaints = options.preserveFormPaints === true
     this.preserveTextRuns = options.preserveTextRuns === true || this.preserveFormPaints
     if (this.outlineText && this.preserveTextRuns) throw new Error('outlineText and preserveTextRuns are mutually exclusive')
@@ -393,14 +401,16 @@ export class PdfContentInterpreter {
     const recorder = this.recorder
     this.recorder = undefined
     if (!recorder || elements.length === 0) return elements
-    const scope = recorder.finish(elements, this.images)
-    if (!scope) return elements
+    if (!recorder.complete) return elements
+    // Preserve the outer coordinate space in previews. Only editable
+    // imports need the original resources and edit-detection digests.
+    const scope = this.canvasImages ? undefined : recorder.finish(elements, this.images)
     const identity: Matrix = [1, 0, 0, 1, 0, 0]
     const form: PdfFormXObjectDef = {
       bbox: [0, 0, this.pageWidth, this.pageHeight],
       matrix: identity, invocationMatrix: [...identity], paintScope: scope,
     }
-    if (this.baseMatrix.some((v, i) => v !== identity[i])) scope.initialMatrix = [...this.baseMatrix]
+    if (scope && this.baseMatrix.some((v, i) => v !== identity[i])) scope.initialMatrix = [...this.baseMatrix]
     return [{ type: 'frame', x: 0, y: 0, width: this.pageWidth, height: this.pageHeight, pdfForm: form, elements }]
   }
 
@@ -1053,7 +1063,11 @@ export class PdfContentInterpreter {
       y: bounds.y,
       width: bounds.width,
       height: bounds.height,
-      d: buildSvgPathD(commands, local),
+      d: this.canvasImages ? '' : buildSvgPathD(commands, local),
+    }
+    if (this.canvasImages) {
+      setCanvasPath(element, commands, local)
+      Object.defineProperty(element, 'd', { get: () => buildSvgPathD(commands, local) })
     }
     if (inverse !== null) {
       element.affineTransform = [
@@ -1826,6 +1840,7 @@ export class PdfContentInterpreter {
       outlineText: this.outlineText,
       preserveTextRuns: this.preserveTextRuns,
       outlineDpi: this.outlineDpi,
+      canvasImages: this.canvasImages,
       imageIdPrefix: `${this.imageIdPrefix}_pat${this.patternCellCounter++}`,
       deviceCmykTransform: this.deviceCmykTransform,
     })
@@ -2430,16 +2445,37 @@ export class PdfContentInterpreter {
       if (!(xObjectValue instanceof PdfStream)) throw new Error(`PDF import error: image XObject /${name} must be a stream`)
       const selectedImage = this.visibleImageXObject(xObjectValue)
       if (selectedImage === null) return
-      const imported = importPdfImageXObject(
-        this.doc,
-        selectedImage,
-        toDisplayColor(this.state.fillColor),
-        this.state.deviceParams?.useBlackPointCompensation === 'on',
-        this.deviceCmykTransform,
-      )
-      const placement = imagePlacement(this.state.ctm, this.pageHeight, imported.pdfCmykJpeg !== undefined || imported.pdfSourceImage !== undefined)
-      const oriented = flipImportedPdfImage(imported, placement.flipX, placement.flipY)
+      const fillColor = toDisplayColor(this.state.fillColor)
+      const blackPointCompensation = this.state.deviceParams?.useBlackPointCompensation === 'on'
+      const replay = this.maskReplay?.get(selectedImage)
+      const deferred = !replay && this.canvasImages && !this.deviceCmykTransform && selectedImage.objNum >= 0
+        && !selectedImage.dict.has('Alternates') && !selectedImage.dict.has('OPI')
+        && !selectedImage.dict.has('Measure') && !selectedImage.dict.has('PtData')
+      const filter = deferred && this.resolve(selectedImage.dict.get('Filter') ?? null)
+      const color = deferred && this.resolve(selectedImage.dict.get('ColorSpace') ?? null)
+      const nativeCmyk = filter instanceof PdfName && filter.name === 'DCTDecode'
+        && color instanceof PdfName && color.name === 'DeviceCMYK' && !selectedImage.dict.has('Mask')
+      const candidate = deferred ? imagePlacement(this.state.ctm, this.pageHeight, nativeCmyk) : undefined
+      const queue = candidate && ((!candidate.flipX && !candidate.flipY)
+        || (filter instanceof PdfName && filter.name === 'FlateDecode')) ? this.canvasImages : undefined
+      const imported = replay ?? (queue ? imageForCanvas(this.doc, selectedImage)
+        : importPdfImageXObject(this.doc, selectedImage, fillColor, blackPointCompensation, this.deviceCmykTransform))
+      if (!queue && this.maskProbe && !this.maskProbe.has(selectedImage)) this.maskProbe.set(selectedImage, imported)
+      this.maskReplay?.delete(selectedImage)
+      const placement = queue ? candidate! : imagePlacement(this.state.ctm, this.pageHeight, imported.pdfCmykJpeg !== undefined || imported.pdfSourceImage !== undefined)
+      const oriented = queue ? imported : flipImportedPdfImage(imported, placement.flipX, placement.flipY)
       const imageId = this.registerImage(oriented.bytes, oriented.extension)
+      if (queue) {
+        const width = this.resolve(selectedImage.dict.get('Width') ?? null)
+        const height = this.resolve(selectedImage.dict.get('Height') ?? null)
+        queue({ id: imageId, object: selectedImage.objNum, generation: selectedImage.genNum,
+          grid: !imported.interpolate && filter instanceof PdfName && filter.name === 'JPXDecode' && !selectedImage.dict.has('Mask')
+            && typeof width === 'number' && typeof height === 'number' && width * height >= 1000000
+            ? jpxRowGrid(selectedImage.raw) : undefined,
+          nativeCmyk: nativeCmyk && !imported.interpolate,
+          fillColor, blackPointCompensation, flipX: placement.flipX, flipY: placement.flipY,
+          width: typeof width === 'number' ? width : 0, height: typeof height === 'number' ? height : 0 })
+      }
       const ownMask = this.resolve(selectedImage.dict.get('SMask') ?? null) instanceof PdfStream
         || this.resolve(selectedImage.dict.get('SMaskInData') ?? 0) !== 0
       const element = this.createImageElement(imageId, placement, oriented, ownMask)
@@ -2498,6 +2534,7 @@ export class PdfContentInterpreter {
       pageHeight: height,
       initialMatrix: [1, 0, 0, 1, -bbox[0]!, -bbox[1]!],
       resources: formResources,
+      canvasImages: this.canvasImages,
       preserveFormPaints: this.preserveFormPaints,
       fontResolver: this.fontResolver,
       outlineText: this.outlineText,
@@ -2525,7 +2562,7 @@ export class PdfContentInterpreter {
     sub.state = inheritedState
     restoreTextParams(sub.textState, snapshotTextParams(this.textState))
     sub.clipCurrentSpaceRect(bbox[0]!, bbox[1]!, bbox[2]!, bbox[3]!)
-    if (this.preserveFormPaints && dict.has('Resources')) sub.recorder = new FormPaintRecorder(this.doc, formResources)
+    if (this.preserveFormPaints && !this.canvasImages && dict.has('Resources')) sub.recorder = new FormPaintRecorder(this.doc, formResources)
     sub.interpret(this.doc.decodeStream(xObjectValue))
     const formElements = sub.finalize()
     this.visitedFormStreams.delete(xObjectValue)
@@ -2768,7 +2805,8 @@ export class PdfContentInterpreter {
       throw new Error(`PDF import error: unsupported ExtGState soft mask name /${value.name}`)
     }
     if (value instanceof Map) {
-      const constant = this.constantSoftMaskAlpha(value)
+      const decoded = new Map<PdfStream, ImportedPdfImageData>()
+      const constant = this.constantSoftMaskAlpha(value, decoded)
       if (constant !== null) {
         // Uniform mask: an exact constant alpha (composited over the backdrop).
         this.state.softMaskAlpha = constant
@@ -2776,7 +2814,7 @@ export class PdfContentInterpreter {
       }
       // Non-uniform mask: reconstruct the mask group as a real per-pixel soft
       // mask and capture the range of content painted while it is active.
-      this.beginRealSoftMask(value)
+      this.beginRealSoftMask(value, decoded)
       return
     }
     throw new Error('PDF import error: ExtGState /SMask must be /None or a dictionary')
@@ -2789,7 +2827,7 @@ export class PdfContentInterpreter {
    * (Q past the mask's scope, /SMask /None, or end of stream) is wrapped in a
    * frame carrying the mask.
    */
-  private beginRealSoftMask(dict: PdfDict): void {
+  private beginRealSoftMask(dict: PdfDict, decoded: Map<PdfStream, ImportedPdfImageData>): void {
     this.flushPendingText()
     const subtype = this.resolve(dict.get('S') ?? null)
     if (!(subtype instanceof PdfName)) throw new Error('PDF import error: ExtGState /SMask dictionary requires /S')
@@ -2845,12 +2883,14 @@ export class PdfContentInterpreter {
       outlineText: this.outlineText,
       preserveTextRuns: this.preserveTextRuns,
       outlineDpi: this.outlineDpi,
+      canvasImages: this.canvasImages,
       imageIdPrefix: `${this.imageIdPrefix}_smask${this.imageCounter++}_`,
       // Form XObject content is clipped to its /BBox (ISO 32000 §8.10.1);
       // content outside the mask box takes the backdrop, not the mask value.
       clipBBox: [bbox[0]!, bbox[1]!, bbox[2]!, bbox[3]!],
       deviceCmykTransform: this.deviceCmykTransform,
     })
+    interpreter.maskReplay = decoded
     interpreter.interpret(this.doc.decodeStream(group))
     const maskElements = interpreter.finalize()
     const maskImages = interpreter.getImages()
@@ -3278,7 +3318,7 @@ export class PdfContentInterpreter {
     this.lastClipWrap = null
   }
 
-  private constantSoftMaskAlpha(dict: PdfDict): number | null {
+  private constantSoftMaskAlpha(dict: PdfDict, decoded: Map<PdfStream, ImportedPdfImageData>): number | null {
     const subtype = this.resolve(dict.get('S') ?? null)
     if (!(subtype instanceof PdfName)) throw new Error('PDF import error: ExtGState /SMask dictionary requires /S')
     if (subtype.name !== 'Alpha' && subtype.name !== 'Luminosity') {
@@ -3308,6 +3348,7 @@ export class PdfContentInterpreter {
     // define a mask; rather than failing the page, drop the soft mask (no-op),
     // matching the treatment of other degenerate geometry on import.
     if (width <= 0 || height <= 0) return null
+    const probes = new Map<string, CanvasImageJob>()
     const groupResources = this.resolve(group.dict.get('Resources') ?? null)
     const interpreter = new PdfContentInterpreter({
       doc: this.doc,
@@ -3319,10 +3360,25 @@ export class PdfContentInterpreter {
       outlineText: this.outlineText,
       preserveTextRuns: this.preserveTextRuns,
       outlineDpi: this.outlineDpi,
+      canvasImages: this.canvasImages ? job => probes.set(job.id, job) : undefined,
       imageIdPrefix: `${this.imageIdPrefix}_smask${this.imageCounter}_`,
       deviceCmykTransform: this.deviceCmykTransform,
     })
+    interpreter.maskProbe = decoded
     const elements = interpreter.interpret(this.doc.decodeStream(group))
+    // Only a single image covering the mask can require synchronous
+    // pixels to decide whether it represents a uniform opacity.
+    const only = elements.length === 1 ? elements[0] : undefined
+    if (only?.type === 'image' && only.source && softMaskImageCoversBBox(only, width, height)) {
+      const job = probes.get(only.source)
+      if (job) {
+        const stream = this.doc.getObject(job.object, job.generation) as PdfStream
+        const imported = importPdfImageXObject(this.doc, stream, job.fillColor, job.blackPointCompensation)
+        decoded.set(stream, imported)
+        if (imported.extension !== 'png') return null
+        interpreter.images[only.source] = imported.bytes
+      }
+    }
     const alpha = constantAlphaFromSoftMaskElements(elements, width, height, subtype.name, interpreter.getImages())
     if (alpha === null) return null
     return this.applySoftMaskTransfer(transferValue, alpha)
@@ -4122,7 +4178,7 @@ function elementVisualBounds(element: ElementDef): { x: number, y: number, width
     return matrixRectBounds(element.affineTransform, 0, 0, 1, 1)
   }
   if (element.type === 'path' && element.affineTransform !== undefined) {
-    const parsed = parseSvgPath(element.d)
+    const parsed = canvasPathData.get(element) ?? parseSvgPath(element.d)
     if (parsed.coords.length >= 2) {
       const transformed: number[] = []
       const viewBox = element.viewBox
@@ -4650,10 +4706,20 @@ class MeshBitReader {
   }
 
   readBits(count: number): number {
+    if (!this.hasBits(count)) throw new Error('PDF import error: mesh shading stream is truncated')
+    const start = this.bitPos
+    if ((start & 7) === 0 && (count & 7) === 0) {
+      const byte = start >>> 3
+      this.bitPos += count
+      if (count === 8) return this.data[byte]!
+      if (count === 16) return this.data[byte]! * 256 + this.data[byte + 1]!
+      if (count === 32) return this.data[byte]! * 16777216 + this.data[byte + 1]! * 65536
+        + this.data[byte + 2]! * 256 + this.data[byte + 3]!
+      this.bitPos = start
+    }
     let value = 0
     for (let i = 0; i < count; i++) {
-      const byte = this.data[this.bitPos >> 3]
-      if (byte === undefined) throw new Error('PDF import error: mesh shading stream is truncated')
+      const byte = this.data[this.bitPos >> 3]!
       value = value * 2 + ((byte >> (7 - (this.bitPos & 7))) & 1)
       this.bitPos++
     }

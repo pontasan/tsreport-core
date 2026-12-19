@@ -8,7 +8,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { decodeJpx } from '../../src/compression/jpx-decoder.js'
+import { decodeJpx, jpxRowGrid } from '../../src/compression/jpx-decoder.js'
 
 const DIR = join(__dirname, '..', 'fixtures', 'jpx')
 const OPENJPEG_AVAILABLE = spawnSync('opj_compress', ['-h']).error === undefined &&
@@ -217,6 +217,24 @@ describe.skipIf(!OPENJPEG_AVAILABLE)('JPX OpenJPEG generated precision and subsa
 
   afterAll(function () {
     rmSync(directory, { recursive: true, force: true })
+  })
+
+  it('reconstructs constant and detailed neighboring tiles including partial borders', () => {
+    const pixels = new Uint8Array(75 * 39).fill(196)
+    for (let y = 0; y < 39; y++) {
+      for (let x = 32; x < 64; x++) pixels[y * 75 + x] = (x * y) & 255
+    }
+    const pgmPath = join(directory, 'tiles.pgm')
+    const j2kPath = join(directory, 'tiles.j2k')
+    writeFileSync(pgmPath, Buffer.concat([Buffer.from('P5\n75 39\n255\n'), pixels]))
+    execFileSync('opj_compress', ['-i', pgmPath, '-o', j2kPath, '-n', '3', '-t', '32,32'], { stdio: 'ignore' })
+    const source = readFileSync(j2kPath)
+    expect(jpxRowGrid(source)).toEqual({ step: 32, offset: 0 })
+    const first = decodeJpx(source, false, { start: 0, end: 32 })
+    const last = decodeJpx(source, false, { start: 32, end: 39 })
+    expect(first.data.slice(0, 75 * 32)).toEqual(pixels.slice(0, 75 * 32))
+    expect(last.data.slice(75 * 32)).toEqual(pixels.slice(75 * 32))
+    expect(decodeJpx(readFileSync(j2kPath)).data).toEqual(pixels)
   })
 
   it('maps independently subsampled component grids to the reference grid', function () {
