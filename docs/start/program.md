@@ -2,12 +2,12 @@
 type: tutorial
 title: "Build an invoice in TypeScript"
 description: "Use createReport, check glyphs and export a two-row invoice with a grand total."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Build an invoice in TypeScript
 
-Use Node.js 18+ and an ESM TypeScript project with Node types. Run `npm install --save-exact tsreport-core@1.0.1`. Put an embeddable Latin font at `body.ttf` in the working directory. Save the example as `invoice.mts` and run `npx tsc invoice.mts --module nodenext --target es2022 --strict && node invoice.mjs` with TypeScript and `@types/node` installed. Use a font covering the actual data when adapting this example.
+Use Node.js 18+ and an ESM TypeScript project with Node types. Run `npm install --save-exact tsreport-core@1.0.3`. Put an embeddable Latin font at `body.ttf` in the working directory. Save the example as `invoice.mts` and run `npx tsc invoice.mts --module nodenext --target es2022 --strict && node invoice.mjs` with TypeScript and `@types/node` installed. Use a font covering the actual data when adapting this example.
 
 ```ts
 import { readFileSync, writeFileSync } from 'node:fs'

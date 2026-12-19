@@ -2,7 +2,7 @@
 type: reference
 title: "Node runtime integration"
 description: "The Node entry installs its runtime on import."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Node runtime integration

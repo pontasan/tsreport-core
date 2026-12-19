@@ -2,7 +2,7 @@
 type: reference
 title: "Binary I/O and compressed streams"
 description: "Choose a matching stream wrapper."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Binary I/O and compressed streams
@@ -121,6 +121,7 @@ function brotliDecompress(data: Uint8Array, expectedOutputSize?: number): Uint8A
 ### deflate
 
 ```text
+// Raw deflate compression
 function deflate(data: Uint8Array, maxChain?: number): Uint8Array;
 ```
 
@@ -134,7 +135,7 @@ function zlibDeflate(data: Uint8Array, maxChain?: number): Uint8Array;
 ### inflate
 
 ```text
-// Pure JavaScript inflate (deflate decompression) implementation RFC 1951 compliant Used for decompressing WOFF tables No external dependencies, works in both Node.js and browsers Decompress deflate-compressed data
+// Decompress deflate-compressed data
 function inflate(data: Uint8Array, outputSize?: number, dictionary?: Uint8Array, windowSize?: number): Uint8Array;
 ```
 

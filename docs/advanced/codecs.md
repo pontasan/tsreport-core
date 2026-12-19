@@ -2,7 +2,7 @@
 type: recipe
 title: "Choose a decoder or compression wrapper"
 description: "Distinguish metadata from pixels and pair binary operations with the correct stream format."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Choose a decoder or compression wrapper

@@ -2,7 +2,7 @@
 type: reference
 title: "Raster operations and transparency"
 description: "Keep pixel offsets and channel layouts distinct."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Raster operations and transparency

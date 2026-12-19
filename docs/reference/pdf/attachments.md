@@ -2,7 +2,7 @@
 type: reference
 title: "Files, portfolios and web capture"
 description: "Supply embedded files before referencing them in a collection."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Files, portfolios and web capture

@@ -2,12 +2,12 @@
 type: reference
 title: "Shapes, frames, images and imported vectors"
 description: "Use local geometry."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Shapes, frames, images and imported vectors
 
-Use local geometry. Preserve imported transformations and resource identifiers when moving PDF elements. ImageDef.lazy has no effect in this release.
+Use local geometry. Preserve imported transformations and resource identifiers when moving PDF elements. ImageDef.lazy has no effect in this release. For imported image streams, text runs and native paints, follow the [PDF import guide](../../output/import.md).
 
 [Usage guide](../../elements/graphics.md) · [Import rules](../lookup.md)
 
@@ -83,26 +83,12 @@ interface PathDef extends ElementBase {
 }
 ```
 
-### PdfSourceTextRunDef
-
-```text
-interface PdfSourceTextRunDef {
-  font: Record<string, PdfRawValueDef>;
-  matrix: [number, number, number, number, number, number];
-  size: number;
-  horizontalScale: number;
-  charSpacing: number;
-  wordSpacing: number;
-  rise: number;
-  segments: Array<Uint8Array | number>;
-}
-```
-
 ### PdfSourceVectorDef
 
 ```text
 // Immutable source-backed vector run. Definitions are stored once and placed by affine instances; editors materialize them into ordinary paths only on an explicit unlock operation.
 interface PdfSourceVectorDef {
+  /** Local outline that was used to bind an imported text run. */
   sourcePath?: string;
   textRun?: PdfSourceTextRunDef;
   definitions: PdfSourceVectorDefinitionDef[];
@@ -130,24 +116,12 @@ interface PdfSourceVectorInstanceDef {
 }
 ```
 
-### PdfCmykJpegDef
-
-```text
-interface PdfCmykJpegDef {
-  /** Original image soft mask, with independent dimensions and decoding parameters. */
-  softMask?: Extract<PdfRawValueDef, { kind: 'stream' }>;
-  data: Uint8Array;
-  previewDigest: string;
-  decode?: number[];
-  colorTransform?: 0 | 1;
-}
-```
-
 ### ImageDef
 
 ```text
 interface ImageDef extends ElementBase {
   pdfCmykJpeg?: PdfCmykJpegDef;
+  pdfSourceImage?: PdfSourceImageDef;
   type: 'image';
   source?: string;
   sourceExpression?: Expression;
@@ -213,26 +187,9 @@ interface FrameDef extends ElementBase {
 }
 ```
 
-### PdfFormPaintDef and PdfFormScopeDef
-
-```text
-type PdfFormPaintDef = Array<{ operator: string, operands: PdfRawValueDef[] }>
-
-interface PdfFormScopeDef {
-  initialMatrix?: [number, number, number, number, number, number];
-  resources: Record<string, PdfRawValueDef>;
-  objects: Record<string, PdfRawValueDef>;
-  images: Record<string, string>;
-  tail: PdfFormPaintDef;
-  count: number;
-  digest: string;
-}
-```
-
 ### PdfFormXObjectDef
 
 ```text
-// PDF Form XObject dictionary entries that must survive import and re-output.
 interface PdfFormXObjectDef {
   paintScope?: PdfFormScopeDef;
   bbox: [number, number, number, number];
@@ -291,12 +248,52 @@ interface PdfImageAlternateDef {
 }
 ```
 
+### PdfCmykJpegDef
+
+```text
+// DeviceCMYK DCT stream and its PDF sample interpretation before preview conversion.
+interface PdfCmykJpegDef {
+  /** Original image soft mask, with independent dimensions and decoding parameters. */
+  softMask?: Extract<PdfRawValueDef, {
+      kind: 'stream';
+  }>;
+  data: Uint8Array;
+  previewDigest: string;
+  decode?: number[];
+  colorTransform?: 0 | 1;
+}
+```
+
+### PdfSourceTextRunDef
+
+```text
+// Original coded text and font resources for a source-backed text run.
+interface PdfSourceTextRunDef {
+  font: Record<string, PdfRawValueDef>;
+  matrix: [number, number, number, number, number, number];
+  size: number;
+  horizontalScale: number;
+  charSpacing: number;
+  wordSpacing: number;
+  rise: number;
+  segments: Array<Uint8Array | number>;
+}
+```
+
 ## Referenced definitions (no direct import)
 
 ### FrameSoftMaskDef
 
 ```text
 interface FrameSoftMaskDef {
+  /** Original mask group extent relative to the frame and native /BC components. */
+  pdfSource?: {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      backdrop?: number[];
+  };
   type: 'luminosity' | 'alpha';
   /** Blending color space of the soft-mask transparency group. */
   colorSpace?: PdfProcessColorSpaceDef;
@@ -320,4 +317,5 @@ interface FrameSoftMaskDef {
 * [DeviceParamsDef, TransferFunctionDef](device.md)
 * [ElementBase, ElementDef, Expression, HyperlinkDef](elements.md)
 * [FillDef](paint.md)
+* [PdfFormScopeDef, PdfSourceImageDef](structure.md)
 * [BorderDef, Padding](text.md)

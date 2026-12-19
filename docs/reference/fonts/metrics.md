@@ -2,7 +2,7 @@
 type: reference
 title: "Metrics, glyphs, shaping and measurement"
 description: "Font metrics and glyph advances use font units."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Metrics, glyphs, shaping and measurement

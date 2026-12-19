@@ -2,7 +2,7 @@
 type: recipe
 title: "Inspect rendered text and output"
 description: "Traverse nested groups, assert visible values and compare page counts across outputs."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Inspect rendered text and output

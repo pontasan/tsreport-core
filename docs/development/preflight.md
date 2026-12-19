@@ -2,14 +2,12 @@
 type: reference
 title: "Diagnose final placement with preflight"
 description: "Find overlap, clipping, text, font and page issues by physical page and node path."
-package_version: "1.0.2"
-channel: development
-snapshot: "2026-12-18"
+package_version: "1.0.3"
 ---
 
-# 1.0.2 development — Diagnose final placement with preflight
+# Diagnose final placement with preflight
 
-Development build only. Check [availability](enable.md) before importing. Call after layout and before export. The inspector leaves the tree unchanged.
+Import `preflight` from `tsreport-core`. See the [public signatures](../reference/reports/preflight.md). Call after layout and before export. The inspector leaves the tree unchanged.
 
 ```text
 function preflight(document: RenderDocument, options?: PreflightOptions): LayoutIssue[]

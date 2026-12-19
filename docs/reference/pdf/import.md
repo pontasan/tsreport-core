@@ -2,7 +2,7 @@
 type: reference
 title: "Importer, pages and font resources"
 description: "Use PdfImporter.open for reusable parsing and importPage for a zero-based page."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Importer, pages and font resources
@@ -25,6 +25,12 @@ function normalizePdfEmbeddedFont(info: Readonly<ImportedFontInfo>): Uint8Array 
 class PdfImporter {
   static open(bytes: Uint8Array, options?: Pick<PdfImportOptions, 'password' | 'recipient' | 'onProgress'>): PdfImporter;
   get pageCount(): number;
+  /** Recompile the page's PDF drawing program without converting it to editable report elements. Excludes annotations, interactive features and document-level metadata. */
+  rebuildPageDrawing(pageIndex: number): {
+      pdf: Uint8Array;
+      operations: number;
+      streams: number;
+  };
   importPage(pageIndex: number, options?: PdfImportOptions): ImportedPage;
   importOutlines(): ImportedOutlineNode[];
   /** Embedded files from the catalog /Names /EmbeddedFiles name tree, decoded and paired with their /AFRelationship (round-trips PdfBackend embeddedFiles). */
@@ -212,9 +218,9 @@ interface PdfImportOptions {
   includeInvisibleText?: boolean;
   /** Converts imported shown text to glyph-outline paths. */
   outlineText?: boolean;
-  /** Retain filled glyph runs for PDF export. Exclusive with outlineText. */
+  /** Keep painted embedded text as coded PDF runs, with glyph paths for preview. Exclusive with outlineText. */
   preserveTextRuns?: boolean;
-  /** Retain native paints on imported elements. Implies preserveTextRuns. */
+  /** Keep original user-space paints on editable Form children. Implies preserveTextRuns. */
   preserveFormPaints?: boolean;
   /** Target raster resolution used to grid-fit Type 1 glyph outlines. */
   outlineDpi?: number;

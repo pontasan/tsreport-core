@@ -2,7 +2,7 @@
 type: reference
 title: "Font methods and properties"
 description: "Open with Font.load."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Font methods and properties

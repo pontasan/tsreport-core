@@ -2,7 +2,7 @@
 type: reference
 title: "Imported annotations, fields and widgets"
 description: "Inspect field values separately from their widget appearances."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Imported annotations, fields and widgets

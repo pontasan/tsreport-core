@@ -2,7 +2,7 @@
 type: reference
 title: "Element union, callbacks and nested data"
 description: "Select by the type discriminator."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Element union, callbacks and nested data
@@ -24,6 +24,7 @@ type ElementDef = FormFieldDef | StaticTextDef | TextFieldDef | LineDef | Rectan
 ```text
 // Properties common to all elements. All coordinates and dimensions are in pt.
 interface ElementBase {
+  /** Native user-space operations for this imported paint within a Form. */
   pdfPaint?: PdfFormPaintDef;
   /** Stable identifier used to locate and modify this element before layout. */
   id?: string;
@@ -191,6 +192,8 @@ interface HyperlinkDef {
 
 ```text
 interface TableElementDef extends ElementBase {
+  /** Fit text columns to their content under the per-column min/max constraints. */
+  autoWidth?: boolean;
   type: 'table';
   columns: TableColumnElementDef[];
   headerRows?: TableRowElementDef[];
@@ -257,6 +260,8 @@ interface ReturnValueDef {
 
 ```text
 interface TableColumnElementDef {
+  minWidth?: number;
+  maxWidth?: number;
   width: number;
   style?: TableCellStyleDef;
 }
@@ -322,4 +327,5 @@ interface TableCellElementDef extends TableCellStyleDef {
 * [BlendModeDef, OverprintModeDef, RenderingIntentDef](device.md)
 * [EllipseDef, FrameDef, ImageDef, LineDef, PathDef, RectangleDef](graphics.md)
 * [OptionalContentDef](layers.md)
+* [PdfFormPaintDef](structure.md)
 * [BorderDef, FormFieldDef, LineSpacingDef, Padding, StaticTextDef, TextFieldDef](text.md)

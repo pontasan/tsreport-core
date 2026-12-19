@@ -1,28 +1,37 @@
 ---
 type: reference
-title: "API changes since 1.0.1"
-description: "Find the new runtime export, four type-only exports and additions to existing definitions."
-package_version: "1.0.2"
-channel: development
-snapshot: "2026-12-18"
+title: "Version guide"
+description: "Check which entry points and options are available when moving from 1.0.1 to 1.0.3."
+package_version: "1.0.3"
 ---
 
-# 1.0.2 development API changes
+# Version guide
 
-Start with the [1.0.1 reference](../reference/index.md). The following additions apply to all three package entry points in the 1.0.2 working build. Keep them out of code targeting 1.0.1.
+Use the [current reference](../reference/index.md) for exact signatures. Match examples to the package installed by the application.
 
-## Runtime export
+## PDF changes in 1.0.3
+
+* [Browser viewer](../output/preview.md) - Import `PdfCanvasViewer` and `renderPageToPng` from `tsreport-core/browser`. The viewer takes a worker factory. Import `tsreport-core/pdf-image-worker` inside the worker module.
+* [Asynchronous Canvas rendering](../reference/render/canvas.md) - Await `CanvasBackend.renderPage(page, context, options)` for a laid-out page. The existing `renderPage(page, backend)` function is synchronous.
+* [PDF import](../output/import.md) - Choose `preserveTextRuns` or `preserveFormPaints` when importing editable elements. Use `PdfImporter.open(bytes).rebuildPageDrawing(index)` to reconstruct a single page drawing.
+* [Image and text types](../reference/template/graphics.md) - Import `PdfCmykJpegDef` and `PdfSourceTextRunDef` with `import type`.
+
+## Layout changes in 1.0.2
+
+These features remain available in 1.0.3. Omit `layoutMode` to retain the default band layout. The [preflight API](../reference/reports/preflight.md) works with either layout mode.
+
+### Runtime export
 
 * [preflight](preflight.md) - Inspect a RenderDocument after either layout path. Returns LayoutIssue[] without changing the document.
 
-## Type-only exports
+### Type-only exports
 
 * [ParagraphDef](paragraphs.md) - Paragraph splitting, Japanese composition, float and footnote settings.
 * [PreflightOptions](preflight.md) - Font map, minimum font size and optional expected text by page.
 * [LayoutIssue](preflight.md) - One finding with physical page and node path.
 * [LayoutIssueCode](preflight.md) - Union of nine diagnostic codes.
 
-## Additions to existing contracts
+### Additions to existing contracts
 
 | Owner | Added fields | How to use |
 | --- | --- | --- |

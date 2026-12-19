@@ -2,7 +2,7 @@
 type: reference
 title: "Font tables, names, character maps and permissions"
 description: "Check font.cmap and glyph IDs against the actual text."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Font tables, names, character maps and permissions

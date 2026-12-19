@@ -1,6 +1,6 @@
 # tsreport-core
 
-[AI manual](./docs/index.md) (English, OKF) · [1.0.1 API reference](./docs/reference/index.md) · [1.0.2 development layout engine](./docs/development/index.md)
+[AI manual](./docs/index.md) (English, OKF) · [1.0.3 API reference](./docs/reference/index.md) · [Flow layout and preflight](./docs/development/index.md) · [Browser PDF viewer](./docs/output/preview.md)
 
 English | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | [한국어](./README.ko.md) | [Tiếng Việt](./README.vi.md) | [ไทย](./README.th.md) | [Bahasa Indonesia](./README.id.md) | [Deutsch](./README.de.md) | [Français](./README.fr.md) | [Español](./README.es.md) | [Português](./README.pt.md) | [العربية](./README.ar.md) | [עברית](./README.he.md)
 

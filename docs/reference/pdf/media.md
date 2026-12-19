@@ -2,7 +2,7 @@
 type: reference
 title: "Media references, timing and placement"
 description: "Validate the media definition, resolve URLs with the supplied bases, then resolve the temporal selection against the playback context."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Media references, timing and placement

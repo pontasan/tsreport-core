@@ -2,7 +2,7 @@
 type: reference
 title: "AAT state and justification structures"
 description: "Select AAT features through ShapeOptions and let shapeText apply the font programs."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # AAT state and justification structures

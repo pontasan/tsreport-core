@@ -2,7 +2,7 @@
 type: reference
 title: "Actions, destinations and raw PDF values"
 description: "Use hyperlink for straightforward links."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Actions, destinations and raw PDF values

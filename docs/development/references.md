@@ -2,12 +2,10 @@
 type: recipe
 title: "Resolve page references by recomposing"
 description: "Insert a total or destination into flowing text and distinguish physical pages from book numbering."
-package_version: "1.0.2"
-channel: development
-snapshot: "2026-12-18"
+package_version: "1.0.3"
 ---
 
-# 1.0.2 development — Resolve page references by recomposing
+# Resolve page references by recomposing
 
 Set `reflow: {}` on a [flow root](enable.md). The optional `maxPasses` defaults to 12. Supply measured fonts for the paragraph style. Use this template with `rows: [{}]`.
 

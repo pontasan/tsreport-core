@@ -2,7 +2,7 @@
 type: reference
 title: "U3D and PRC scenes and poster generation"
 description: "Choose the decoder by stream subtype."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # U3D and PRC scenes and poster generation

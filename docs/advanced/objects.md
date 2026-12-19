@@ -2,7 +2,7 @@
 type: recipe
 title: "Inspect and rewrite existing PDF files"
 description: "Read dictionaries and streams, select an editing strategy and check the resulting revision."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Inspect and rewrite existing PDF files

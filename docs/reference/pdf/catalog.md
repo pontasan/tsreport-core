@@ -2,7 +2,7 @@
 type: reference
 title: "Catalog, navigation, pages and output profiles"
 description: "Set document-wide preferences on PdfBackendOptions."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Catalog, navigation, pages and output profiles

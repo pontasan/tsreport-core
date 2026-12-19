@@ -2,7 +2,7 @@
 type: reference
 title: "Compose blocks, borders and barcodes"
 description: "Use flowLayout for already positioned RenderNode arrays."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Compose blocks, borders and barcodes

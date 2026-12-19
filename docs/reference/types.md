@@ -2,16 +2,17 @@
 type: catalog
 title: "Type exports by subject"
 description: "Search all type-only exports by exact spelling."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Type exports by subject
 
-Use type-only imports. For classes and values see the [runtime index](runtime.md). Nested declarations are documented with their owning contracts.
+Use type-only imports. Import `BrowserPdfImageResources` and `BrowserPdfImagePreparationOptions` from `tsreport-core/browser`. For classes and values see the [runtime index](runtime.md). Nested declarations are documented with their owning contracts.
 
 ## Report creation and layout
 
 * [Build and edit reports](reports/create.md) - CreateReportOptions, FontMap, ReportResources, ResolvedSubreportTemplate, SubreportTemplateResolver
+* [Check the finished layout](reports/preflight.md) - LayoutIssue, LayoutIssueCode, PreflightOptions
 * [Combine parts and insert contents](reports/books.md) - ReportBookOptions, ReportBookPart, TocOptions
 * [Node runtime integration](reports/runtime.md) - NodeRuntimeBridge
 * [Parse, evaluate and format expressions](reports/expressions.md) - BinaryExpressionNode, CallExpressionNode, ConditionalExpressionNode, ExpressionAstNode, ExpressionEvaluationOptions, ExpressionReferenceMap, IdentifierExpressionNode, LiteralExpressionNode, MemberExpressionNode, ParsedExpression, TemplateExpressionNode, TemplateExpressionPart, TemplateTextPart, TemplateValuePart, UnaryExpressionNode
@@ -23,10 +24,10 @@ Use type-only imports. For classes and values see the [runtime index](runtime.md
 
 ## Template schema
 
-* [Page, band and data definitions](template/structure.md) - BandDef, BandSet, DataSource, GroupDef, PageSettings, PageTransparencyGroupDef, ReportTemplate, VariableDef
+* [Page, band and data definitions](template/structure.md) - BandDef, BandSet, DataSource, GroupDef, PageSettings, PageTransparencyGroupDef, ParagraphDef, ReportTemplate, VariableDef
 * [Element union, callbacks and nested data](template/elements.md) - BarcodeDef, BreakDef, CrosstabElementDef, ElementBase, ElementDef, Expression, ExpressionCallback, HyperlinkDef, MathDef, OnBeforeRenderCallback, ReportContext, SubreportDef, SvgElementDef, TableElementDef
 * [Styles, text and form controls](template/text.md) - BorderDef, FormFieldDef, LineSpacingDef, Padding, StaticTextDef, StyleDef, TextFieldDef
-* [Shapes, frames, images and imported vectors](template/graphics.md) - EllipseDef, FrameDef, ImageDef, LineDef, PathDef, PdfFormXObjectDef, PdfImageAlternateDef, PdfOpiMetadataDef, PdfPageTransitionDef, PdfSourceVectorDef, PdfSourceVectorDefinitionDef, PdfSourceVectorInstanceDef, RectangleDef
+* [Shapes, frames, images and imported vectors](template/graphics.md) - EllipseDef, FrameDef, ImageDef, LineDef, PathDef, PdfCmykJpegDef, PdfFormXObjectDef, PdfImageAlternateDef, PdfOpiMetadataDef, PdfPageTransitionDef, PdfSourceTextRunDef, PdfSourceVectorDef, PdfSourceVectorDefinitionDef, PdfSourceVectorInstanceDef, RectangleDef
 * [Gradient, mesh and pattern fills](template/paint.md) - FillDef, FunctionShadingDef, GradientDef, GradientStopDef, LinearGradientDef, MeshGradientDef, MeshLatticeDef, MeshPatchDef, MeshTriangleDef, RadialGradientDef, TileGraphicDef, TileImageDef, TilePathDef, TileTextDef, TilingPatternDef
 * [PDF color spaces and native shading](template/colors.md) - PdfAxialRadialShadingDef, PdfDeviceNColorSpaceDef, PdfDeviceNMixingHintsDef, PdfDeviceNProcessDef, PdfFunctionDef, PdfIndexedColorSpaceDef, PdfMeshShadingDef, PdfNativeAxialRadialShadingDef, PdfNativeFunctionShadingDef, PdfNativeMeshShadingDef, PdfProcessColorSpaceDef, PdfSeparationColorSpaceDef, PdfShadingColorSpaceDef, PdfSpecialColorDef
 * [Optional content and layer visibility](template/layers.md) - OptionalContentDef, PdfOptionalContentConfigurationDef, PdfOptionalContentExpressionDef, PdfOptionalContentGroupDef, PdfOptionalContentMembershipDef, PdfOptionalContentOrderDef, PdfOptionalContentPropertiesDef, PdfOptionalContentStateDef, PdfOptionalContentUsageApplicationDef

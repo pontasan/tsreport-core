@@ -2,7 +2,7 @@
 type: reference
 title: "Styles, text and form controls"
 description: "Apply a named style to select the font and writing mode."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Styles, text and form controls
@@ -241,6 +241,7 @@ interface BorderSideDef {
 ```text
 // Paragraph properties common to text elements
 interface TextProperties {
+  paragraph?: ParagraphDef;
   markup?: 'none' | 'styled' | 'html';
   hAlign?: 'left' | 'center' | 'right' | 'justify';
   vAlign?: 'top' | 'middle' | 'bottom';
@@ -334,3 +335,4 @@ interface TabStopDef {
 
 * [PdfActionDef](actions.md)
 * [ElementBase, Expression, HyperlinkDef](elements.md)
+* [ParagraphDef](structure.md)

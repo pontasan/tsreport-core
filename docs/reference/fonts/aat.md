@@ -2,7 +2,7 @@
 type: reference
 title: "AAT properties, feature metadata and baselines"
 description: "Query the face before choosing layout features."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # AAT properties, feature metadata and baselines

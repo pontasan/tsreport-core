@@ -2,7 +2,7 @@
 type: reference
 title: "Page options, labels, separations and conformance"
 description: "Use final page indices."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Page options, labels, separations and conformance

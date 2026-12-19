@@ -2,7 +2,7 @@
 type: reference
 title: "Imported catalog and document metadata"
 description: "Read catalog entries with PdfImporter."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Imported catalog and document metadata

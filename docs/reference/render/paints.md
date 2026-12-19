@@ -2,7 +2,7 @@
 type: reference
 title: "Backend paint values"
 description: "Consume resolved paint geometry through drawing callbacks."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Backend paint values

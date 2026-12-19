@@ -2,7 +2,7 @@
 type: recipe
 title: "Resolve child reports and return totals"
 description: "Pass child rows and parameters to a synchronous resolver and collect values in parent variables."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Resolve child reports and return totals

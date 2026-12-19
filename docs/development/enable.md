@@ -1,17 +1,15 @@
 ---
 type: tutorial
-title: "Select the development engine"
+title: "Enable flow layout"
 description: "Verify the installed build, enable flow on the root and render a paragraph."
-package_version: "1.0.2"
-channel: development
-snapshot: "2026-12-18"
+package_version: "1.0.3"
 ---
 
-# 1.0.2 development — Select the development engine
+# Enable flow layout
 
-The working tree is 1.0.2. Check the version resolved by the consuming project. The [1.0.2 additions](api.md) include one runtime function, `preflight`. Import `ParagraphDef`, `LayoutIssue`, `LayoutIssueCode` and `PreflightOptions` with `import type`. The [1.0.1 release](../index.md) lacks these exports and flow template keys.
+Set `layoutMode: "flow"` on the root template to enable automatic pagination. This option and `preflight` are available from 1.0.2 onward. See the [version guide](api.md) and [template contract](../reference/template/structure.md).
 
-Use a local build of the development package. Pass an embeddable Latin font buffer. This example uses one record and checks the text in drawing order.
+Pass an embeddable Latin font buffer. This example uses one record and checks the text in drawing order.
 
 ```ts
 import {
@@ -41,6 +39,6 @@ export function flowSample(buffer: ArrayBuffer) {
 
 Expected result is a single PDF page. The [output APIs](../output/index.md) stay the same.
 
-* `ReportTemplate.layoutMode?: 'flow'` on the root activates the new placement path for the tree. Omit it for traditional layout. A child's setting alone cannot opt the parent in. The released [flowLayout function](../advanced/nodes.md) independently consumes prebuilt blocks.
+* `ReportTemplate.layoutMode?: 'flow'` on the root activates flow placement for the tree. Omit it for traditional layout. A child's setting alone cannot opt the parent in. The standalone [flowLayout function](../advanced/nodes.md) independently consumes prebuilt blocks.
 * `BandDef.paragraph` or an individual [text paragraph](paragraphs.md) activates paragraph composition. Plain bands can remain fixed. Tables and subreports participate in [live placement](composition.md) automatically under the opt-in.
 * `ReportTemplate.reflow` enables [page references](references.md). [preflight](preflight.md) inspects an existing RenderDocument, including traditional layout, without enabling flow.

@@ -2,7 +2,7 @@
 type: reference
 title: "Parse and lay out formulas"
 description: "Parse the formula string once."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Parse and lay out formulas

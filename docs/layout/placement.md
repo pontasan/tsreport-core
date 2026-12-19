@@ -2,7 +2,7 @@
 type: reference
 title: "Element placement, conditions and edits"
 description: "Target a template element, apply row-level visibility and control stretching."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Element placement, conditions and edits

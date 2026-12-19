@@ -2,7 +2,7 @@
 type: reference
 title: "Measure, shape and subset text"
 description: "Choose TextMeasurer, layoutText or Font methods for independent typography work."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Measure, shape and subset text

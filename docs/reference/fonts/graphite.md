@@ -2,7 +2,7 @@
 type: reference
 title: "Graphite features, glyphs and compression"
 description: "Select IDs from the face feature table and pass graphiteFeatures during shaping."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Graphite features, glyphs and compression

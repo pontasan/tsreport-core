@@ -2,7 +2,7 @@
 type: reference
 title: "Resolved device state"
 description: "Keep device settings on their originating group and validate before rasterizing."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Resolved device state

@@ -2,12 +2,10 @@
 type: reference
 title: "Compose paragraphs and special inline text"
 description: "Control line breaks, Japanese spacing, vertical text, figures and footnotes."
-package_version: "1.0.2"
-channel: development
-snapshot: "2026-12-18"
+package_version: "1.0.3"
 ---
 
-# 1.0.2 development — Compose paragraphs and special inline text
+# Compose paragraphs and special inline text
 
 Use after [root opt-in](enable.md). Set `paragraph: {}` on a band or on `staticText` or immediate `textField`. Element settings replace the band settings. Keep `evaluationTime` omitted or `now` and rotation zero. Supply every font via `fontMap`. Use positive inner width. A horizontal paragraph can use zero minimum height.
 

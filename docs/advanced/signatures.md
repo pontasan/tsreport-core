@@ -2,7 +2,7 @@
 type: recipe
 title: "Verify document protection, timestamps and signatures"
 description: "Choose the credential path and inspect each revision and its validation material."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Verify document protection, timestamps and signatures

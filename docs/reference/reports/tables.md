@@ -2,7 +2,7 @@
 type: reference
 title: "Lay out tables and crosstabs directly"
 description: "Both functions return RenderGroup."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Lay out tables and crosstabs directly
@@ -50,6 +50,8 @@ interface TableDef {
 
 ```text
 interface TableColumnDef {
+  minWidth?: number;
+  maxWidth?: number;
   /** Column width (pt) */
   width: number;
   /** Default cell style for the column */
@@ -147,6 +149,8 @@ interface TableCellStyleDef {
 
 ```text
 interface TableLayoutContext {
+  /** Share measured runs between row sizing and final placement within this table. */
+  reuseMeasurements?: boolean;
   /** Callback that resolves text from row data */
   resolveExpression?: (expression: string) => string;
   /** Text measurer (for text wrapping; fallback when fontMap is not provided) */

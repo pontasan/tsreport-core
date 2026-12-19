@@ -2,7 +2,7 @@
 type: recipe
 title: "Inspect and convert font resources"
 description: "Choose a face, inspect shaping options, rasterize a glyph and package a web font."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Inspect and convert font resources

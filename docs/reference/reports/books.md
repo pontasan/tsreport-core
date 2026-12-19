@@ -2,7 +2,7 @@
 type: reference
 title: "Combine parts and insert contents"
 description: "Pass each part its own data and options."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Combine parts and insert contents

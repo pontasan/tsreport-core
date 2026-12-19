@@ -2,7 +2,7 @@
 type: reference
 title: "ICC conversion and overprint"
 description: "Inspect the profile before creating the process transform."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # ICC conversion and overprint
@@ -85,7 +85,7 @@ function compositePdfPrintPlates(plates: Float64Array, colorants: string[], colo
 
 ```text
 // Composites an overprint object into an RGBA preview using native plate rules.
-function compositePdfOverprintRgba(target: Uint8ClampedArray, source: Uint8ClampedArray, paints: readonly PdfOverprintPaint[], fillOverprint: boolean, strokeOverprint: boolean, mode: OverprintMode, blendMode: BlendMode, transform?: PdfPrintColorTransform): void;
+function compositePdfOverprintRgba(target: Uint8ClampedArray, source: Uint8ClampedArray, paints: readonly PdfOverprintPaint[], fillOverprint: boolean, strokeOverprint: boolean, mode: OverprintMode, blendMode: BlendMode, transform?: PdfPrintColorTransform, tables?: Map<string, Uint32Array>): void;
 ```
 
 ## Type-only exports

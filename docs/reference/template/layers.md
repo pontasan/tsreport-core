@@ -2,7 +2,7 @@
 type: reference
 title: "Optional content and layer visibility"
 description: "For simple layers set optionalContent.name, visible and print."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Optional content and layer visibility

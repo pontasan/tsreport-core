@@ -2,7 +2,7 @@
 type: reference
 title: "Font collections, subsets, WOFF and signatures"
 description: "Prefer the corresponding Font methods when starting with bytes."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Font collections, subsets, WOFF and signatures

@@ -2,7 +2,7 @@
 type: reference
 title: "FDF and XFA data exchange"
 description: "Use parseFdf for standalone form data."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # FDF and XFA data exchange

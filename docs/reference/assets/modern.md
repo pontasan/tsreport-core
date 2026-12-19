@@ -2,7 +2,7 @@
 type: reference
 title: "WebP, AVIF and raster decoders"
 description: "The metadata parsers operate independently of pixel decoding."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # WebP, AVIF and raster decoders

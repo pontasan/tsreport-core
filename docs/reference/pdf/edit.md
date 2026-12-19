@@ -2,7 +2,7 @@
 type: reference
 title: "Rewrite, append revisions, linearize and redact"
 description: "Use an incremental update to preserve the original byte prefix."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Rewrite, append revisions, linearize and redact

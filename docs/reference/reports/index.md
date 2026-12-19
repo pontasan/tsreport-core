@@ -1,6 +1,7 @@
 # Report creation and layout
 
 * [Build and edit reports](create.md) - Choose createReport for parsed objects and createReportFromFile for Node paths.
+* [Check the finished layout](preflight.md) - Run preflight on a RenderDocument before delivery.
 * [Combine parts and insert contents](books.md) - Pass each part its own data and options.
 * [Node runtime integration](runtime.md) - The Node entry installs its runtime on import.
 * [Parse, evaluate and format expressions](expressions.md) - Check syntax with validateExpressionSource.

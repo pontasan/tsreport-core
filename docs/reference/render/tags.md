@@ -2,7 +2,7 @@
 type: reference
 title: "Structure tags and accessibility attributes"
 description: "Set tagging and language on the document."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Structure tags and accessibility attributes

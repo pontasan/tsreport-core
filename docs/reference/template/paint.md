@@ -2,7 +2,7 @@
 type: reference
 title: "Gradient, mesh and pattern fills"
 description: "Use the discriminated FillDef branch required by the element."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Gradient, mesh and pattern fills

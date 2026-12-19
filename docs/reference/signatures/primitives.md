@@ -2,7 +2,7 @@
 type: reference
 title: "Digest, key and signature primitives"
 description: "Use the exact algorithm and byte representation required by the surrounding format."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Digest, key and signature primitives

@@ -2,7 +2,7 @@
 type: reference
 title: "Fit text in a box"
 description: "Use layoutText for measured lines and renderTextToGroup for a drawable node."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Fit text in a box

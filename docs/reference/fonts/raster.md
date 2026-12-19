@@ -2,7 +2,7 @@
 type: reference
 title: "Hinting, bitmaps and rasterization"
 description: "Use the target pixels per em for hinted metrics and rasterization."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Hinting, bitmaps and rasterization

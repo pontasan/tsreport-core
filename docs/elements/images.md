@@ -2,7 +2,7 @@
 type: recipe
 title: "Resolve and scale images"
 description: "Bind bytes by ID, handle missing assets and prepare WebP or AVIF for PDF."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Resolve and scale images
@@ -17,7 +17,7 @@ Use `source` for a literal ID, `sourceExpression` for a dynamic reference, data 
 ```
 
 * Choose `retainShape` to preserve proportions, `fillFrame` to fill both dimensions, `clip` to crop or `realSize` for intrinsic size. Provide `resources.imageSizes[id]` or `resolveImageSize(id)` with `{ width, height }` for sizing. `getImageDimensions(bytes)` can return `null`.
-* `resources.resolveImage(ref)` is synchronous and returns bytes, a string or `null`. Fetch remote bytes before layout. `lazy` is unused in 1.0.1. Choose `onError` deliberately (error, blank or icon). [File root violations](../start/file.md) always throw.
+* `resources.resolveImage(ref)` is synchronous and returns bytes, a string or `null`. Fetch remote bytes before layout. `lazy` is unused in 1.0.3. Choose `onError` deliberately (error, blank or icon). [File root violations](../start/file.md) always throw.
 * Use `RenderImage.imageId` unchanged as the key into `doc.images`. The engine can isolate child paths. When supplying bytes at PDF render time, `renderToPdf(doc, { fonts, images })` gives explicit entries precedence. Pass images during layout if intrinsic size matters.
 * PDF uses JPEG directly and decodes PNG internally. For WebP or AVIF on Node.js install optional `sharp` and pass `rasterImageDecoder: createNodeExternalRasterImageDecoder()` from `tsreport-core/node`. In a browser prepare referenced resources before synchronous PDF generation.
 

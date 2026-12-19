@@ -2,7 +2,7 @@
 type: recipe
 title: "Reuse an existing PDF page"
 description: "Import editable elements and preserve page geometry, styles and asset references."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Reuse an existing PDF page
@@ -16,7 +16,7 @@ export function importSheet(bytes: Uint8Array, index: number) {
   const input = PdfImporter.open(bytes)
   const page = input.importPage(index, { imageIdPrefix: 'sheet' + index + '-' })
   const template: ReportTemplate = {
-    page: { width: page.width, height: page.height },
+    page: { width: page.width, height: page.height, margins: { top: 0, right: 0, bottom: 0, left: 0 } },
     styles: page.styles,
     bands: { details: [{ height: page.height, elements: page.elements }] },
   }
@@ -39,14 +39,24 @@ On ordinary PDF export, unchanged groups emit these instructions in render order
 
 For DeviceCMYK JPEGs without a color-key mask, explicit mask or applied output profile, the image element carries the source DCT bytes and PDF decoding parameters. An image soft mask keeps its own stream, dimensions, decode array and interpolation setting. The PDF renderer can sample this mask independently of the image. The resource map contains the RGB preview with any mask resampled to the preview dimensions. PDF export checks the preview digest before using the source JPEG. Replacing the preview with a different image makes the new resource authoritative. Preserve typed arrays when transferring these elements.
 
-## API reference
-
-* [Importer, pages and font resources](../reference/pdf/import.md)
-
 Imported soft masks retain their own group bounds and native backdrop components in `softMask.pdfSource`. On PDF export a mask applied to one transparency Form stays on that invocation so the backdrop participates in blending only once.
 
 For ICC JPEG images and JPEG 2000 images whose soft mask has a different resolution, `pdfSourceImage` retains the coded stream and color space. Replacing the editable PNG invalidates the source binding. PDF/A and PDF/X export use the conformance-specific image path.
 
-### Recompile a page drawing
+## Recompile a page drawing
 
 `PdfImporter.open(bytes).rebuildPageDrawing(index)` returns a single-page `pdf` plus the number of parsed `operations` and `streams`. The compiler reads operands, strings, inline images and operators in order, recursively rebuilding Form XObjects and tiling patterns with remapped resources. It keeps the source fonts, images and their encodings. It omits page annotations and document navigation. This path preserves the PDF drawing model and does not measure conversion to editable report elements or Unicode extraction. Use `importPage` for that conversion.
+
+```ts
+import { PdfImporter } from 'tsreport-core'
+
+export function rebuildDrawing(bytes: Uint8Array, index: number) {
+  const input = PdfImporter.open(bytes)
+  return input.rebuildPageDrawing(index)
+}
+```
+
+## API reference
+
+* [Importer, pages and font resources](../reference/pdf/import.md)
+* [Imported image and text definitions](../reference/template/graphics.md)

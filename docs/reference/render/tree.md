@@ -2,7 +2,7 @@
 type: reference
 title: "Document, page and drawable nodes"
 description: "Traverse groups in child order."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Document, page and drawable nodes
@@ -206,6 +206,7 @@ type RenderingIntent = 'AbsoluteColorimetric' | 'RelativeColorimetric' | 'Satura
 
 ```text
 interface RenderSoftMask {
+  pdfSource?: FrameSoftMaskDef['pdfSource'];
   /** Mask derived from the group's luminosity or alpha. */
   type: 'luminosity' | 'alpha';
   /** Blending color space of the soft-mask transparency group. */
@@ -230,6 +231,6 @@ interface RenderSoftMask {
 * [StructureNamespace, StructureTag](tags.md)
 * [RenderText](text.md)
 * [PdfProcessColorSpaceDef](../template/colors.md)
-* [PdfFormXObjectDef](../template/graphics.md)
+* [FrameSoftMaskDef, PdfFormXObjectDef](../template/graphics.md)
 * [OptionalContentDef](../template/layers.md)
-* [PageTransparencyGroupDef](../template/structure.md)
+* [PageTransparencyGroupDef, PdfFormPaintDef](../template/structure.md)

@@ -2,7 +2,7 @@
 type: reference
 title: "Drawable geometry, resources and interactive nodes"
 description: "Keep geometry in parent coordinates."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Drawable geometry, resources and interactive nodes
@@ -175,6 +175,7 @@ interface RenderPath extends RenderTransparencyState {
 // Image drawing
 interface RenderImage extends RenderTransparencyState {
   pdfCmykJpeg?: PdfCmykJpegDef;
+  pdfSourceImage?: PdfSourceImageDef;
   type: 'image';
   /** X coordinate relative to parent (pt) */
   x: number;
@@ -353,4 +354,5 @@ interface RenderFormFieldOption {
 * [StructureTag](tags.md)
 * [BlendMode, OverprintMode, RenderTransparencyState, RenderingIntent](tree.md)
 * [PdfActionDef](../template/actions.md)
-* [PdfOpiMetadataDef](../template/graphics.md)
+* [PdfCmykJpegDef, PdfOpiMetadataDef, PdfSourceTextRunDef](../template/graphics.md)
+* [PdfSourceImageDef](../template/structure.md)

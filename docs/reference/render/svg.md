@@ -2,7 +2,7 @@
 type: reference
 title: "SVG page backend"
 description: "Create one instance, render the complete document, then call getPages."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # SVG page backend

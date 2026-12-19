@@ -2,7 +2,7 @@
 type: reference
 title: "Password and recipient encryption"
 description: "Choose the password or recipient path at export."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Password and recipient encryption

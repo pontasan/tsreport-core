@@ -2,7 +2,7 @@
 type: reference
 title: "Image inspection, PNG, JPEG and JBIG2"
 description: "Detect the format before calling a format-specific parser."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Image inspection, PNG, JPEG and JBIG2
@@ -75,7 +75,7 @@ function decodePng(data: Uint8Array): DecodedPngImage;
 ### decodeJpegSamples
 
 ```text
-function decodeJpegSamples(data: Uint8Array, colorTransform?: 0 | 1): DecodedJpegSamples;
+function decodeJpegSamples(data: Uint8Array, colorTransform?: 0 | 1, rows?: SampleRows): DecodedJpegSamples;
 ```
 
 ### decodeJpegToRgba
@@ -206,5 +206,16 @@ interface Jbig2Comment {
   readonly pageAssociation: number;
   readonly segmentNumber: number;
   readonly values: Readonly<Record<string, string>>;
+}
+```
+
+## Referenced definitions (no direct import)
+
+### SampleRows
+
+```text
+interface SampleRows {
+  start: number;
+  end: number;
 }
 ```

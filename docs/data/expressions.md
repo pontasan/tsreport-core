@@ -2,7 +2,7 @@
 type: reference
 title: "Expression syntax and formatting"
 description: "Choose a literal, a parsed string expression or a TypeScript callback and test its result."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Expression syntax and formatting

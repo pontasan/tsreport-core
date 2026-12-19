@@ -2,7 +2,7 @@
 type: reference
 title: "Parse objects, resolve page trees and merge files"
 description: "Use parsePdf for a complete file and parsePdfObject for one serialized value."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Parse objects, resolve page trees and merge files

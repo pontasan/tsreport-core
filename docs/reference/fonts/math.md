@@ -2,7 +2,7 @@
 type: reference
 title: "Math variants and assemblies"
 description: "Use the MATH constants, variants and assembly parts of the selected math face."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Math variants and assemblies

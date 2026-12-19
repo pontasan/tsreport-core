@@ -2,7 +2,7 @@
 type: reference
 title: "PDF color spaces and native shading"
 description: "Match the number of tint components to the colorants."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # PDF color spaces and native shading

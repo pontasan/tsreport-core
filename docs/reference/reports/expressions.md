@@ -2,7 +2,7 @@
 type: reference
 title: "Parse, evaluate and format expressions"
 description: "Check syntax with validateExpressionSource."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Parse, evaluate and format expressions

@@ -2,7 +2,7 @@
 type: reference
 title: "Unicode boundaries, direction and coverage"
 description: "Keep source strings in logical order."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Unicode boundaries, direction and coverage

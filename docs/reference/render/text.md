@@ -2,7 +2,7 @@
 type: reference
 title: "Positioned text and shaped runs"
 description: "Read fontId and fontSize from the node."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Positioned text and shaped runs

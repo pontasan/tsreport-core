@@ -2,7 +2,7 @@
 type: reference
 title: "Media and 3D annotations"
 description: "Keep the scene, media source and poster with the annotation."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Media and 3D annotations

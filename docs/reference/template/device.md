@@ -2,7 +2,7 @@
 type: reference
 title: "Device and halftone definitions"
 description: "Apply deviceParams on a frame."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Device and halftone definitions

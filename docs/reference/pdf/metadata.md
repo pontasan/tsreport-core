@@ -2,7 +2,7 @@
 type: reference
 title: "XMP, language, extensions and output intent"
 description: "Build and parse XMP from synchronized metadata."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # XMP, language, extensions and output intent

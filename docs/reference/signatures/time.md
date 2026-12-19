@@ -2,7 +2,7 @@
 type: reference
 title: "Timestamps, certificates and validation evidence"
 description: "Preserve the exact request and response bytes."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Timestamps, certificates and validation evidence

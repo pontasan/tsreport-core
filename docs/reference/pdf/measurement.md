@@ -2,7 +2,7 @@
 type: reference
 title: "Measurement viewports, units and point data"
 description: "Validate the viewport, select by page point and convert coordinates before measuring."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Measurement viewports, units and point data

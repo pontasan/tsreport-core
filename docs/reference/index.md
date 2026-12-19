@@ -1,6 +1,6 @@
-# Public contracts for tsreport-core 1.0.1
+# Public contracts for tsreport-core 1.0.3
 
-* [1.0.2 development changes](../development/api.md) - Apply these additions only when working with 1.0.2.
+* [Version guide](../development/api.md) - Check which APIs were introduced in 1.0.2 and 1.0.3.
 * [Lookup rules](lookup.md) - Resolve an exact symbol, nested type or class member and choose the correct entry point.
 * [Runtime API by task](runtime.md) - Find functions, constructors, constants and errors available at runtime.
 * [Type API by subject](types.md) - Find a type-only import by name.

@@ -2,7 +2,7 @@
 type: recipe
 title: "Preview a page or export SVG"
 description: "Reuse a RenderDocument in CanvasBackend and SvgBackend without recalculating layout."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Preview a page or export SVG
@@ -43,10 +43,16 @@ export function svgPages(doc: RenderDocument, fonts: Record<string, Font>) {
 Use `CanvasBackend.renderPage` to load embedded raster images concurrently before drawing. The promise resolves after painting. In a browser, allow `blob:` in the image policy for these local resources. Use a separate canvas for each concurrent request and display only the latest result when navigating.
 
 ```ts
-import { CanvasBackend, renderPageToPng } from 'tsreport-core/browser'
+import { CanvasBackend, type Font, type RenderDocument } from 'tsreport-core/browser'
 
-const options = { images: doc.images, fonts, scale: 2, devicePixelRatio: 1 }
-await CanvasBackend.renderPage(doc.pages[index]!, context, options)
+export async function paintPage(doc: RenderDocument, index: number,
+    context: CanvasRenderingContext2D, fonts: Record<string, Font>) {
+  const page = doc.pages[index]
+  if (!page) throw new RangeError(String(index))
+  await CanvasBackend.renderPage(page, context, {
+    images: doc.images, fonts, scale: 2, devicePixelRatio: 1,
+  })
+}
 ```
 
 ## Display PDF bytes directly
@@ -57,36 +63,49 @@ Use one `PdfCanvasViewer` per sequential page stream. Supply a dedicated worker 
 import 'tsreport-core/pdf-image-worker'
 ```
 
+Build the worker from the application package. If the application declares `sideEffects`, include its local worker entry in the list of files with side effects. This import installs a message handler and has no named exports. Check that the production worker bundle contains the handler. An empty bundle can load successfully while the viewer waits for a response.
+
 In the browser entry, load the PDF into a byte array and render the requested zero-based page. The following example uses a bundler that resolves module workers.
 
 ```ts
 import { PdfCanvasViewer } from 'tsreport-core/browser'
 
-const viewer = new PdfCanvasViewer(
-  () => new Worker(new URL('./image-worker.ts', import.meta.url), { type: 'module' }),
-)
-const bytes = new Uint8Array(await file.arrayBuffer())
-try {
-  await viewer.render(bytes, 0, context, 2, 1)
-  // Keep the viewer alive for subsequent renders in the same view.
-} finally {
-  viewer.close()
+export async function showPages(file: File, indices: number[], context: CanvasRenderingContext2D) {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  const viewer = new PdfCanvasViewer(
+    () => new Worker(new URL('./image-worker.ts', import.meta.url), { type: 'module' }),
+  )
+  try {
+    for (const index of indices) {
+      await viewer.render(bytes, index, context, 2, 1)
+    }
+  } finally {
+    viewer.close()
+  }
 }
 ```
 
+The same canvas shows the last page in the sequence. For interactive navigation keep the viewer until the view closes. A concurrent render on the same viewer rejects.
+
 The last two arguments are pixels per point and device pixel ratio. Defaults are 1 and the browser device pixel ratio. Use a standard sRGB 2D canvas and allow local blob images. The promise resolves after painting and capturing the completed frame. Identical bytes, page index, scale and device ratio reuse only that frame. Page or scale changes rerun layout and painting. The input array stays with the caller. Await each render before drawing again or closing the viewer.
 
-Workers are created on demand. The optional second constructor argument limits the pool (default 6). Each participating worker receives its own copy of the document bytes, so account for document size and decoded images when choosing concurrency. The viewer is for display. Use `PdfImporter` for editing or PDF export.
+Workers are created on demand. The optional second constructor argument is a positive integer that limits the pool (default 6). Each participating worker receives its own copy of the document bytes, so account for document size and decoded images when choosing concurrency. The viewer is for display. Use `PdfImporter` for editing or PDF export.
 
 ## Publish a static catalog
 
 Generate a PNG once per page and resolution during publication. The browser reading the catalog can display the resulting URL in an ordinary image element. This removes PDF import and layout from navigation.
 
 ```ts
-const png = await renderPageToPng(doc.pages[index]!, options)
+import { renderPageToPng, type Font, type RenderDocument } from 'tsreport-core/browser'
+
+export function pagePng(doc: RenderDocument, index: number, fonts: Record<string, Font>) {
+  const page = doc.pages[index]
+  if (!page) throw new RangeError(String(index))
+  return renderPageToPng(page, { images: doc.images, fonts, scale: 2, devicePixelRatio: 1 })
+}
 ```
 
-Store the blob with a revision that covers the document, image and font resources, rendering options and engine version. Regenerate it when any input changes. Use the same device dimensions for exact pixel comparison. Keep the source document for text selection, links, editing, PDF output and zoom levels that require a different resolution. Cross-origin images must be readable by the canvas to export pixels.
+Await `pagePng` in a browser with DOM Canvas support. The result is a PNG `Blob`. Store the blob with a revision that covers the document, image and font resources, rendering options and engine version. Regenerate it when any input changes. Use the same device dimensions for exact pixel comparison. Keep the source document for text selection, links, editing, PDF output and zoom levels that require a different resolution. Cross-origin images must be readable by the canvas to export pixels.
 
 ## API reference
 

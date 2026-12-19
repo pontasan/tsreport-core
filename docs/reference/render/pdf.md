@@ -2,7 +2,7 @@
 type: reference
 title: "PDF backend and output settings"
 description: "Construct with a fonts record, render once and collect toUint8Array after the document ends."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # PDF backend and output settings
@@ -51,9 +51,10 @@ class PdfBackend implements RenderBackend {
   drawFormField(x: number, y: number, width: number, height: number, field: RenderFormField): void;
   beginContentGroup(): void;
   endContentGroup(): void;
+  drawFormPaints(group: RenderGroup): boolean;
   beginPdfForm(form: PdfFormXObjectDef): void;
   endPdfForm(): void;
-  beginSoftMask(type: 'luminosity' | 'alpha', width: number, height: number, backdrop?: [number, number, number], transferFunction?: 'Identity' | RenderTransferFunction, x?: number, y?: number, colorSpace?: PdfProcessColorSpaceDef, isolated?: boolean, knockout?: boolean): void;
+  beginSoftMask(type: 'luminosity' | 'alpha', width: number, height: number, backdrop?: [number, number, number], transferFunction?: 'Identity' | RenderTransferFunction, x?: number, y?: number, colorSpace?: PdfProcessColorSpaceDef, isolated?: boolean, knockout?: boolean, pdfSource?: FrameSoftMaskDef['pdfSource']): void;
   endSoftMask(): void;
   beginTransparencyGroup(width: number, height: number, options: TransparencyGroupOptions): void;
   endTransparencyGroup(): void;
@@ -162,9 +163,9 @@ interface PdfBackendOptions {
 * [RenderDeviceParams, RenderTransferFunction](device.md)
 * [RenderFormField, RenderPdfSourceVector](shapes.md)
 * [StructureNamespace, StructureTag](tags.md)
-* [BlendMode, OverprintMode, RenderOptionalContent, RenderingIntent](tree.md)
+* [BlendMode, OverprintMode, RenderGroup, RenderOptionalContent, RenderingIntent](tree.md)
 * [PdfEncryptionOptions, PdfPubSecEncryptionOptions](../signatures/encryption.md)
 * [PdfActionDef](../template/actions.md)
 * [PdfProcessColorSpaceDef](../template/colors.md)
-* [PdfFormXObjectDef](../template/graphics.md)
+* [FrameSoftMaskDef, PdfFormXObjectDef](../template/graphics.md)
 * [PdfOptionalContentPropertiesDef](../template/layers.md)

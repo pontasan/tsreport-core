@@ -2,7 +2,7 @@
 type: reference
 title: "PDF signatures and policy"
 description: "Pass complete PDF bytes and matching key and certificate material to signPdf."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # PDF signatures and policy

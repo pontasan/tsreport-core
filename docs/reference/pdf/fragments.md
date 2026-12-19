@@ -2,7 +2,7 @@
 type: reference
 title: "PDF fragment identifiers"
 description: "Parse and serialize a fragment to preserve parameters."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # PDF fragment identifiers

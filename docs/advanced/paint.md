@@ -2,7 +2,7 @@
 type: recipe
 title: "Check print colors, compositing and output profiles"
 description: "Preserve native paint values and test separations independently of RGB previews."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Check print colors, compositing and output profiles

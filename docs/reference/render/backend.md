@@ -2,7 +2,7 @@
 type: reference
 title: "Backend contract and render lifecycle"
 description: "Implement the required RenderBackend methods and keep save and restore balanced."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Backend contract and render lifecycle
@@ -57,8 +57,10 @@ interface RenderBackend {
   setOpacity(opacity: number): void;
   setBlendMode?(mode: BlendMode): void;
   setOverprint?(fill: boolean, stroke: boolean, mode: OverprintMode): void;
+  /** Draw a run of overprinted paths and return the number consumed, or zero for individual painting. */
+  drawOverprintPaths?(nodes: readonly RenderNode[], start: number): number;
   /** Raster backends capture an overprinted object so native colorants survive compositing. */
-  beginOverprintObject?(): void;
+  beginOverprintObject?(node?: RenderNode): void;
   endOverprintObject?(): void;
   setRenderingIntent?(intent: RenderingIntent): void;
   setTransparencyParameters?(alphaIsShape: boolean | undefined, textKnockout: boolean | undefined): void;
@@ -99,16 +101,15 @@ interface RenderBackend {
   /** Returns true when cached content was composited and the renderer must skip the node. */
   beginContentGroup?(node: RenderNode, index: number, page: RenderPage): boolean | void;
   endContentGroup?(): void;
-  /** Return true when the backend has emitted the unchanged group. */
-  drawFormPaints?(group: RenderGroup): boolean;
   /** Capture a preserved PDF Form XObject in its local top-down coordinate system. */
+  drawFormPaints?(group: RenderGroup): boolean;
   beginPdfForm?(form: PdfFormXObjectDef): void;
   endPdfForm?(): void;
   beginOptionalContent?(group: RenderOptionalContent): void;
   endOptionalContent?(): void;
-  beginSoftMask?(type: 'luminosity' | 'alpha', width: number, height: number, backdrop?: [number, number, number], transferFunction?: 'Identity' | RenderTransferFunction, x?: number, y?: number, colorSpace?: PdfProcessColorSpaceDef, isolated?: boolean, knockout?: boolean): void;
+  beginSoftMask?(type: 'luminosity' | 'alpha', width: number, height: number, backdrop?: [number, number, number], transferFunction?: 'Identity' | RenderTransferFunction, x?: number, y?: number, colorSpace?: PdfProcessColorSpaceDef, isolated?: boolean, knockout?: boolean, pdfSource?: FrameSoftMaskDef['pdfSource']): void;
   endSoftMask?(): void;
-  beginTransparencyGroup?(width: number, height: number, options: TransparencyGroupOptions): void;
+  beginTransparencyGroup?(width: number, height: number, options: TransparencyGroupOptions, children?: readonly RenderNode[]): void;
   endTransparencyGroup?(): void;
   /** Raster backend can apply constant alpha directly when the subtree has exactly one solid paint. */
   directSinglePaintGroupOpacity?: boolean;
@@ -280,6 +281,7 @@ interface AnchorEntry {
 ```text
 interface ImageDrawOptions {
   pdfCmykJpeg?: PdfCmykJpegDef;
+  pdfSourceImage?: PdfSourceImageDef;
   interpolate?: boolean;
   intent?: RenderingIntent;
   alternates?: Array<{
@@ -304,6 +306,8 @@ interface TransparencyGroupOptions {
   opacity?: number;
   /** Whether a soft mask was captured (beginSoftMask/endSoftMask) for this group. */
   hasSoftMask: boolean;
+  /** A masked imported transparency Form already constitutes one compositing object. */
+  singleMaskedForm?: boolean;
   /** Lower-left/top-left origin of the group's device-space bounds. */
   x?: number;
   y?: number;
@@ -319,7 +323,8 @@ interface TransparencyGroupOptions {
 * [RenderFormField, RenderPdfSourceVector](shapes.md)
 * [StructureNamespace, StructureTag](tags.md)
 * [RenderGlyphRun](text.md)
-* [BlendMode, OverprintMode, RenderDocument, RenderNode, RenderOptionalContent, RenderPage, RenderPageTransparencyGroup, RenderingIntent](tree.md)
+* [BlendMode, OverprintMode, RenderDocument, RenderGroup, RenderNode, RenderOptionalContent, RenderPage, RenderPageTransparencyGroup, RenderingIntent](tree.md)
 * [PdfActionDef, PdfDestinationDef](../template/actions.md)
 * [PdfProcessColorSpaceDef](../template/colors.md)
-* [PdfFormXObjectDef, PdfOpiMetadataDef](../template/graphics.md)
+* [FrameSoftMaskDef, PdfCmykJpegDef, PdfFormXObjectDef, PdfOpiMetadataDef](../template/graphics.md)
+* [PdfSourceImageDef](../template/structure.md)

@@ -2,7 +2,7 @@
 type: recipe
 title: "Break pages and columns"
 description: "Choose a split policy, force a break and keep following content below growing text."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Break pages and columns
@@ -26,7 +26,9 @@ For a variable-length note use this detail band. Test the longest note with only
 * To start each detail on a fresh page after prior content, use `startNewPage: true` on its band. To break at y=40, put `{ type: 'break', breakType: 'page', x: 0, y: 40, width: 0, height: 0 }` directly in a band. Keep breaks outside frames. `breakType: "column"` advances to the next column or page. Make breaks conditional to avoid extra pages.
 * `titleNewPage: true` isolates the title and skips its page footer. `summaryNewPage: true` starts a dedicated summary page without page header or footer by default. Set `summaryWithPageHeaderAndFooter: true` to include them. The corresponding band's explicit `startNewPage` takes precedence.
 
-For prebuilt render nodes, 1.0.1 also exports `flowLayout(blocks, settings, decorator?)`. Each block supplies `height`, local `children` and optional `keepTogether`. Settings use `width`, `height`, `marginTop`, `marginBottom`, `marginLeft`, `marginRight`. This standalone function returns a `RenderDocument` and takes no template or rows. For [band templates](bands.md) use `createReport`.
+For data-driven paragraphs, tables and subreports, opt into [flow layout](../development/enable.md) on the root template. See [table and subreport pagination](../development/composition.md) for column sizing and page breaks.
+
+For prebuilt render nodes, use `flowLayout(blocks, settings, decorator?)`. Each block supplies `height`, local `children` and optional `keepTogether`. Settings use `width`, `height`, `marginTop`, `marginBottom`, `marginLeft`, `marginRight`. This standalone function returns a `RenderDocument` and takes no template or rows. For [band templates](bands.md) use `createReport`.
 
 ## API reference
 

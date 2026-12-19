@@ -2,7 +2,7 @@
 type: reference
 title: "Imported logical structure"
 description: "Traverse semantic children in structure order."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Imported logical structure

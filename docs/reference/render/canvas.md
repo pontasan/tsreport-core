@@ -1,17 +1,37 @@
 ---
 type: reference
 title: "Canvas surfaces, cache and viewport"
-description: "Pass a 2D drawing context."
-package_version: "1.0.1"
+description: "Use CanvasBackend.renderPage for a laid-out page or PdfCanvasViewer for PDF bytes."
+package_version: "1.0.3"
 ---
 
 # Canvas surfaces, cache and viewport
 
-Pass a 2D drawing context. On image readiness redraw the selected page. Supply a shared cache only with a reliable content revision. Clear the image cache when replacing cached image content.
+Use CanvasBackend.renderPage for a laid-out page or PdfCanvasViewer for PDF bytes. Import PdfCanvasViewer and renderPageToPng from tsreport-core/browser. Load tsreport-core/pdf-image-worker in a separate worker entry for the viewer. For synchronous renderPage, redraw when images are ready. Share a cache only with a reliable content revision.
 
 [Usage guide](../../output/preview.md) · [Import rules](../lookup.md)
 
 ## Runtime exports
+
+### renderPageToPng
+
+```text
+// Produce a lossless, fixed-resolution browser preview for static delivery.
+function renderPageToPng(page: RenderPage, options?: Omit<CanvasBackendOptions, 'onImagesReady'>): Promise<Blob>;
+```
+
+### PdfCanvasViewer
+
+```text
+// Reuse the worker pool and the last complete frame across sequential page requests.
+class PdfCanvasViewer {
+  constructor(createWorker: () => Worker, count?: number);
+  /** Draw a zero-based page. The input remains owned by the caller. */
+  render(bytes: Uint8Array, index: number, ctx: CanvasRenderingContext2D, scale?: number, dpr?: number): Promise<void>;
+  /** Release worker documents, the source buffer and cached pixels. */
+  close(): void;
+}
+```
 
 ### CanvasBackend
 
@@ -19,8 +39,8 @@ Pass a 2D drawing context. On image readiness redraw the selected page. Supply a
 // Canvas 2D backend Pass a CanvasRenderingContext2D to the constructor. Only used in browser environments.
 class CanvasBackend implements RenderBackend {
   readonly directSinglePaintGroupOpacity = true;
-  static renderPage(page: RenderPage, ctx: unknown, options?: Omit<CanvasBackendOptions, 'onImagesReady'>): Promise<void>;
   constructor(ctx: unknown, options?: CanvasBackendOptions);
+  static renderPage(page: RenderPage, ctx: unknown, options?: Omit<CanvasBackendOptions, 'onImagesReady'>): Promise<void>;
   beginDocument(): void;
   endDocument(): void;
   beginPage(width: number, height: number, options?: {
@@ -39,15 +59,15 @@ class CanvasBackend implements RenderBackend {
   setOpacity(opacity: number): void;
   setBlendMode(mode: BlendMode): void;
   setOverprint(fill: boolean, stroke: boolean, mode: OverprintMode): void;
-  beginOverprintObject(): void;
+  beginOverprintObject(node?: RenderNode): void;
   endOverprintObject(): void;
   setRenderingIntent(intent: RenderingIntent): void;
   setTransparencyParameters(alphaIsShape: boolean | undefined, textKnockout: boolean | undefined): void;
   beginSoftMask(type: 'luminosity' | 'alpha', width: number, height: number, backdrop?: [number, number, number], transferFunction?: 'Identity' | RenderTransferFunction): void;
   endSoftMask(): void;
-  beginTransparencyGroup(width: number, height: number, options: TransparencyGroupOptions): void;
+  beginTransparencyGroup(width: number, height: number, options: TransparencyGroupOptions, children?: readonly RenderNode[]): void;
   endTransparencyGroup(): void;
-  beginTransparencyObject(): void;
+  beginTransparencyObject(node?: RenderNode): void;
   endTransparencyObject(): void;
   beginDeviceParams(params: RenderDeviceParams): void;
   endDeviceParams(): void;

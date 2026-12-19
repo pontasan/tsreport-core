@@ -2,12 +2,10 @@
 type: recipe
 title: "Paginate tables and parallel subreports"
 description: "Use linked details, automatic column widths, merged cells and nested page state."
-package_version: "1.0.2"
-channel: development
-snapshot: "2026-12-18"
+package_version: "1.0.3"
 ---
 
-# 1.0.2 development — Paginate tables and parallel subreports
+# Paginate tables and parallel subreports
 
 Enable [flow](enable.md) at the root. Use ordinary [binding](../data/binding.md) and [child resolvers](../elements/subreports.md). An unresolved flow child throws. Use these settings on the template elements, keeping the original data shape.
 

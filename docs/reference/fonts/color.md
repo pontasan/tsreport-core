@@ -2,7 +2,7 @@
 type: reference
 title: "Color glyph paint trees"
 description: "Inspect the glyph paint tree and clip box."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Color glyph paint trees

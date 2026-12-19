@@ -2,7 +2,7 @@
 type: reference
 title: "OpenType features, positioning and axes"
 description: "Inspect advertised features and axis ranges on the selected face."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # OpenType features, positioning and axes

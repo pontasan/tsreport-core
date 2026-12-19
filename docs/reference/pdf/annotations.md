@@ -2,7 +2,7 @@
 type: reference
 title: "Annotation variants and appearance geometry"
 description: "Select a subtype, target a page and provide its rectangle and subtype-specific data."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Annotation variants and appearance geometry

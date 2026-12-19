@@ -2,7 +2,7 @@
 type: reference
 title: "Build and edit reports"
 description: "Choose createReport for parsed objects and createReportFromFile for Node paths."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Build and edit reports

@@ -2,7 +2,7 @@
 type: reference
 title: "Browser image preparation"
 description: "Import these three names from tsreport-core/browser."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Browser image preparation

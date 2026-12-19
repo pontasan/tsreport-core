@@ -2,16 +2,17 @@
 type: catalog
 title: "Runtime API by task"
 description: "Find a value export and jump to its declaration by use case."
-package_version: "1.0.1"
+package_version: "1.0.3"
 ---
 
 # Runtime API by task
 
-Import from `tsreport-core` or its Node or browser entry. Only `prepareBrowserPdfImageResources` requires `tsreport-core/browser`. For type-only names use the [subject index](index.md).
+Import from `tsreport-core` or its Node or browser entry. `PdfCanvasViewer`, `renderPageToPng` and `prepareBrowserPdfImageResources` require `tsreport-core/browser`. For type-only names use the [type index](types.md).
 
 ## Report creation and layout
 
 * [Build and edit reports](reports/create.md) - createReport, createReportFromFile, findElementById, getElementChildren
+* [Check the finished layout](reports/preflight.md) - preflight
 * [Combine parts and insert contents](reports/books.md) - combineReports, createReportBook, insertTableOfContents
 * [Node runtime integration](reports/runtime.md) - installNodeRuntime
 * [Parse, evaluate and format expressions](reports/expressions.md) - ExpressionLanguageError, clearExpressionCache, clearParsedExpressionCache, evaluateExpression, evaluateExpressionAst, evaluateScopedExpression, formatExpressionValue, formatValue, parseExpressionSource, validateExpressionSource
@@ -24,7 +25,7 @@ Import from `tsreport-core` or its Node or browser entry. Only `prepareBrowserPd
 ## Render tree and drawing backends
 
 * [Backend contract and render lifecycle](render/backend.md) - render, renderPage, renderToPdf
-* [Canvas surfaces, cache and viewport](render/canvas.md) - CanvasBackend, CanvasRenderCache, clearCanvasImageCache
+* [Canvas surfaces, cache and viewport](render/canvas.md) - CanvasBackend, CanvasRenderCache, PdfCanvasViewer, clearCanvasImageCache, renderPageToPng
 * [SVG page backend](render/svg.md) - SvgBackend
 * [PDF backend and output settings](render/pdf.md) - PdfBackend
 * [Raster operations and transparency](render/raster.md) - PDF_PREDEFINED_SPOT_FUNCTIONS, adjustPdfStrokePath, adjustPdfStrokeWidth, applyDeviceRasterToComponents, applyDeviceRasterToRgba, blendPdfColor, compositePdfPixel, compositePdfTransparencyObject, evaluatePredefinedSpotFunction, extractPdfTransparencyGroup, flattenPdfPath, validateRenderDeviceParams
