@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "U3D and PRC scenes and poster generation"
-description: "Choose the decoder by stream subtype."
-package_version: "1.0.3"
+description: "decodeU3dScene, decodePrcScene, scene bounds, measurements and posters."
+package_version: "1.0.4"
 ---
 
 # U3D and PRC scenes and poster generation
 
-Choose the decoder by stream subtype. Inspect scene bounds before measuring points or rendering a poster. Distinguish scene units from page and raster dimensions.
+Select a decoder by stream subtype. Check scene bounds before measuring. Keep scene coordinates separate from PDF page units and poster dimensions.
 
-[Usage guide](../../advanced/spatial.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Measure PDF pages and inspect media or 3D scenes](../../advanced/spatial.md)
 
 ## Runtime exports
 
@@ -218,24 +218,24 @@ interface Pdf3DTrianglePrimitive {
   surfaces?: Pdf3DSurfaceMaterial[];
   faceRenderPasses?: Pdf3DRenderPass[][];
   faceTextureCoordinates?: Array<Array<[
-      [
-          number,
-          number,
-          number,
-          number
-      ],
-      [
-          number,
-          number,
-          number,
-          number
-      ],
-      [
-          number,
-          number,
-          number,
-          number
-      ]
+    [
+      number,
+      number,
+      number,
+      number
+    ],
+    [
+      number,
+      number,
+      number,
+      number
+    ],
+    [
+      number,
+      number,
+      number,
+      number
+    ]
   ]>>;
 }
 ```
@@ -382,8 +382,7 @@ interface Pdf3DMeasurement {
 interface Pdf3DPoster {
   width: number;
   height: number;
-  /** PDF appearance-stream operators in a local [0,width] x [0,height] box. */
-  content: string;
+  content: string; // PDF appearance-stream operators in a local [0,width] x [0,height] box.
   resources?: string;
 }
 ```
@@ -459,7 +458,7 @@ interface U3dViewTextureLayer {
 
 ## Referenced definitions (no direct import)
 
-### Pdf3DSceneGeometry
+### Pdf3DSceneGeometry (local to calculatePdf3DSceneBounds)
 
 ```text
 interface Pdf3DSceneGeometry {
@@ -468,7 +467,7 @@ interface Pdf3DSceneGeometry {
 }
 ```
 
-### Pdf3DNodeBase
+### Pdf3DNodeBase (local to Pdf3DGroupNode)
 
 ```text
 interface Pdf3DNodeBase {

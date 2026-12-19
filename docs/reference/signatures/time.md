@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Timestamps, certificates and validation evidence"
-description: "Preserve the exact request and response bytes."
-package_version: "1.0.3"
+description: "RFC 3161 tokens, evidence stores, certificate chains and revocation data."
+package_version: "1.0.4"
 ---
 
 # Timestamps, certificates and validation evidence
 
-Preserve the exact request and response bytes. Use a trusted source for validation inputs. Treat absence of evidence separately from a positive verification result.
+Preserve the exact request and response bytes. Supply explicit trust anchors and validation time. Require a verification result for each expected field.
 
-[Usage guide](../../advanced/signatures.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Verify document protection, timestamps and signatures](../../advanced/signatures.md)
 
 ## Runtime exports
 
@@ -97,8 +97,7 @@ type Rfc3161DigestAlgorithm = 'SHA-1' | 'SHA-256' | 'SHA-384' | 'SHA-512' | 'RIP
 interface Rfc3161Extension {
   oid: string;
   critical: boolean;
-  /** Contents of the Extension extnValue OCTET STRING. */
-  value: Uint8Array;
+  value: Uint8Array; // Contents of the Extension extnValue OCTET STRING.
 }
 ```
 
@@ -109,8 +108,7 @@ interface Rfc3161RequestOptions {
   digestAlgorithm?: Rfc3161DigestAlgorithm;
   policy?: string;
   nonce?: bigint;
-  /** Defaults to true because a self-contained PDF timestamp needs the TSA certificate. */
-  certReq?: boolean;
+  certReq?: boolean; // Defaults to true because a self-contained PDF timestamp needs the TSA certificate.
   extensions?: readonly Rfc3161Extension[];
 }
 ```
@@ -142,10 +140,8 @@ interface Rfc3161Accuracy {
 
 ```text
 interface Rfc3161GeneralName {
-  /** ASN.1 GeneralName context-specific tag number. */
-  tag: number;
-  /** Complete DER encoding of the GeneralName choice. */
-  encoded: Uint8Array;
+  tag: number; // ASN.1 GeneralName context-specific tag number.
+  encoded: Uint8Array; // Complete DER encoding of the GeneralName choice.
 }
 ```
 
@@ -158,10 +154,8 @@ interface Rfc3161TimestampInfo {
   policy: string;
   serialNumber: bigint;
   generationTime: Date;
-  /** Exact DER GeneralizedTime text, preserving precision beyond milliseconds. */
-  generationTimeText: string;
-  /** Fractional-second digits, or null when genTime has second precision. */
-  generationTimeFraction: string | null;
+  generationTimeText: string; // Exact DER GeneralizedTime text, preserving precision beyond milliseconds.
+  generationTimeFraction: string | null; // Fractional-second digits, or null when genTime has second precision.
   accuracy: Rfc3161Accuracy | null;
   ordering: boolean;
   nonce: bigint | null;
@@ -190,8 +184,7 @@ type PdfVriClaimedTime = {
 
 ```text
 interface PdfVriInput {
-  /** Fully qualified signature field name reported by verifyPdfSignatures. */
-  fieldName: string;
+  fieldName: string; // Fully qualified signature field name reported by verifyPdfSignatures.
   certificates?: readonly Uint8Array[];
   ocspResponses?: readonly Uint8Array[];
   crls?: readonly Uint8Array[];

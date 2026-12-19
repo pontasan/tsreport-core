@@ -1245,7 +1245,7 @@ Data contoh:
 | `hAlign` | `'left'` \| `'center'` \| `'right'` | | Penempatan horizontal gambar di dalam bingkai (memengaruhi penempatan margin pada `retainShape` dan posisi pemotongan pada `clip`/`realSize`). Default: `'left'` |
 | `vAlign` | `'top'` \| `'middle'` \| `'bottom'` | | Penempatan vertikal gambar di dalam bingkai. Default: `'top'` |
 | `onError` | `'error'` \| `'blank'` \| `'icon'` | | Perilaku saat sumber gambar tidak terdefinisi atau gagal diselesaikan. `'error'` = lempar exception / `'blank'` = tidak menggambar apa pun / `'icon'` = gambar kotak placeholder abu-abu dengan tanda ×. Default: `'icon'` |
-| `lazy` | boolean | | Hanya ada dalam definisi tipe; tidak dirujuk oleh implementasi mesin tata letak maupun renderer saat ini (tidak dicakup oleh spesifikasi) |
+| `lazy` | boolean | | Muat gambar saat gambar dokumen atau isi halaman pertama kali diakses. |
 | `rotation` | `0` \| `90` \| `180` \| `270` | | Sudut rotasi gambar (derajat) |
 | `affineTransform` | [number, number, number, number, number, number] | | Cara alternatif untuk menentukan penempatan langsung sebagai matriks. `[a, b, c, d, e, f]` adalah transformasi yang memetakan gambar persegi-satuan (0–1) melalui `x' = a·x + c·y + e`, `y' = b·x + d·y + f`; saat diatur, perhitungan penempatan dari `scaleMode`/`hAlign`/`vAlign`/`rotation` dilewati. Terutama digunakan oleh impor PDF untuk mempertahankan penempatan aslinya |
 | `opacity` | number | | Opasitas (0.0–1.0) |
@@ -1926,7 +1926,7 @@ Elemen biasanya menimpa apa pun yang telah digambar di bawahnya (`'normal'`). Me
 | Bentuk | Deskripsi |
 | --- | --- |
 | string | Bahasa mini ekspresi. Contoh: `'field.customer.name'`, `'field.price * field.quantity'`, `` '`Page ${PAGE_NUMBER} / ${TOTAL_PAGES}`' ``, `'field.amount > 0 ? "OK" : "NG"'` |
-| ExpressionCallback | Sebuah fungsi TypeScript `(field, vars, param, report) => unknown`. `report` (ReportContext) menyediakan `PAGE_NUMBER` (nomor halaman saat ini, berbasis 1), `COLUMN_NUMBER` (nomor kolom saat ini, berbasis 1), `REPORT_COUNT` (jumlah record yang telah diproses), `TOTAL_PAGES` (jumlah total halaman; difinalkan dengan evaluationTime=report), `RETURN_VALUE` (ada dalam definisi tipe tetapi selalu undefined pada implementasi saat ini — nilai kembalian subreport diterima melalui `vars.*`), `format` (fungsi pemformatan bawaan), dan `formatters` (formatter kustom yang terdaftar pada template) |
+| ExpressionCallback | Sebuah fungsi TypeScript `(field, vars, param, report) => unknown`. `report` (ReportContext) menyediakan `PAGE_NUMBER` (nomor halaman saat ini, berbasis 1), `COLUMN_NUMBER` (nomor kolom saat ini, berbasis 1), `REPORT_COUNT` (jumlah record yang telah diproses), `TOTAL_PAGES` (jumlah total halaman; difinalkan dengan evaluationTime=report), `RETURN_VALUE` (disediakan oleh pemanggil `evaluateExpression`. Baca hasil subreport melalui `vars.*`), `format` (fungsi pemformatan bawaan), dan `formatters` (formatter kustom yang terdaftar pada template) |
 
 **`BorderDef`**
 | Properti | Tipe / nilai yang diizinkan | Wajib | Deskripsi |
@@ -2180,8 +2180,7 @@ Style didefinisikan dalam larik `styles` milik template dan dirujuk berdasarkan 
 | Properti | Tipe / nilai yang diizinkan | Wajib | Deskripsi |
 | --- | --- | --- | --- |
 | `condition` | Expression | ✓ | Kondisi penerapan. Saat truthy, properti di bawah menimpa style |
-| `fontFamily` / `fontSize` / `bold` / `italic` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | Tipe yang sama dengan properti StyleDef bernama sama |  | Nilai yang ditimpa saat kondisi terpenuhi (maknanya sama dengan properti StyleDef yang bersesuaian) |
-| `underline` / `strikethrough` / `vAlign` / `opacity` | Tipe yang sama dengan properti StyleDef bernama sama |  | Dideklarasikan dalam definisi tipe, tetapi implementasi saat ini tidak menerapkan penimpaannya saat kondisi terpenuhi |
+| `fontFamily` / `fontSize` / `bold` / `italic` / `underline` / `strikethrough` / `vAlign` / `opacity` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | Tipe yang sama dengan properti StyleDef bernama sama |  | Nilai yang ditimpa saat kondisi terpenuhi (maknanya sama dengan properti StyleDef yang bersesuaian) |
 
 ### Tipe untuk impor PDF dan fitur PDF tingkat lanjut
 

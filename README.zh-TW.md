@@ -1245,7 +1245,7 @@ const template = {
 | `hAlign` | `'left'` \| `'center'` \| `'right'` | | 影像在框內的水平配置（作用於 `retainShape` 的留白配置、`clip`/`realSize` 的裁切位置）。預設: `'left'` |
 | `vAlign` | `'top'` \| `'middle'` \| `'bottom'` | | 影像在框內的垂直配置。預設: `'top'` |
 | `onError` | `'error'` \| `'blank'` \| `'icon'` | | 影像來源未定義、解析失敗時的行為。`'error'`＝擲出例外／`'blank'`＝不繪製任何內容／`'icon'`＝繪製灰色框與 × 記號的預留位置。預設: `'icon'` |
-| `lazy` | boolean | | 僅存在於型別定義，現行的版面配置引擎、渲染器實作不會參照（規格未記載） |
+| `lazy` | boolean | | 首次讀取文件影像或頁面內容時載入影像。 |
 | `rotation` | `0` \| `90` \| `180` \| `270` | | 影像的旋轉角（度） |
 | `affineTransform` | [number, number, number, number, number, number] | | 以矩陣直接指定配置的替代手段。`[a, b, c, d, e, f]` 是把單位正方形（0〜1）的影像以 `x' = a·x + c·y + e、y' = b·x + d·y + f` 映射的變換，指定時不進行 `scaleMode`/`hAlign`/`vAlign`/`rotation` 的配置計算。主要供 PDF 匯入保全原始配置 |
 | `opacity` | number | | 不透明度（0.0〜1.0） |
@@ -1927,7 +1927,7 @@ fonts.math = math
 | 形式 | 說明 |
 | --- | --- |
 | string | 運算式迷你語言。例: `'field.customer.name'`、`'field.price * field.quantity'`、`` '`Page ${PAGE_NUMBER} / ${TOTAL_PAGES}`' ``、`'field.amount > 0 ? "OK" : "NG"'` |
-| ExpressionCallback | TypeScript 函式 `(field, vars, param, report) => unknown`。`report`（ReportContext）擁有 `PAGE_NUMBER`（目前頁碼、從 1 開始）、`COLUMN_NUMBER`（目前欄號、從 1 開始）、`REPORT_COUNT`（已處理筆數）、`TOTAL_PAGES`（總頁數。於 evaluationTime=report 定案）、`RETURN_VALUE`（型別定義上存在，但現行實作恆為 undefined——子報表的回傳值以 `vars.*` 接收）、`format`（內建格式函式）、`formatters`（範本註冊的自訂格式器） |
+| ExpressionCallback | TypeScript 函式 `(field, vars, param, report) => unknown`。`report`（ReportContext）擁有 `PAGE_NUMBER`（目前頁碼、從 1 開始）、`COLUMN_NUMBER`（目前欄號、從 1 開始）、`REPORT_COUNT`（已處理筆數）、`TOTAL_PAGES`（總頁數。於 evaluationTime=report 定案）、`RETURN_VALUE`（由 `evaluateExpression` 的呼叫端提供。子報表回傳值透過 `vars.*` 讀取）、`format`（內建格式函式）、`formatters`（範本註冊的自訂格式器） |
 
 **`BorderDef`**
 | 屬性 | 型別、可設定的值 | 必填 | 說明 |
@@ -2181,8 +2181,7 @@ fonts.math = math
 | 屬性 | 型別、可設定的值 | 必填 | 說明 |
 | --- | --- | --- | --- |
 | `condition` | Expression | ✓ | 套用條件。為真時以下列屬性覆寫 |
-| `fontFamily` / `fontSize` / `bold` / `italic` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | 與 StyleDef 同名屬性同型 |  | 條件成立時被覆寫的值（意義與 StyleDef 的各屬性相同） |
-| `underline` / `strikethrough` / `vAlign` / `opacity` | 與 StyleDef 同名屬性同型 |  | 型別定義上有宣告，但現行實作不套用條件成立時的覆寫 |
+| `fontFamily` / `fontSize` / `bold` / `italic` / `underline` / `strikethrough` / `vAlign` / `opacity` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | 與 StyleDef 同名屬性同型 |  | 條件成立時被覆寫的值（意義與 StyleDef 的各屬性相同） |
 
 ### PDF 匯入、進階 PDF 功能的型別
 

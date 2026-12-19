@@ -1,16 +1,16 @@
-# Public contracts for tsreport-core 1.0.3
+# tsreport-core public API
 
-* [Version guide](../development/api.md) - Check which APIs were introduced in 1.0.2 and 1.0.3.
-* [Lookup rules](lookup.md) - Resolve an exact symbol, nested type or class member and choose the correct entry point.
-* [Runtime API by task](runtime.md) - Find functions, constructors, constants and errors available at runtime.
-* [Type API by subject](types.md) - Find a type-only import by name.
+* [Import rules](lookup.md) - Shared, Node, browser and worker entries. Resolve nested types through their owners.
+* [Version scope](../development/api.md) - Features and fixes by version through 1.0.4.
+* [Runtime names](runtime.md) - Functions, classes, constants and enums.
+* [Type-only names](types.md) - Interfaces, aliases and unions.
 
-# Definitions by subject
+## Contracts by input
 
-* [Report creation and layout](reports/index.md) - Create reports, bind data, calculate positions and compose pages.
-* [Template schema](template/index.md) - Find valid keys for a template, element, style or PDF-specific property.
-* [Render tree and drawing backends](render/index.md) - Trace RenderDocument nodes, output surfaces, print color and compositing.
-* [Font engine](fonts/index.md) - Inspect font faces, shape text, subset glyphs and handle font tables.
-* [PDF objects and interactive features](pdf/index.md) - Parse, inspect, reconstruct and enrich documents and their page contents.
-* [PDF protection and signatures](signatures/index.md) - Find signing, verification, encryption and timestamp contracts.
-* [Images, SVG and byte streams](assets/index.md) - Decode resources, draw vectors and transform binary data.
+* [Reports](reports/index.md) - createReport, expressions, preflight, books and standalone layout.
+* [Template](template/index.md) - ReportTemplate, bands, elements and styles.
+* [Render tree](render/index.md) - RenderDocument, RenderPage, backends and paint operations.
+* [Fonts](fonts/index.md) - Font, TextMeasurer, shaping and binary tables.
+* [PDF](pdf/index.md) - PdfImporter, parsing, editing and document options.
+* [Protection and signatures](signatures/index.md) - Encryption, signing and verification.
+* [Images and bytes](assets/index.md) - Image codecs, SVG, binary I/O and compression.

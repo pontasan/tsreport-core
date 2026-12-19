@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Font tables, names, character maps and permissions"
-description: "Check font.cmap and glyph IDs against the actual text."
-package_version: "1.0.3"
+description: "FontEmbeddingPermissions, CmapTable, name and header records."
+package_version: "1.0.4"
 ---
 
 # Font tables, names, character maps and permissions
 
-Check font.cmap and glyph IDs against the actual text. Review embeddingPermissions before subsetting. The header tables describe the selected face.
+Check font.cmap and getGlyphId against the actual text. Inspect embeddingPermissions for the selected face before subsetting.
 
-[Usage guide](../../advanced/font-files.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Inspect and convert font resources](../../advanced/font-files.md)
 
 ## Type-only exports
 
@@ -47,8 +47,7 @@ interface FontOpticalSizeRange {
 
 ```text
 interface FontOpenTypeLayoutFeature extends OpenTypeLayoutFeatureRecord {
-  /** Source layout table containing this FeatureList record. */
-  readonly table: 'GSUB' | 'GPOS';
+  readonly table: 'GSUB' | 'GPOS'; // Source layout table containing this FeatureList record.
 }
 ```
 
@@ -57,19 +56,13 @@ interface FontOpenTypeLayoutFeature extends OpenTypeLayoutFeatureRecord {
 ```text
 // cmap table: Unicode codepoint → glyphId mapping
 interface CmapTable {
-  /** All encoding records, including records not selected for Unicode lookup. */
-  readonly encodingRecords: readonly CmapEncodingRecord[];
-  /** Encoding record selected for the default character-to-glyph mapping. */
-  readonly selectedEncoding: CmapEncodingRecord;
-  /** Get glyphId from a Unicode codepoint */
-  getGlyphId(codePoint: number): number;
+  readonly encodingRecords: readonly CmapEncodingRecord[]; // All encoding records, including records not selected for Unicode lookup.
+  readonly selectedEncoding: CmapEncodingRecord; // Encoding record selected for the default character-to-glyph mapping.
+  getGlyphId(codePoint: number): number; // Get glyphId from a Unicode codepoint
   getGlyphIdWithVariation(codePoint: number, variationSelector: number): number;
-  /** Resolve only a UVS declared by format 14. Null means that the sequence is not declared; a default UVS returns the base cmap glyph. */
-  getVariationGlyphId(codePoint: number, variationSelector: number): number | null;
-  /** Enumerate every default and non-default format-14 variation sequence. */
-  variationSequences(): Iterable<CmapVariationSequence>;
-  /** Iterator over all mapped entries */
-  entries(): Iterable<[codePoint: number, glyphId: number]>;
+  getVariationGlyphId(codePoint: number, variationSelector: number): number | null; // Resolve only a UVS declared by format 14. Null means that the sequence is not declared; a default UVS returns the base cmap glyph.
+  variationSequences(): Iterable<CmapVariationSequence>; // Enumerate every default and non-default format-14 variation sequence.
+  entries(): Iterable<[codePoint: number, glyphId: number]>; // Iterator over all mapped entries
 }
 ```
 
@@ -110,26 +103,19 @@ interface Os2Table {
   readonly winDescent: number;
   readonly xHeight: number;
   readonly capHeight: number;
-  /** v1+: ulCodePageRange1 (0 when absent) */
-  readonly codePageRange1: number;
-  /** v1+: ulCodePageRange2 (0 when absent) */
-  readonly codePageRange2: number;
-  /** v2+: usDefaultChar (0 when absent) */
-  readonly defaultChar: number;
-  /** v2+: usBreakChar (0 when absent) */
-  readonly breakChar: number;
-  /** v2+: usMaxContext (0 when absent) */
-  readonly maxContext: number;
-  /** v5: usLowerOpticalPointSize in TWIPs (0 when absent) */
-  readonly lowerOpticalPointSize: number;
-  /** v5: usUpperOpticalPointSize in TWIPs (0xFFFF when absent) */
-  readonly upperOpticalPointSize: number;
+  readonly codePageRange1: number; // v1+: ulCodePageRange1 (0 when absent)
+  readonly codePageRange2: number; // v1+: ulCodePageRange2 (0 when absent)
+  readonly defaultChar: number; // v2+: usDefaultChar (0 when absent)
+  readonly breakChar: number; // v2+: usBreakChar (0 when absent)
+  readonly maxContext: number; // v2+: usMaxContext (0 when absent)
+  readonly lowerOpticalPointSize: number; // v5: usLowerOpticalPointSize in TWIPs (0 when absent)
+  readonly upperOpticalPointSize: number; // v5: usUpperOpticalPointSize in TWIPs (0xFFFF when absent)
 }
 ```
 
 ## Referenced definitions (no direct import)
 
-### HeadTable
+### HeadTable (local to Font)
 
 ```text
 // head table
@@ -155,7 +141,7 @@ interface HeadTable {
 }
 ```
 
-### HheaTable
+### HheaTable (local to Font)
 
 ```text
 // hhea table
@@ -177,7 +163,7 @@ interface HheaTable {
 }
 ```
 
-### MaxpTable
+### MaxpTable (local to Font)
 
 ```text
 // maxp table
@@ -200,7 +186,7 @@ interface MaxpTable {
 }
 ```
 
-### NameRecord
+### NameRecord (local to Font)
 
 ```text
 // name table record
@@ -209,16 +195,13 @@ interface NameRecord {
   readonly encodingId: number;
   readonly languageId: number;
   readonly nameId: number;
-  /** Decoded string; absent only for uninterpreted/custom data or a legacy Mac record without a usable cmap bridge. */
-  readonly value?: string;
-  /** Original bytes when the platform intentionally has no standard character encoding or no exact decoder is available. */
-  readonly rawValue?: Uint8Array;
-  /** format 1 langTag (only when languageId >= 0x8000) */
-  readonly langTag?: string;
+  readonly value?: string; // Decoded string; absent only for uninterpreted/custom data or a legacy Mac record without a usable cmap bridge.
+  readonly rawValue?: Uint8Array; // Original bytes when the platform intentionally has no standard character encoding or no exact decoder is available.
+  readonly langTag?: string; // format 1 langTag (only when languageId >= 0x8000)
 }
 ```
 
-### PostTable
+### PostTable (local to Font)
 
 ```text
 // post table
@@ -232,14 +215,12 @@ interface PostTable {
   readonly maxMemType42: number;
   readonly minMemType1: number;
   readonly maxMemType1: number;
-  /** Glyph names supplied or synthesized by formats 1.0, 2.0, 2.5, and 4.0. */
-  readonly glyphNames?: readonly (string | null)[];
-  /** Composite-font character codes supplied by Apple format 4.0. */
-  readonly glyphNameCharacterCodes?: Uint16Array;
+  readonly glyphNames?: readonly (string | null)[]; // Glyph names supplied or synthesized by formats 1.0, 2.0, 2.5, and 4.0.
+  readonly glyphNameCharacterCodes?: Uint16Array; // Composite-font character codes supplied by Apple format 4.0.
 }
 ```
 
-### CmapEncodingRecord
+### CmapEncodingRecord (local to CmapTable)
 
 ```text
 // A decoded cmap encoding record and its character-code mapping.
@@ -248,12 +229,11 @@ interface CmapEncodingRecord {
   readonly encodingId: number;
   readonly format: number;
   readonly language: number | null;
-  /** Null only for format 14, whose UVS mapping is exposed by CmapTable. */
-  readonly mapping: CmapMapping | null;
+  readonly mapping: CmapMapping | null; // Null only for format 14, whose UVS mapping is exposed by CmapTable.
 }
 ```
 
-### CmapVariationSequence
+### CmapVariationSequence (local to CmapTable)
 
 ```text
 interface CmapVariationSequence {
@@ -264,23 +244,19 @@ interface CmapVariationSequence {
 }
 ```
 
-### TableDirectoryEntry
+### TableDirectoryEntry (local to SfntData)
 
 ```text
 // SFNT table directory entry
 interface TableDirectoryEntry {
-  /** Table tag (4-character ASCII) */
-  readonly tag: string;
-  /** Checksum */
-  readonly checksum: number;
-  /** Offset of the table data (bytes) */
-  readonly offset: number;
-  /** Length of the table data (bytes) */
-  readonly length: number;
+  readonly tag: string; // Table tag (4-character ASCII)
+  readonly checksum: number; // Checksum
+  readonly offset: number; // Offset of the table data (bytes)
+  readonly length: number; // Length of the table data (bytes)
 }
 ```
 
-### CmapMapping
+### CmapMapping (local to CmapEncodingRecord)
 
 ```text
 // Mapping semantics shared by non-format-14 cmap subtables.

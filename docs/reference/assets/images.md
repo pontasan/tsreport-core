@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Image inspection, PNG, JPEG and JBIG2"
-description: "Detect the format before calling a format-specific parser."
-package_version: "1.0.3"
+description: "normalizeImageData, getImageDimensions and PNG, JPEG or JBIG2 decoding."
+package_version: "1.0.4"
 ---
 
 # Image inspection, PNG, JPEG and JBIG2
 
-Detect the format before calling a format-specific parser. Choose samples for component-preserving workflows or RGBA for display. Keep any JBIG2 globals with the corresponding stream.
+Normalize base64 or a data URI to bytes. Detect the format before parsing. Use JPEG samples for source components or RGBA for display. Pass any JBIG2 globals with the stream.
 
-[Usage guide](../../advanced/codecs.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Choose a decoder or compression wrapper](../../advanced/codecs.md)
 
 ## Runtime exports
 
@@ -37,7 +37,7 @@ function decodeBase64(base64: string): Uint8Array;
 ### getImageDimensions
 
 ```text
-// Fast extraction of pixel dimensions from JPEG/PNG headers. Returns null for SVG and unknown formats.
+// Pixel dimensions for JPEG, PNG, WebP or AVIF. Returns null when unavailable.
 function getImageDimensions(data: Uint8Array): {
   width: number;
   height: number;
@@ -109,14 +109,13 @@ function decodeJbig2Pages(data: Uint8Array, globals?: Uint8Array | null): Jbig2I
 ### ImageFormat
 
 ```text
-// Image utilities Image format detection, base64/data URI → Uint8Array conversion Image format
 type ImageFormat = 'jpeg' | 'png' | 'svg' | 'webp' | 'avif' | 'jpx' | 'jbig2' | 'unknown';
 ```
 
 ### JpegInfo
 
 ```text
-// JPEG header parser Extracts width/height/components from the SOF marker. Does not perform decoding itself (PDF passes JPEG through via DCTDecode). JPEG image info
+// SOF header values without pixel decoding.
 interface JpegInfo {
   width: number;
   height: number;
@@ -192,8 +191,7 @@ interface Jbig2Image {
   pageAssociation: number;
   width: number;
   height: number;
-  /** 1 byte per pixel: 1 = black */
-  pixels: Uint8Array;
+  pixels: Uint8Array; // 1 byte per pixel: 1 = black
   profiles: readonly number[];
   comments: readonly Jbig2Comment[];
 }
@@ -211,7 +209,7 @@ interface Jbig2Comment {
 
 ## Referenced definitions (no direct import)
 
-### SampleRows
+### SampleRows (local to decodeJpegSamples)
 
 ```text
 interface SampleRows {

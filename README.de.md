@@ -1245,7 +1245,7 @@ Beispieldaten:
 | `hAlign` | `'left'` \| `'center'` \| `'right'` | | Horizontale Platzierung des Bildes im Rahmen (beeinflusst die Randplatzierung bei `retainShape` und die Beschnittposition bei `clip`/`realSize`). Standard: `'left'` |
 | `vAlign` | `'top'` \| `'middle'` \| `'bottom'` | | Vertikale Platzierung des Bildes im Rahmen. Standard: `'top'` |
 | `onError` | `'error'` \| `'blank'` \| `'icon'` | | Verhalten, wenn die Bildquelle undefiniert ist oder sich nicht auflösen lässt. `'error'` = eine Ausnahme werfen / `'blank'` = nichts zeichnen / `'icon'` = eine graue Platzhalterbox mit ×-Markierung zeichnen. Standard: `'icon'` |
-| `lazy` | boolean | | Existiert nur in der Typdefinition; wird von den aktuellen Implementierungen der Layout-Engine und der Renderer nicht referenziert (nicht von der Spezifikation abgedeckt) |
+| `lazy` | boolean | | Das Bild beim ersten Zugriff auf die Dokumentbilder oder den Seiteninhalt laden. |
 | `rotation` | `0` \| `90` \| `180` \| `270` | | Bilddrehwinkel (Grad) |
 | `affineTransform` | [number, number, number, number, number, number] | | Alternative Möglichkeit, die Platzierung direkt als Matrix anzugeben. `[a, b, c, d, e, f]` ist eine Transformation, die das Einheitsquadrat-Bild (0–1) über `x' = a·x + c·y + e`, `y' = b·x + d·y + f` abbildet; wenn gesetzt, wird die Platzierungsberechnung aus `scaleMode`/`hAlign`/`vAlign`/`rotation` übersprungen. Wird hauptsächlich vom PDF-Import verwendet, um die ursprüngliche Platzierung zu erhalten |
 | `opacity` | number | | Deckkraft (0.0–1.0) |
@@ -1926,7 +1926,7 @@ Elemente malen normalerweise über das, was unter ihnen gezeichnet wurde (`'norm
 | Form | Beschreibung |
 | --- | --- |
 | string | Ausdrucks-Minisprache. Beispiele: `'field.customer.name'`, `'field.price * field.quantity'`, `` '`Page ${PAGE_NUMBER} / ${TOTAL_PAGES}`' ``, `'field.amount > 0 ? "OK" : "NG"'` |
-| ExpressionCallback | Eine TypeScript-Funktion `(field, vars, param, report) => unknown`. `report` (ReportContext) stellt bereit: `PAGE_NUMBER` (aktuelle Seitenzahl, beginnend bei 1), `COLUMN_NUMBER` (aktuelle Spaltennummer, beginnend bei 1), `REPORT_COUNT` (Anzahl der verarbeiteten Datensätze), `TOTAL_PAGES` (Gesamtseitenzahl; endgültig mit evaluationTime=report), `RETURN_VALUE` (in der Typdefinition vorhanden, aber in der aktuellen Implementierung immer undefined — Subreport-Rückgabewerte werden über `vars.*` empfangen), `format` (eingebaute Formatierungsfunktionen) und `formatters` (an der Vorlage registrierte benutzerdefinierte Formatter) |
+| ExpressionCallback | Eine TypeScript-Funktion `(field, vars, param, report) => unknown`. `report` (ReportContext) stellt bereit: `PAGE_NUMBER` (aktuelle Seitenzahl, beginnend bei 1), `COLUMN_NUMBER` (aktuelle Spaltennummer, beginnend bei 1), `REPORT_COUNT` (Anzahl der verarbeiteten Datensätze), `TOTAL_PAGES` (Gesamtseitenzahl; endgültig mit evaluationTime=report), `RETURN_VALUE` (vom Aufrufer von `evaluateExpression` gesetzt. Unterberichtsergebnisse über `vars.*` lesen), `format` (eingebaute Formatierungsfunktionen) und `formatters` (an der Vorlage registrierte benutzerdefinierte Formatter) |
 
 **`BorderDef`**
 | Eigenschaft | Typ / zulässige Werte | Pflicht | Beschreibung |
@@ -2180,8 +2180,7 @@ Stile werden im `styles`-Array der Vorlage definiert und über `name` aus der `s
 | Eigenschaft | Typ / zulässige Werte | Pflicht | Beschreibung |
 | --- | --- | --- | --- |
 | `condition` | Expression | ✓ | Bedingung für die Anwendung. Ist sie truthy, überschreiben die untenstehenden Eigenschaften den Stil |
-| `fontFamily` / `fontSize` / `bold` / `italic` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | Gleiche Typen wie die gleichnamigen StyleDef-Eigenschaften |  | Werte, die bei Zutreffen der Bedingung überschrieben werden (die Bedeutungen entsprechen den zugehörigen StyleDef-Eigenschaften) |
-| `underline` / `strikethrough` / `vAlign` / `opacity` | Gleiche Typen wie die gleichnamigen StyleDef-Eigenschaften |  | In der Typdefinition deklariert, doch die aktuelle Implementierung wendet ihre Überschreibungen bei Zutreffen der Bedingung nicht an |
+| `fontFamily` / `fontSize` / `bold` / `italic` / `underline` / `strikethrough` / `vAlign` / `opacity` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | Gleiche Typen wie die gleichnamigen StyleDef-Eigenschaften |  | Werte, die bei Zutreffen der Bedingung überschrieben werden (die Bedeutungen entsprechen den zugehörigen StyleDef-Eigenschaften) |
 
 ### Typen für den PDF-Import und fortgeschrittene PDF-Funktionen
 

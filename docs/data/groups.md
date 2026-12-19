@@ -2,12 +2,12 @@
 type: recipe
 title: "Group records and print subtotals"
 description: "Use ordered groups and variable reset scopes to separate local and report totals."
-package_version: "1.0.3"
+package_version: "1.0.4"
 ---
 
 # Group records and print subtotals
 
-Sort the input by the group keys, outermost first. A group changes when its expression changes between adjacent records. `A, B, A` makes three groups. Merge this fragment into a template with a page.
+Sort the input by the group keys, outermost first. A group changes when its expression changes between adjacent records. `A, B, A` makes three groups. Add `page: { size: 'A4' }` to this root fragment. Pass the three rows below as `data.rows`.
 
 ```json
 {
@@ -35,7 +35,7 @@ Sort the input by the group keys, outermost first. A group changes when its expr
 }
 ```
 
-For `(dept, amount)` rows `(A, 2), (A, 3), (B, 7)`, expect subtotals `5`, `7` and total `12`. Closing footers see the prior group's last row. After resets, the engine updates variables before opening headers and details.
+For `(dept, amount)` rows `(A, 2), (A, 3), (B, 7)`, expect subtotals `5`, `7` and total `12`. Closing footers see the prior group's last row. After resets, the engine updates variables before opening headers and details. Expect drawing order `A235B7712` with no separators.
 
 * `calculation` accepts `sum`, `average`, `min`, `max`, `count`, `distinctCount`, `first` and `nothing` (overwrite). `count` counts updates including nulls. `average` divides by the update count. Exclude invalid amounts before layout. Use `incrementCondition: "field.billable"` to limit updates. Hiding details does not filter the aggregate.
 * `resetType` accepts `report` (default), `page`, `column`, `group` (set `resetGroup`) and `none`. `initialValue` is an expression. Use [deferred evaluation](timing.md) to show final values in headers.

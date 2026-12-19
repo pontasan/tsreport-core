@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "OpenType features, positioning and axes"
-description: "Inspect advertised features and axis ranges on the selected face."
-package_version: "1.0.3"
+description: "OpenType features, variation axes, positioning, carets and baselines."
+package_version: "1.0.4"
 ---
 
 # OpenType features, positioning and axes
 
-Inspect advertised features and axis ranges on the selected face. Keep script and language tags consistent between shaping and line measurement. Query positioning, carets and baseline tables using shaped glyph IDs.
+Read font.getOpenTypeLayoutFeatures() and variationAxes before selecting settings. Match script and language tags across shaping and measurement. Use shaped glyph IDs for positioning queries.
 
-[Usage guide](../../fonts/measurement.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Measure, shape and subset text](../../fonts/measurement.md)
 
 ## Type-only exports
 
@@ -18,14 +18,10 @@ Inspect advertised features and axis ranges on the selected face. Keep script an
 ```text
 // One OpenType feature value applied to a source-cluster range.
 interface OpenTypeFeatureSetting {
-  /** Four-character OpenType feature tag. */
-  readonly tag: string;
-  /** Zero disables the feature; GSUB type 3 uses a one-based alternate index. */
-  readonly value: number;
-  /** Inclusive source code-point cluster index. */
-  readonly start?: number;
-  /** Exclusive source code-point cluster index. */
-  readonly end?: number;
+  readonly tag: string; // Four-character OpenType feature tag.
+  readonly value: number; // Zero disables the feature; GSUB type 3 uses a one-based alternate index.
+  readonly start?: number; // Inclusive source code-point cluster index.
+  readonly end?: number; // Exclusive source code-point cluster index.
 }
 ```
 
@@ -118,16 +114,11 @@ interface NamedInstance {
 ```text
 // BASE table: baseline adjustment Baseline alignment across different scripts
 interface BaseTable {
-  /** Format-2 reference glyphs and source offsets used for compact rebuilding. */
-  readonly subsetData: BaseSubsetData;
-  /** Returns the baseline values for the given script */
-  getBaselines(script: string, lang?: string, direction?: 'horizontal' | 'vertical', coords?: number[], context?: BaseResolutionContext): readonly BaselineValue[];
-  /** Returns the default baseline value for the given script */
-  getDefaultBaseline(script: string, lang?: string, direction?: 'horizontal' | 'vertical', coords?: number[], context?: BaseResolutionContext): BaselineValue | null;
-  /** Returns the MinMax values for the given script */
-  getMinMax(script: string, lang?: string, direction?: 'horizontal' | 'vertical', coords?: number[], context?: BaseResolutionContext): MinMaxValue | null;
-  /** Returns feature-specific MinMax values from FeatMinMaxRecords. */
-  getFeatureMinMax(script: string, featureTag: string, lang?: string, direction?: 'horizontal' | 'vertical', coords?: number[], context?: BaseResolutionContext): MinMaxValue | null;
+  readonly subsetData: BaseSubsetData; // Format-2 reference glyphs and source offsets used for compact rebuilding.
+  getBaselines(script: string, lang?: string, direction?: 'horizontal' | 'vertical', coords?: number[], context?: BaseResolutionContext): readonly BaselineValue[]; // Returns the baseline values for the given script
+  getDefaultBaseline(script: string, lang?: string, direction?: 'horizontal' | 'vertical', coords?: number[], context?: BaseResolutionContext): BaselineValue | null; // Returns the default baseline value for the given script
+  getMinMax(script: string, lang?: string, direction?: 'horizontal' | 'vertical', coords?: number[], context?: BaseResolutionContext): MinMaxValue | null; // Returns the MinMax values for the given script
+  getFeatureMinMax(script: string, featureTag: string, lang?: string, direction?: 'horizontal' | 'vertical', coords?: number[], context?: BaseResolutionContext): MinMaxValue | null; // Returns feature-specific MinMax values from FeatMinMaxRecords.
 }
 ```
 
@@ -136,10 +127,8 @@ interface BaseTable {
 ```text
 // Baseline value
 interface BaselineValue {
-  /** Baseline tag */
-  readonly tag: string;
-  /** Coordinate value */
-  readonly coordinate: number;
+  readonly tag: string; // Baseline tag
+  readonly coordinate: number; // Coordinate value
 }
 ```
 
@@ -158,12 +147,9 @@ interface MinMaxValue {
 ```text
 // JSTF table: Justification
 interface JstfTable {
-  /** Parsed scripts and glyph closure used for compact rebuilding. */
-  readonly subsetData: JstfSubsetData;
-  /** Get the list of justification priorities for the given script and language */
-  getPriorities(script: string, lang?: string): readonly JstfPriority[];
-  /** Get the list of extender glyphs for the given script */
-  getExtenderGlyphs(script: string): readonly number[];
+  readonly subsetData: JstfSubsetData; // Parsed scripts and glyph closure used for compact rebuilding.
+  getPriorities(script: string, lang?: string): readonly JstfPriority[]; // Get the list of justification priorities for the given script and language
+  getExtenderGlyphs(script: string): readonly number[]; // Get the list of extender glyphs for the given script
 }
 ```
 
@@ -172,82 +158,55 @@ interface JstfTable {
 ```text
 // JSTF Priority: justification priority
 interface JstfPriority {
-  /** GSUB shrinkage enable lookup indices */
-  readonly gsubShrinkageEnableLookups: readonly number[];
-  /** GSUB shrinkage disable lookup indices */
-  readonly gsubShrinkageDisableLookups: readonly number[];
-  /** GPOS shrinkage enable lookup indices */
-  readonly gposShrinkageEnableLookups: readonly number[];
-  /** GPOS shrinkage disable lookup indices */
-  readonly gposShrinkageDisableLookups: readonly number[];
-  /** GSUB extension enable lookup indices */
-  readonly gsubExtensionEnableLookups: readonly number[];
-  /** GSUB extension disable lookup indices */
-  readonly gsubExtensionDisableLookups: readonly number[];
-  /** GPOS extension enable lookup indices */
-  readonly gposExtensionEnableLookups: readonly number[];
-  /** GPOS extension disable lookup indices */
-  readonly gposExtensionDisableLookups: readonly number[];
-  /** Executable maximum shrinkage positioning lookups. */
-  readonly shrinkageJstfMax: JstfMaxTable | null;
-  /** Executable maximum extension positioning lookups. */
-  readonly extensionJstfMax: JstfMaxTable | null;
-  /** Absolute source offset of the shrinkage JstfMax table. */
-  readonly shrinkageJstfMaxOffset: number;
-  /** Absolute source offset of the extension JstfMax table. */
-  readonly extensionJstfMaxOffset: number;
+  readonly gsubShrinkageEnableLookups: readonly number[]; // GSUB shrinkage enable lookup indices
+  readonly gsubShrinkageDisableLookups: readonly number[]; // GSUB shrinkage disable lookup indices
+  readonly gposShrinkageEnableLookups: readonly number[]; // GPOS shrinkage enable lookup indices
+  readonly gposShrinkageDisableLookups: readonly number[]; // GPOS shrinkage disable lookup indices
+  readonly gsubExtensionEnableLookups: readonly number[]; // GSUB extension enable lookup indices
+  readonly gsubExtensionDisableLookups: readonly number[]; // GSUB extension disable lookup indices
+  readonly gposExtensionEnableLookups: readonly number[]; // GPOS extension enable lookup indices
+  readonly gposExtensionDisableLookups: readonly number[]; // GPOS extension disable lookup indices
+  readonly shrinkageJstfMax: JstfMaxTable | null; // Executable maximum shrinkage positioning lookups.
+  readonly extensionJstfMax: JstfMaxTable | null; // Executable maximum extension positioning lookups.
+  readonly shrinkageJstfMaxOffset: number; // Absolute source offset of the shrinkage JstfMax table.
+  readonly extensionJstfMaxOffset: number; // Absolute source offset of the extension JstfMax table.
 }
 ```
 
 ## Referenced definitions (no direct import)
 
-### GdefTable
+### GdefTable (local to Font)
 
 ```text
 interface GdefTable {
-  /** Returns the glyph classification (0=unclassified, 1=Base, 2=Ligature, 3=Mark, 4=Component) */
-  getGlyphClass(glyphId: number): number;
-  /** Returns the MarkAttachmentClass (0=unclassified) */
-  getMarkAttachClass(glyphId: number): number;
-  /** MarkGlyphSets: whether the glyph is in the given set */
-  isMarkInSet(glyphId: number, setIndex: number): boolean;
-  /** Number of MarkGlyphSets, preserving lookup filtering-set indices. */
-  readonly markGlyphSetCount: number;
-  /** Contour point indices used by GPOS attachments for a glyph. */
-  getAttachmentPointIndices(glyphId: number): readonly number[];
-  /** Resolved ligature caret values; format 2 retains its contour point index. */
-  getLigatureCaretValues(glyphId: number, ppem?: number, coords?: number[]): readonly GdefCaretValue[] | null;
-  /** Item Variation Store delta for a VariationIndex device table (v1.3). Returns 0 when the store is absent. */
-  getVarDelta(outerIndex: number, innerIndex: number, coords: number[]): number;
-  /** Parsed caret records used when rebuilding a compact GDEF table. */
-  getLigatureCaretRecords(glyphId: number): readonly ParsedGdefCaretValue[] | null;
-  /** Parsed ItemVariationStore used when rebuilding a compact GDEF table. */
-  readonly itemVariationStore: ItemVariationStore | null;
-  /** GDEF version */
-  readonly majorVersion: number;
+  getGlyphClass(glyphId: number): number; // Returns the glyph classification (0=unclassified, 1=Base, 2=Ligature, 3=Mark, 4=Component)
+  getMarkAttachClass(glyphId: number): number; // Returns the MarkAttachmentClass (0=unclassified)
+  isMarkInSet(glyphId: number, setIndex: number): boolean; // MarkGlyphSets: whether the glyph is in the given set
+  readonly markGlyphSetCount: number; // Number of MarkGlyphSets, preserving lookup filtering-set indices.
+  getAttachmentPointIndices(glyphId: number): readonly number[]; // Contour point indices used by GPOS attachments for a glyph.
+  getLigatureCaretValues(glyphId: number, ppem?: number, coords?: number[]): readonly GdefCaretValue[] | null; // Resolved ligature caret values; format 2 retains its contour point index.
+  getVarDelta(outerIndex: number, innerIndex: number, coords: number[]): number; // Item Variation Store delta for a VariationIndex device table (v1.3). Returns 0 when the store is absent.
+  getLigatureCaretRecords(glyphId: number): readonly ParsedGdefCaretValue[] | null; // Parsed caret records used when rebuilding a compact GDEF table.
+  readonly itemVariationStore: ItemVariationStore | null; // Parsed ItemVariationStore used when rebuilding a compact GDEF table.
+  readonly majorVersion: number; // GDEF version
   readonly minorVersion: number;
 }
 ```
 
-### ParsedDevice
+### ParsedDevice (local to MathValueRecord)
 
 ```text
 // A Device or VariationIndex table parsed eagerly so it can be resolved at application time without the source reader.
 interface ParsedDevice {
-  /** true = VariationIndex (deltaFormat 0x8000), false = ppem-based Device */
-  isVariation: boolean;
-  /** VariationIndex: outer index / Device: startSize */
-  first: number;
-  /** VariationIndex: inner index / Device: endSize */
-  second: number;
-  /** Device only: 1=2-bit, 2=4-bit, 3=8-bit signed deltas */
-  deltaFormat: number;
-  /** Device only: packed delta words */
-  words: Uint16Array | null;
+  isVariation: boolean; // true = VariationIndex (deltaFormat 0x8000), false = ppem-based Device
+  first: number; // VariationIndex: outer index / Device: startSize
+  second: number; // VariationIndex: inner index / Device: endSize
+  deltaFormat: number; // Device only: 1=2-bit, 2=4-bit, 3=8-bit signed deltas
+  words: Uint16Array | null; // Device only: packed delta words
 }
 ```
 
-### BaseSubsetData
+### BaseSubsetData (local to BaseTable)
 
 ```text
 interface BaseSubsetData {
@@ -258,22 +217,22 @@ interface BaseSubsetData {
 }
 ```
 
-### BaseResolutionContext
+### BaseResolutionContext (local to BaseTable)
 
 ```text
 interface BaseResolutionContext {
   readonly ppem?: number;
   readonly unitsPerEm: number;
   readonly controlPointResolver?: {
-      getGlyphControlPoint(glyphId: number, pointIndex: number): {
-          x: number;
-          y: number;
-      };
+    getGlyphControlPoint(glyphId: number, pointIndex: number): {
+      x: number;
+      y: number;
+    };
   };
 }
 ```
 
-### JstfSubsetData
+### JstfSubsetData (local to JstfTable)
 
 ```text
 interface JstfSubsetData {
@@ -284,7 +243,7 @@ interface JstfSubsetData {
 }
 ```
 
-### JstfMaxTable
+### JstfMaxTable (local to JstfPriority)
 
 ```text
 // Executable GPOS lookups embedded in a JSTF JstfMax table.
@@ -293,7 +252,7 @@ interface JstfMaxTable {
 }
 ```
 
-### GdefCaretValue
+### GdefCaretValue (local to GdefTable)
 
 ```text
 interface GdefCaretValue {
@@ -304,7 +263,7 @@ interface GdefCaretValue {
 }
 ```
 
-### ParsedGdefCaretValue
+### ParsedGdefCaretValue (local to GdefTable)
 
 ```text
 interface ParsedGdefCaretValue {
@@ -315,7 +274,7 @@ interface ParsedGdefCaretValue {
 }
 ```
 
-### ItemVariationStore
+### ItemVariationStore (local to GdefTable)
 
 ```text
 interface ItemVariationStore {
@@ -325,7 +284,7 @@ interface ItemVariationStore {
 }
 ```
 
-### JstfSubsetScript
+### JstfSubsetScript (local to JstfSubsetData)
 
 ```text
 interface JstfSubsetScript {
@@ -335,26 +294,26 @@ interface JstfSubsetScript {
 }
 ```
 
-### GposDirection
+### GposDirection (local to JstfMaxTable)
 
 ```text
 // Text direction for positioning (logical order processing)
 type GposDirection = 'ltr' | 'rtl' | 'ttb';
 ```
 
-### GposAnchorPointResolver
+### GposAnchorPointResolver (local to JstfMaxTable)
 
 ```text
 // Resolves a grid-fitted TrueType contour point for Anchor format 2.
 interface GposAnchorPointResolver {
   getGposAnchorPoint(glyphId: number, pointIndex: number, ppem: number): {
-      x: number;
-      y: number;
+    x: number;
+    y: number;
   } | null;
 }
 ```
 
-### PositionAdjustment
+### PositionAdjustment (local to JstfMaxTable)
 
 ```text
 // GPOS table: OpenType glyph positioning Supports all Lookup Types (1-9), lookupFlag glyph filtering via GDEF and every context/chain-context subtable format (1, 2 and 3). Per-glyph position adjustment
@@ -366,20 +325,20 @@ interface PositionAdjustment {
 }
 ```
 
-### VariationRegion
+### VariationRegion (local to ItemVariationStore)
 
 ```text
 // Variation Common: shared IVS (ItemVariationStore) parsing code Used by hvar, mvar, and avar v2
 interface VariationRegion {
   axes: {
-      startCoord: number;
-      peakCoord: number;
-      endCoord: number;
+    startCoord: number;
+    peakCoord: number;
+    endCoord: number;
   }[];
 }
 ```
 
-### ItemVariationData
+### ItemVariationData (local to ItemVariationStore)
 
 ```text
 interface ItemVariationData {

@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "FDF and XFA data exchange"
-description: "Use parseFdf for standalone form data."
-package_version: "1.0.3"
+description: "parseFdf, writeFdf, validatePdfXfa and decodePdfXfaXml."
+package_version: "1.0.4"
 ---
 
 # FDF and XFA data exchange
 
-Use parseFdf for standalone form data. Supply a catalog containing the FDF entry to writeFdf. For XFA decode packet XML and validate the packet representation separately.
+Write standalone FDF with a catalog Map containing the FDF dictionary. Validate the PdfXfa object separately from decoding individual XML packet bytes.
 
-[Usage guide](../../advanced/forms.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Inspect forms, add annotations and apply redactions](../../advanced/forms.md)
 
 ## Runtime exports
 

@@ -1,3 +1,4 @@
+import type { RenderDocument } from '../types/render.js'
 import { getImageDimensions, normalizeImageData } from '../image/image-utils.js'
 import { NodeLocalFileResolver } from '../node-file-resolver.js'
 import { getNodeRuntimeBridge } from '../node-runtime-bridge.js'
@@ -33,6 +34,7 @@ class ResourceResolverState {
   readonly localImageData = new Map<string, Uint8Array>()
   readonly localImageIds = new Set<string>()
   readonly localImageIdsByPath = new Map<string, string>()
+  deferredImages?: (() => void)[]
   runtimeImageCounter = 0
   localImageCounter = 0
   readonly resolverViews = new Map<string, ResourceResolver>()
@@ -239,6 +241,48 @@ export class ResourceResolver {
     if (!this.state.runtimeImageSizes) this.state.runtimeImageSizes = {}
     this.state.runtimeImageSizes[imageId] = dims
     return dims
+  }
+
+  deferImage(load: () => void): void {
+    (this.state.deferredImages ??= []).push(load)
+  }
+
+  // A report and its children share this queue. Keep the fixed image boxes
+  // during layout, then populate their content and resource map together.
+  attachImages(doc: RenderDocument): void {
+    const pending = this.state.deferredImages
+    if (!pending) {
+      const images = this.buildMergedImages()
+      if (images) doc.images = images
+      return
+    }
+    const pages = doc.pages.slice()
+    const children = pages.map(page => page.children)
+    let next = 0
+    const resolve = () => {
+      while (next < pending.length) {
+        pending[next]!()
+        next++
+      }
+      const images = this.buildMergedImages()
+      Object.defineProperty(doc, 'images', { value: images, writable: true })
+      for (let i = 0; i < children.length; i++) {
+        Object.defineProperty(pages[i]!, 'children', { value: children[i], writable: true })
+      }
+      pending.length = 0
+      return images
+    }
+    Object.defineProperty(doc, 'images', {
+      enumerable: true, configurable: true, get: resolve,
+      set(images) { resolve(); doc.images = images },
+    })
+    for (let i = 0; i < children.length; i++) {
+      Object.defineProperty(pages[i]!, 'children', {
+        configurable: true,
+        get() { resolve(); return children[i]! },
+        set(nodes) { resolve(); pages[i]!.children = nodes },
+      })
+    }
   }
 
   /**

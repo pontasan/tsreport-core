@@ -2,7 +2,7 @@
 type: recipe
 title: "Paginate tables and parallel subreports"
 description: "Use linked details, automatic column widths, merged cells and nested page state."
-package_version: "1.0.3"
+package_version: "1.0.4"
 ---
 
 # Paginate tables and parallel subreports
@@ -11,9 +11,9 @@ Enable [flow](enable.md) at the root. Use ordinary [binding](../data/binding.md)
 
 * Place flow content in a body band. Fixed background, page header and column header cannot start flow content. Put explicit breaks in a separate band. At a shared y coordinate, give siblings disjoint x intervals. The next row follows the furthest sibling. `BandDef.keepWithNext: true` links consecutive detail bands within a record if they fit in a fresh column.
 * The parent owns physical page and column transitions. Child x offsets include the subreport element and child left margin. Each level owns groups and variables. Repeated group headers must leave positive printable space. Return values reach the immediate parent. The depth limit remains ten.
-* A record is charged to the page receiving its first content. If it moves before printing, recompute page and column sums there. Continuations must not increment counts again. Check restarted page numbers, horizontal columns, overlapping bottom reservations and final footers.
+* The engine assigns a record to the page receiving its first content. Verify page and column sums count each record once, including continuations. Check restarted page numbers, horizontal columns, overlapping bottom reservations and final footers.
 
-For one table over all main records, place this element in a once-only band, with a `default` measurer. Use rows such as `{ "name": "Pen", "amount": 5 }`.
+Insert this `TableElementDef` in `bands.summary.elements[]` with band height 0 and a `default` measurer. For `rows: [{ name: 'Pen', amount: 5 }]` expect `ItemAmountPen5` once.
 
 ```json
 {

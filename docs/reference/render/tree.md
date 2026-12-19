@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Document, page and drawable nodes"
-description: "Traverse groups in child order."
-package_version: "1.0.3"
+description: "RenderDocument, RenderPage, RenderNode and RenderGroup traversal."
+package_version: "1.0.4"
 ---
 
 # Document, page and drawable nodes
 
-Traverse groups in child order. Accumulate local offsets and transformations and track clipping. Fonts and images use exact IDs. A template element can generate multiple render nodes.
+Visit pages[i].children in order. Recurse through groups, accumulating offsets, transforms and clipping. One template element may produce multiple nodes.
 
-[Usage guide](../../advanced/nodes.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Draw without a template](../../advanced/nodes.md)
 
 ## Type-only exports
 
@@ -19,25 +19,18 @@ Traverse groups in child order. Accumulate local offsets and transformations and
 // Final output of the layout engine
 interface RenderDocument {
   pages: RenderPage[];
-  /** Bookmark list (for the PDF outline) */
-  bookmarks?: RenderBookmark[];
+  bookmarks?: RenderBookmark[]; // Bookmark list (for the PDF outline)
   /** Anchor name → { pageIndex, y } mapping (for hyperlink destinations) */
   anchors?: Map<string, {
-      pageIndex: number;
-      y: number;
+    pageIndex: number;
+    y: number;
   }>;
-  /** Image resources (imageId → base64/data URI string or binary) */
-  images?: Record<string, string | Uint8Array>;
-  /** Enable Tagged PDF */
-  tagged?: boolean;
-  /** Document language (BCP 47) */
-  lang?: string;
-  /** Maps custom structure type names used in tags to standard PDF structure types (emitted as the StructTreeRoot /RoleMap). */
-  roleMap?: Record<string, string>;
-  /** Structure namespace URIs (PDF 2.0 /Namespaces, ISO 32000-2 14.7.4). Tags reference one by index via StructureTag.namespaceIndex. */
-  structureNamespaces?: StructureNamespace[];
-  /** Indexes into PdfBackendOptions.embeddedFiles, in pronunciation match order. */
-  pronunciationLexiconFileIndexes?: number[];
+  images?: Record<string, string | Uint8Array>; // Image resources (imageId → base64/data URI string or binary)
+  tagged?: boolean; // Enable Tagged PDF
+  lang?: string; // Document language (BCP 47)
+  roleMap?: Record<string, string>; // Maps custom structure type names used in tags to standard PDF structure types (emitted as the StructTreeRoot /RoleMap).
+  structureNamespaces?: StructureNamespace[]; // Structure namespace URIs (PDF 2.0 /Namespaces, ISO 32000-2 14.7.4). Tags reference one by index via StructureTag.namespaceIndex.
+  pronunciationLexiconFileIndexes?: number[]; // Indexes into PdfBackendOptions.embeddedFiles, in pronunciation match order.
 }
 ```
 
@@ -46,17 +39,12 @@ interface RenderDocument {
 ```text
 // Render tree for one page
 interface RenderPage {
-  /** Page width (pt) */
-  width: number;
-  /** Page height (pt) */
-  height: number;
+  width: number; // Page width (pt)
+  height: number; // Page height (pt)
   children: RenderNode[];
-  /** Stable cache namespace for repeated Canvas rendering. Used only with revision. */
-  cacheKey?: string;
-  /** Increment whenever page content or referenced visual resources change. */
-  revision?: number;
-  /** PDF page transparency blending color space and group flags. */
-  transparencyGroup?: RenderPageTransparencyGroup;
+  cacheKey?: string; // Stable cache namespace for repeated Canvas rendering. Used only with revision.
+  revision?: number; // Increment whenever page content or referenced visual resources change.
+  transparencyGroup?: RenderPageTransparencyGroup; // PDF page transparency blending color space and group flags.
 }
 ```
 
@@ -78,63 +66,38 @@ type RenderNode = RenderGroup | RenderText | RenderLine | RenderRect | RenderEll
 // Group (composite) The only node type that has children. Represents bands, frames, clipping regions, etc.
 interface RenderGroup extends RenderTransparencyState {
   type: 'group';
-  /** X coordinate relative to parent (pt) */
-  x: number;
-  /** Y coordinate relative to parent (pt) */
-  y: number;
-  /** Width (pt) */
-  width: number;
-  /** Height (pt) */
-  height: number;
-  /** Stable cache namespace for this top-level group. Used only with revision. */
-  cacheKey?: string;
-  /** Increment whenever group content or referenced visual resources change. */
-  revision?: number;
-  /** Whether to clip children to the rectangular region */
-  clip?: boolean;
+  x: number; // X coordinate relative to parent (pt)
+  y: number; // Y coordinate relative to parent (pt)
+  width: number; // Width (pt)
+  height: number; // Height (pt)
+  cacheKey?: string; // Stable cache namespace for this top-level group. Used only with revision.
+  revision?: number; // Increment whenever group content or referenced visual resources change.
+  clip?: boolean; // Whether to clip children to the rectangular region
   clipPath?: {
-      commands: Uint8Array;
-      coords: Float32Array;
-      fillRule?: 'nonzero' | 'evenodd';
+    commands: Uint8Array;
+    coords: Float32Array;
+    fillRule?: 'nonzero' | 'evenodd';
   };
-  /** Opacity (0.0-1.0) */
   opacity?: number;
-  /** Blend mode applied while drawing this group */
-  blendMode?: BlendMode;
-  /** Nonstroking overprint flag applied while drawing this group */
-  overprintFill?: boolean;
-  /** Stroking overprint flag applied while drawing this group */
-  overprintStroke?: boolean;
-  /** PDF overprint mode */
-  overprintMode?: OverprintMode;
-  /** PDF color rendering intent (ExtGState /RI). */
-  renderingIntent?: RenderingIntent;
-  /** PDF optional content group (layer). */
-  optionalContent?: RenderOptionalContent;
-  /** Preserves the presence of a PDF transparency-group boundary even when /I and /K are both false. */
-  transparencyGroup?: boolean;
+  blendMode?: BlendMode; // Blend mode applied while drawing this group
+  overprintFill?: boolean; // Nonstroking overprint flag applied while drawing this group
+  overprintStroke?: boolean; // Stroking overprint flag applied while drawing this group
+  overprintMode?: OverprintMode; // PDF overprint mode
+  renderingIntent?: RenderingIntent; // PDF color rendering intent (ExtGState /RI).
+  optionalContent?: RenderOptionalContent; // PDF optional content group (layer).
+  transparencyGroup?: boolean; // Preserves the presence of a PDF transparency-group boundary even when /I and /K are both false.
   isolated?: boolean;
-  /** Knockout transparency group (PDF /Group /K). */
-  knockout?: boolean;
-  /** Soft mask applied while compositing this group (PDF ExtGState /SMask). */
-  softMask?: RenderSoftMask;
-  /** Device print-production parameters (PDF ExtGState /TR /BG /UCR /HT). */
-  deviceParams?: RenderDeviceParams;
-  /** Rotation angle (degrees) */
-  rotation?: number;
-  /** Rotation origin X (relative to the group, pt) */
-  rotationOriginX?: number;
-  /** Rotation origin Y (relative to the group, pt) */
-  rotationOriginY?: number;
-  /** Maps group-local top-down coordinates into its parent coordinate space. */
-  affineTransform?: [number, number, number, number, number, number];
-  /** Original PDF Form XObject boundary and dictionary metadata. */
-  pdfForm?: PdfFormXObjectDef;
+  knockout?: boolean; // Knockout transparency group (PDF /Group /K).
+  softMask?: RenderSoftMask; // Soft mask applied while compositing this group (PDF ExtGState /SMask).
+  deviceParams?: RenderDeviceParams; // Device print-production parameters (PDF ExtGState /TR /BG /UCR /HT).
+  rotation?: number; // Rotation angle (degrees)
+  rotationOriginX?: number; // Rotation origin X (relative to the group, pt)
+  rotationOriginY?: number; // Rotation origin Y (relative to the group, pt)
+  affineTransform?: [number, number, number, number, number, number]; // Maps group-local top-down coordinates into its parent coordinate space.
+  pdfForm?: PdfFormXObjectDef; // Original PDF Form XObject boundary and dictionary metadata.
   children: RenderNode[];
-  /** Hyperlink info */
-  link?: RenderLink;
-  /** Structure tag (for Tagged PDF) */
-  tag?: StructureTag;
+  link?: RenderLink; // Hyperlink info
+  tag?: StructureTag; // Structure tag (for Tagged PDF)
 }
 ```
 
@@ -142,8 +105,7 @@ interface RenderGroup extends RenderTransparencyState {
 
 ```text
 interface RenderOptions {
-  /** Scaling factor (default: 1.0 = actual size) */
-  scale?: number;
+  scale?: number; // Scaling factor (default: 1.0 = actual size)
 }
 ```
 
@@ -155,72 +117,59 @@ type RenderOptionalContent = OptionalContentDef;
 
 ## Referenced definitions (no direct import)
 
-### BlendMode
+### BlendMode (local to TextContentElement)
 
 ```text
 type BlendMode = 'normal' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten' | 'color-dodge' | 'color-burn' | 'hard-light' | 'soft-light' | 'difference' | 'exclusion' | 'hue' | 'saturation' | 'color' | 'luminosity';
 ```
 
-### OverprintMode
+### OverprintMode (local to TextContentElement)
 
 ```text
 type OverprintMode = 0 | 1;
 ```
 
-### RenderBookmark
+### RenderBookmark (local to RenderDocument)
 
 ```text
 interface RenderBookmark {
-  /** Bookmark label */
-  label: string;
-  /** Hierarchy level (1-6) */
-  level: number;
-  /** Page index (0-based) */
-  pageIndex: number;
-  /** Y coordinate within the page (pt) */
-  y: number;
+  label: string; // Bookmark label
+  level: number; // Hierarchy level (1-6)
+  pageIndex: number; // Page index (0-based)
+  y: number; // Y coordinate within the page (pt)
 }
 ```
 
-### RenderTransparencyState
+### RenderTransparencyState (local to RenderGroup)
 
 ```text
 // PDF transparent-imaging graphics-state flags shared by rendered objects.
 interface RenderTransparencyState {
   pdfPaint?: PdfFormPaintDef;
-  /** Interpret the current alpha constant and soft mask as shape values (/AIS). */
-  alphaIsShape?: boolean;
-  /** Treat all glyphs in one text object as a knockout unit (/TK). Default true. */
-  textKnockout?: boolean;
+  alphaIsShape?: boolean; // Interpret the current alpha constant and soft mask as shape values (/AIS).
+  textKnockout?: boolean; // Treat all glyphs in one text object as a knockout unit (/TK). Default true.
 }
 ```
 
-### RenderingIntent
+### RenderingIntent (local to RenderGroup)
 
 ```text
 // PDF color rendering intent (ISO 32000 §8.6.5.8, ExtGState /RI).
 type RenderingIntent = 'AbsoluteColorimetric' | 'RelativeColorimetric' | 'Saturation' | 'Perceptual';
 ```
 
-### RenderSoftMask
+### RenderSoftMask (local to RenderGroup)
 
 ```text
 interface RenderSoftMask {
   pdfSource?: FrameSoftMaskDef['pdfSource'];
-  /** Mask derived from the group's luminosity or alpha. */
-  type: 'luminosity' | 'alpha';
-  /** Blending color space of the soft-mask transparency group. */
-  colorSpace?: PdfProcessColorSpaceDef;
-  /** Isolation flag of the soft-mask transparency group. */
-  isolated?: boolean;
-  /** Knockout flag of the soft-mask transparency group. */
-  knockout?: boolean;
-  /** Backdrop color (DeviceRGB 0-1) for a luminosity mask outside the mask group's bounding box. PDF /SMask /BC. Default black (fully masked). */
-  backdrop?: [number, number, number];
-  /** Nodes whose composited luminosity/alpha define the mask. */
-  content: RenderNode[];
-  /** Optional /TR transfer function (PDF /SMask /TR) remapping the computed mask value (0..1) before it is applied. 'Identity' or absent means none. */
-  transferFunction?: 'Identity' | RenderTransferFunction;
+  type: 'luminosity' | 'alpha'; // Mask derived from the group's luminosity or alpha.
+  colorSpace?: PdfProcessColorSpaceDef; // Blending color space of the soft-mask transparency group.
+  isolated?: boolean; // Isolation flag of the soft-mask transparency group.
+  knockout?: boolean; // Knockout flag of the soft-mask transparency group.
+  backdrop?: [number, number, number]; // Backdrop color (DeviceRGB 0-1) for a luminosity mask outside the mask group's bounding box. PDF /SMask /BC. Default black (fully masked).
+  content: RenderNode[]; // Nodes whose composited luminosity/alpha define the mask.
+  transferFunction?: 'Identity' | RenderTransferFunction; // Optional /TR transfer function (PDF /SMask /TR) remapping the computed mask value (0..1) before it is applied. 'Identity' or absent means none.
 }
 ```
 

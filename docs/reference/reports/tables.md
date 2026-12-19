@@ -1,19 +1,21 @@
 ---
 type: reference
 title: "Lay out tables and crosstabs directly"
-description: "Both functions return RenderGroup."
-package_version: "1.0.3"
+description: "layoutTable, TableDef, TableLayoutContext, layoutCrosstab and CrosstabDef."
+package_version: "1.0.4"
 ---
 
 # Lay out tables and crosstabs directly
 
-Both functions return RenderGroup. Pass row objects and a measurement context. Use the report elements when the engine should paginate the result. TableDef and TableElementDef have distinct cell contracts.
+Each function returns one RenderGroup. Supply rows and a measurement context. Use TableElementDef or CrosstabElementDef in a template for pagination.
 
-[Usage guide](../../elements/table.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Repeat table rows and merge cells](../../elements/table.md)
 
 ## Runtime exports
 
 ### layoutTable
+
+Standalone cells accept strings. A direct `field.key` reads the detail row. Other expressions use `context.resolveExpression` when supplied. This resolver receives only the expression string. For callbacks and computed row values use a [template table](../../elements/table.md).
 
 ```text
 // Generates a RenderGroup from a table definition
@@ -33,16 +35,11 @@ function layoutCrosstab(def: CrosstabDef, x: number, y: number, rows: Record<str
 
 ```text
 interface TableDef {
-  /** Column definitions (list of widths) */
   columns: TableColumnDef[];
-  /** Header rows */
   headerRows?: TableRowDef[];
-  /** Detail rows (rendered for each data row) */
-  detailRows?: TableRowDef[];
-  /** Footer rows */
+  detailRows?: TableRowDef[]; // Detail rows (rendered for each data row)
   footerRows?: TableRowDef[];
-  /** Borders for the whole table */
-  border?: BorderDef;
+  border?: BorderDef; // Borders for the whole table
 }
 ```
 
@@ -52,10 +49,8 @@ interface TableDef {
 interface TableColumnDef {
   minWidth?: number;
   maxWidth?: number;
-  /** Column width (pt) */
-  width: number;
-  /** Default cell style for the column */
-  style?: TableCellStyleDef;
+  width: number; // Column width (pt)
+  style?: TableCellStyleDef; // Default cell style for the column
 }
 ```
 
@@ -63,8 +58,7 @@ interface TableColumnDef {
 
 ```text
 interface TableRowDef {
-  /** Row height (pt) */
-  height: number;
+  height: number; // Row height (pt)
   cells: TableCellDef[];
 }
 ```
@@ -73,16 +67,11 @@ interface TableRowDef {
 
 ```text
 interface TableCellDef extends TableCellStyleDef {
-  /** Cell content text */
   text?: string;
-  /** Expression (for data binding) */
-  expression?: string;
-  /** Number of columns to merge */
+  expression?: string; // Expression (for data binding)
   colSpan?: number;
-  /** Number of rows to merge */
   rowSpan?: number;
-  /** Child elements inside the cell (opaque to table-layout, handled via callbacks) */
-  elements?: unknown[];
+  elements?: unknown[]; // Child elements inside the cell (opaque to table-layout, handled via callbacks)
 }
 ```
 
@@ -90,58 +79,32 @@ interface TableCellDef extends TableCellStyleDef {
 
 ```text
 interface TableCellStyleDef {
-  /** Horizontal alignment */
   hAlign?: 'left' | 'center' | 'right';
-  /** Vertical alignment */
   vAlign?: 'top' | 'middle' | 'bottom';
-  /** Rotation */
   rotation?: 0 | 90 | 180 | 270;
-  /** Background color */
-  backcolor?: string;
-  /** Foreground color */
-  forecolor?: string;
-  /** Font ID */
+  backcolor?: string; // Background color
+  forecolor?: string; // Foreground color
   fontId?: string;
-  /** Font size (pt) */
-  fontSize?: number;
-  /** Bold */
+  fontSize?: number; // Font size (pt)
   bold?: boolean;
-  /** Italic */
   italic?: boolean;
-  /** Underline */
   underline?: boolean;
-  /** Strikethrough */
   strikethrough?: boolean;
-  /** Line spacing settings */
   lineSpacing?: LineSpacingDef;
-  /** Letter spacing (pt) */
-  letterSpacing?: number;
-  /** AAT trak track value for font-provided size-dependent tracking */
-  tracking?: number;
-  /** Word spacing (pt) */
-  wordSpacing?: number;
-  /** First line indent (pt) */
-  firstLineIndent?: number;
-  /** Left indent (pt) */
-  leftIndent?: number;
-  /** Right indent (pt) */
-  rightIndent?: number;
-  /** Text wrapping (default: true) */
-  wrap?: boolean;
-  /** Shrink to fit */
+  letterSpacing?: number; // Letter spacing (pt)
+  tracking?: number; // AAT trak track value for font-provided size-dependent tracking
+  wordSpacing?: number; // Word spacing (pt)
+  firstLineIndent?: number; // First line indent (pt)
+  leftIndent?: number; // Left indent (pt)
+  rightIndent?: number; // Right indent (pt)
+  wrap?: boolean; // Text wrapping (default: true)
   shrinkToFit?: boolean;
-  /** Minimum font size when shrinking (pt) */
-  minFontSize?: number;
-  /** Fit to width */
-  fitWidth?: boolean;
-  /** Outline the text */
-  outlineText?: boolean;
-  /** Padding (pt) */
-  padding?: number;
-  /** Per-cell borders */
-  border?: BorderDef;
-  /** Opacity (0.0 to 1.0) */
-  opacity?: number;
+  minFontSize?: number; // Minimum font size when shrinking (pt)
+  fitWidth?: boolean; // Fit to width
+  outlineText?: boolean; // Outline the text
+  padding?: number; // Padding (pt)
+  border?: BorderDef; // Per-cell borders
+  opacity?: number; // Opacity (0.0 to 1.0)
 }
 ```
 
@@ -149,22 +112,14 @@ interface TableCellStyleDef {
 
 ```text
 interface TableLayoutContext {
-  /** Share measured runs between row sizing and final placement within this table. */
-  reuseMeasurements?: boolean;
-  /** Callback that resolves text from row data */
-  resolveExpression?: (expression: string) => string;
-  /** Text measurer (for text wrapping; fallback when fontMap is not provided) */
-  measurer?: TextMeasurer;
-  /** Font ID → text measurer map (per-cell font support) */
-  fontMap?: Map<string, TextMeasurer>;
-  /** Page-break continuation: start index of data rows (0-based) */
-  startDataRow?: number;
-  /** Page-break continuation: maximum render height (pt). Rendering is cut off when exceeded */
-  maxHeight?: number;
-  /** Renders child elements inside a cell (injected by the engine) */
-  renderCellElements?: (elements: unknown[], cellWidth: number, cellHeight: number) => RenderNode[];
-  /** Measures the required height of child elements inside a cell (injected by the engine) */
-  measureCellElements?: (elements: unknown[], cellWidth: number) => number;
+  reuseMeasurements?: boolean; // Share measured runs between row sizing and final placement within this table.
+  resolveExpression?: (expression: string) => string; // Callback that resolves text from row data
+  measurer?: TextMeasurer; // Text measurer (for text wrapping; fallback when fontMap is not provided)
+  fontMap?: Map<string, TextMeasurer>; // Font ID → text measurer map (per-cell font support)
+  startDataRow?: number; // Page-break continuation: start index of data rows (0-based)
+  maxHeight?: number; // Page-break continuation: maximum render height (pt). Rendering is cut off when exceeded
+  renderCellElements?: (elements: unknown[], cellWidth: number, cellHeight: number) => RenderNode[]; // Renders child elements inside a cell (injected by the engine)
+  measureCellElements?: (elements: unknown[], cellWidth: number) => number; // Measures the required height of child elements inside a cell (injected by the engine)
 }
 ```
 
@@ -172,25 +127,15 @@ interface TableLayoutContext {
 
 ```text
 interface CrosstabDef {
-  /** Row group definitions */
-  rowGroups: CrosstabGroupDef[];
-  /** Column group definitions */
-  columnGroups: CrosstabGroupDef[];
-  /** Measure (aggregate cell) definitions */
-  measures: CrosstabMeasureDef[];
-  /** Row header width (pt, applied to each row group level) */
-  rowHeaderWidth?: number;
-  /** Column header height (pt, applied to each column group level) */
-  columnHeaderHeight?: number;
-  /** Data cell width (pt) */
-  cellWidth?: number;
-  /** Data cell height (pt) */
-  cellHeight?: number;
-  /** Borders */
-  border?: CrosstabBorderDef;
-  /** Show subtotals */
+  rowGroups: CrosstabGroupDef[]; // Row group definitions
+  columnGroups: CrosstabGroupDef[]; // Column group definitions
+  measures: CrosstabMeasureDef[]; // Measure (aggregate cell) definitions
+  rowHeaderWidth?: number; // Row header width (pt, applied to each row group level)
+  columnHeaderHeight?: number; // Column header height (pt, applied to each column group level)
+  cellWidth?: number; // Data cell width (pt)
+  cellHeight?: number; // Data cell height (pt)
+  border?: CrosstabBorderDef; // Borders
   showSubtotals?: boolean;
-  /** Show grand total */
   showGrandTotal?: boolean;
 }
 ```
@@ -199,10 +144,8 @@ interface CrosstabDef {
 
 ```text
 interface CrosstabGroupDef {
-  /** Group expression (field name) */
-  field: string;
-  /** Header text format */
-  headerFormat?: string;
+  field: string; // Group expression (field name)
+  headerFormat?: string; // Header text format
 }
 ```
 
@@ -210,12 +153,9 @@ interface CrosstabGroupDef {
 
 ```text
 interface CrosstabMeasureDef {
-  /** Field name to aggregate */
-  field: string;
-  /** Aggregation method */
-  calculation: 'sum' | 'count' | 'average' | 'min' | 'max';
-  /** Display format */
-  format?: string;
+  field: string; // Field name to aggregate
+  calculation: 'sum' | 'count' | 'average' | 'min' | 'max'; // Aggregation method
+  format?: string; // Display format
 }
 ```
 
@@ -223,14 +163,13 @@ interface CrosstabMeasureDef {
 
 ```text
 interface CrosstabLayoutContext {
-  /** Text measurer (for text wrapping) */
-  measurer?: TextMeasurer;
+  measurer?: TextMeasurer; // Text measurer (for text wrapping)
 }
 ```
 
 ## Referenced definitions (no direct import)
 
-### CrosstabBorderDef
+### CrosstabBorderDef (local to CrosstabDef)
 
 ```text
 interface CrosstabBorderDef {

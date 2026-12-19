@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Annotation variants and appearance geometry"
-description: "Select a subtype, target a page and provide its rectangle and subtype-specific data."
-package_version: "1.0.3"
+description: "PdfAnnotation union, subtype, pageIndex, rectangles and appearance data."
+package_version: "1.0.4"
 ---
 
 # Annotation variants and appearance geometry
 
-Select a subtype, target a page and provide its rectangle and subtype-specific data. Use the matching coordinate convention for points, quadrilaterals and appearance matrices.
+Choose a subtype before supplying its fields. Use a zero-based pageIndex and top-left report coordinates for the rectangle. Check each subtype for point, quad and appearance conventions.
 
-[Usage guide](../../advanced/forms.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Inspect forms, add annotations and apply redactions](../../advanced/forms.md)
 
 ## Type-only exports
 
@@ -82,8 +82,7 @@ type PdfAnnotationBorderStyle = 'solid' | 'dashed' | 'beveled' | 'inset' | 'unde
 ```text
 interface PdfAnnotationBorderEffect {
   style: 'cloudy';
-  /** Cloud intensity from 0 through 2 (PDF /BE /I). */
-  intensity: number;
+  intensity: number; // Cloud intensity from 0 through 2 (PDF /BE /I).
 }
 ```
 
@@ -103,43 +102,26 @@ type PdfCaretAnnotationSymbol = 'P' | 'None';
 
 ```text
 interface PdfAnnotationBase {
-  /** Zero-based page index containing the annotation. */
-  pageIndex: number;
-  /** Annotation rectangle in report top-left user coordinates. */
-  x: number;
+  pageIndex: number; // Zero-based page index containing the annotation.
+  x: number; // Annotation rectangle in report top-left user coordinates.
   y: number;
   width: number;
   height: number;
-  /** /Contents text. */
-  contents?: string;
-  /** /NM unique annotation name. */
-  name?: string;
-  /** /M modification date. */
-  modifiedDate?: Date;
-  /** /C RGB color as #RRGGBB. */
-  color?: string;
-  /** Border width (pt) for the /BS dictionary and generated appearance. Default 1. */
-  borderWidth?: number;
-  /** /BS /D dash array (pt); emits a dashed border style. */
-  dashArray?: number[];
-  /** Border style written to /BS /S and consumed by the generated appearance. */
-  borderStyle?: PdfAnnotationBorderStyle;
-  /** Border effect written to /BE and consumed by the generated appearance. */
-  borderEffect?: PdfAnnotationBorderEffect;
-  /** /CA constant opacity (0..1) applied when painting the annotation. */
-  opacity?: number;
-  /** Raw PDF annotation flags bitset. */
-  flags?: number;
-  /** Viewer-bound action retained and serialized but never executed. */
-  action?: PdfActionDef;
-  /** Annotation /Dest; mutually exclusive with action. */
-  destination?: PdfDestinationDef;
-  /** Annotation trigger actions written to /AA and never executed by core. */
-  additionalActions?: Record<string, PdfActionDef>;
-  /** PDF 2.0 annotation-level associated files written as indirect file specifications. */
-  associatedFiles?: PdfEmbeddedFile[];
-  /** Structure element /ID that owns this annotation through an OBJR. */
-  structureElementId?: string;
+  contents?: string; // /Contents text.
+  name?: string; // /NM unique annotation name.
+  modifiedDate?: Date; // /M modification date.
+  color?: string; // /C RGB color as #RRGGBB.
+  borderWidth?: number; // Border width (pt) for the /BS dictionary and generated appearance. Default 1.
+  dashArray?: number[]; // /BS /D dash array (pt); emits a dashed border style.
+  borderStyle?: PdfAnnotationBorderStyle; // Border style written to /BS /S and consumed by the generated appearance.
+  borderEffect?: PdfAnnotationBorderEffect; // Border effect written to /BE and consumed by the generated appearance.
+  opacity?: number; // /CA constant opacity (0..1) applied when painting the annotation.
+  flags?: number; // Raw PDF annotation flags bitset.
+  action?: PdfActionDef; // Viewer-bound action retained and serialized but never executed.
+  destination?: PdfDestinationDef; // Annotation /Dest; mutually exclusive with action.
+  additionalActions?: Record<string, PdfActionDef>; // Annotation trigger actions written to /AA and never executed by core.
+  associatedFiles?: PdfEmbeddedFile[]; // PDF 2.0 annotation-level associated files written as indirect file specifications.
+  structureElementId?: string; // Structure element /ID that owns this annotation through an OBJR.
 }
 ```
 
@@ -150,18 +132,12 @@ interface PdfAnnotationBase {
 interface PdfPreservedAnnotation extends PdfAnnotationBase {
   model: 'preserved';
   subtype: PdfAnnotationSubtype;
-  /** Entries not represented by PdfAnnotationBase or annotation relationships. */
-  entries: Record<string, PdfRawValueDef>;
-  /** /AP appearance dictionary. */
-  appearanceDictionary?: Record<string, PdfRawValueDef>;
-  /** /AS appearance state. */
-  appearanceState?: string;
-  /** Global index in PdfBackendOptions.annotations referenced by /Popup. */
-  popupIndex?: number;
-  /** Parent annotation index for a preserved Popup. */
-  parentIndex?: number;
-  /** Reply target annotation index written to /IRT. */
-  replyToIndex?: number;
+  entries: Record<string, PdfRawValueDef>; // Entries not represented by PdfAnnotationBase or annotation relationships.
+  appearanceDictionary?: Record<string, PdfRawValueDef>; // /AP appearance dictionary.
+  appearanceState?: string; // /AS appearance state.
+  popupIndex?: number; // Global index in PdfBackendOptions.annotations referenced by /Popup.
+  parentIndex?: number; // Parent annotation index for a preserved Popup.
+  replyToIndex?: number; // Reply target annotation index written to /IRT.
 }
 ```
 
@@ -189,10 +165,8 @@ interface PdfTextAnnotation extends PdfAnnotationBase {
 interface PdfFreeTextAnnotation extends PdfAnnotationBase {
   subtype: 'FreeText';
   defaultAppearance: string;
-  /** Font used by the generated normal appearance. Required for PDF/A output. */
-  fontId?: string;
-  /** Paragraph direction used by shaping and visual-order layout. */
-  direction?: 'ltr' | 'rtl' | 'auto';
+  fontId?: string; // Font used by the generated normal appearance. Required for PDF/A output.
+  direction?: 'ltr' | 'rtl' | 'auto'; // Paragraph direction used by shaping and visual-order layout.
   defaultStyle?: string;
   quadding?: 0 | 1 | 2;
 }
@@ -257,8 +231,7 @@ interface PdfPolygonAnnotation extends PdfAnnotationBase {
 interface PdfStampAnnotation extends PdfAnnotationBase {
   subtype: 'Stamp';
   icon?: PdfAnnotationStampIcon;
-  /** Font used to draw the stamp label. Required for PDF/A output. */
-  fontId?: string;
+  fontId?: string; // Font used to draw the stamp label. Required for PDF/A output.
 }
 ```
 
@@ -286,8 +259,7 @@ interface PdfInkAnnotation extends PdfAnnotationBase {
 ```text
 interface PdfPopupAnnotation extends PdfAnnotationBase {
   subtype: 'Popup';
-  /** Index in PdfBackendOptions.annotations of the parent markup annotation. */
-  parentIndex: number;
+  parentIndex: number; // Index in PdfBackendOptions.annotations of the parent markup annotation.
   open?: boolean;
 }
 ```
@@ -296,8 +268,7 @@ interface PdfPopupAnnotation extends PdfAnnotationBase {
 
 ```text
 interface PdfPrepressAppearance {
-  /** Appearance-state name used when AP/N contains alternate appearances. */
-  name: string;
+  name: string; // Appearance-state name used when AP/N contains alternate appearances.
   bbox: PdfPageBox;
   content: Uint8Array;
   matrix?: [number, number, number, number, number, number];
@@ -319,11 +290,9 @@ interface PdfPrinterMarkAppearance extends PdfPrepressAppearance {
 ```text
 interface PdfPrinterMarkAnnotation extends PdfAnnotationBase {
   subtype: 'PrinterMark';
-  /** Printer-mark kind such as ColorBar or RegistrationTarget. */
-  markName?: string;
+  markName?: string; // Printer-mark kind such as ColorBar or RegistrationTarget.
   appearances: PdfPrinterMarkAppearance[];
-  /** Required when more than one normal appearance is present. */
-  appearanceState?: string;
+  appearanceState?: string; // Required when more than one normal appearance is present.
 }
 ```
 
@@ -333,14 +302,10 @@ interface PdfPrinterMarkAnnotation extends PdfAnnotationBase {
 interface PdfTrapNetAnnotation extends PdfAnnotationBase {
   subtype: 'TrapNet';
   appearances: PdfPrepressAppearance[];
-  /** Required current trap-network appearance state. */
-  appearanceState: string;
-  /** Date-based invalidation and object-version invalidation are mutually exclusive. */
-  lastModified?: Date;
-  /** Generates Version and AnnotStates from the serialized page description. */
-  version?: 'page-description';
-  /** Font resource IDs replaced while producing the trap network. */
-  fontFauxingFontIds?: string[];
+  appearanceState: string; // Required current trap-network appearance state.
+  lastModified?: Date; // Date-based invalidation and object-version invalidation are mutually exclusive.
+  version?: 'page-description'; // Generates Version and AnnotStates from the serialized page description.
+  fontFauxingFontIds?: string[]; // Font resource IDs replaced while producing the trap network.
 }
 ```
 
@@ -369,21 +334,15 @@ interface PdfFileAttachmentAnnotation extends PdfAnnotationBase {
 // Redaction annotation (ISO 32000 §12.5.6.23): marks regions for removal.
 interface PdfRedactAnnotation extends PdfAnnotationBase {
   subtype: 'Redact';
-  /** /QuadPoints content regions to be redacted. */
-  quadPoints?: PdfAnnotationQuadPoints[];
-  /** /IC interior color filling the region after redaction, as #RRGGBB. */
-  interiorColor?: string;
-  /** /OverlayText drawn over the redacted region. */
-  overlayText?: string;
-  /** /DA default appearance content used to paint overlayText. Required with overlayText. */
-  defaultAppearance?: string;
-  /** /Repeat: repeat the overlay text to fill the region. */
-  repeatOverlay?: boolean;
-  /** /Q overlay-text quadding: 0 left-justified, 1 centered, 2 right-justified. */
-  overlayQuadding?: 0 | 1 | 2;
+  quadPoints?: PdfAnnotationQuadPoints[]; // /QuadPoints content regions to be redacted.
+  interiorColor?: string; // /IC interior color filling the region after redaction, as #RRGGBB.
+  overlayText?: string; // /OverlayText drawn over the redacted region.
+  defaultAppearance?: string; // /DA default appearance content used to paint overlayText. Required with overlayText.
+  repeatOverlay?: boolean; // /Repeat: repeat the overlay text to fill the region.
+  overlayQuadding?: 0 | 1 | 2; // /Q overlay-text quadding: 0 left-justified, 1 centered, 2 right-justified.
   /** /RO replacement Form XObject. Takes precedence over IC and text overlay entries when redaction is applied. */
   overlayAppearance?: Extract<PdfRawValueDef, {
-      kind: 'stream';
+    kind: 'stream';
   }>;
 }
 ```

@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Browser image preparation"
-description: "Import these three names from tsreport-core/browser."
-package_version: "1.0.3"
+description: "prepareBrowserPdfImageResources for PDF export with WebP or AVIF."
+package_version: "1.0.4"
 ---
 
 # Browser image preparation
 
-Import these three names from tsreport-core/browser. Await preparation before rendering. Preserve the returned image byte identities and use the paired decoder.
+Await preparation with the final PDF options. Keep the returned images and rasterImageDecoder together. Replacing byte arrays breaks identity-based lookup.
 
-[Usage guide](../../elements/images.md) · [Import rules](../lookup.md)
+[`tsreport-core/browser`](../lookup.md) · [Resolve and scale images](../../elements/images.md)
 
 ## Runtime exports
 

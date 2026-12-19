@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Files, portfolios and web capture"
-description: "Supply embedded files before referencing them in a collection."
-package_version: "1.0.3"
+description: "PdfEmbeddedFile, PdfCollection, folder hierarchy and Web Capture."
+package_version: "1.0.4"
 ---
 
 # Files, portfolios and web capture
 
-Supply embedded files before referencing them in a collection. Keep IDs, file names, sort keys and folder membership consistent. Web capture objects retain their own page and image references.
+Supply embeddedFiles before referencing names in a collection. Match schema keys to sort keys. Preserve folder membership and Web Capture page and image references.
 
-[Usage guide](../../advanced/catalog.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Build document navigation, metadata and logical structure](../../advanced/catalog.md)
 
 ## Type-only exports
 
@@ -17,28 +17,17 @@ Supply embedded files before referencing them in a collection. Keep IDs, file na
 
 ```text
 interface PdfEmbeddedFile {
-  /** Name used in the EmbeddedFiles name tree and as the file specification. */
-  name: string;
-  /** Embedded file bytes. */
-  data: Uint8Array;
-  /** Optional file description shown by PDF viewers. */
-  description?: string;
-  /** MIME type written as the EmbeddedFile stream /Subtype. */
-  mimeType?: string;
-  /** Creation timestamp written to the EmbeddedFile /Params dictionary. */
-  creationDate?: Date;
-  /** Modification timestamp written to the EmbeddedFile /Params dictionary. */
-  modificationDate?: Date;
-  /** 16-byte MD5 digest written to EmbeddedFile /Params /CheckSum. */
-  checksum?: Uint8Array;
-  /** Classic Mac file information written to EmbeddedFile /Params /Mac. */
-  mac?: PdfEmbeddedFileMacParameters;
-  /** Per-file collection item values keyed by PdfCollectionField.key. */
-  collectionItem?: Record<string, PdfCollectionItemValue>;
-  /** PDF 2.0 collection folder ID. The name-tree key is encoded as <ID>name. */
-  folderId?: number;
-  /** Associated-file relationship (PDF/A-3 and PDF 2.0 /AFRelationship). When set, the file is also referenced from the document catalog /AF array. */
-  relationship?: PdfAFRelationship;
+  name: string; // Name used in the EmbeddedFiles name tree and as the file specification.
+  data: Uint8Array; // Embedded file bytes.
+  description?: string; // Optional file description shown by PDF viewers.
+  mimeType?: string; // MIME type written as the EmbeddedFile stream /Subtype.
+  creationDate?: Date; // Creation timestamp written to the EmbeddedFile /Params dictionary.
+  modificationDate?: Date; // Modification timestamp written to the EmbeddedFile /Params dictionary.
+  checksum?: Uint8Array; // 16-byte MD5 digest written to EmbeddedFile /Params /CheckSum.
+  mac?: PdfEmbeddedFileMacParameters; // Classic Mac file information written to EmbeddedFile /Params /Mac.
+  collectionItem?: Record<string, PdfCollectionItemValue>; // Per-file collection item values keyed by PdfCollectionField.key.
+  folderId?: number; // PDF 2.0 collection folder ID. The name-tree key is encoded as <ID>name.
+  relationship?: PdfAFRelationship; // Associated-file relationship (PDF/A-3 and PDF 2.0 /AFRelationship). When set, the file is also referenced from the document catalog /AF array.
 }
 ```
 
@@ -46,12 +35,9 @@ interface PdfEmbeddedFile {
 
 ```text
 interface PdfEmbeddedFileMacParameters {
-  /** Mac file type byte string. */
-  subtype?: string;
-  /** Mac creator signature byte string. */
-  creator?: string;
-  /** Resource-fork bytes embedded as the /ResFork stream. */
-  resourceFork?: Uint8Array;
+  subtype?: string; // Mac file type byte string.
+  creator?: string; // Mac creator signature byte string.
+  resourceFork?: Uint8Array; // Resource-fork bytes embedded as the /ResFork stream.
 }
 ```
 
@@ -66,19 +52,13 @@ type PdfAFRelationship = 'Source' | 'Data' | 'Alternative' | 'Supplement' | 'Enc
 
 ```text
 interface PdfCollection {
-  /** Collection schema fields. */
-  schema?: PdfCollectionField[];
-  /** Initial embedded file name. */
-  initialDocument?: string;
-  /** Collection view mode: details, tile, or hidden. */
-  view?: PdfCollectionView;
-  /** PDF 2.0 navigator. Required when view is C. */
-  navigator?: PdfCollectionNavigator;
+  schema?: PdfCollectionField[]; // Collection schema fields.
+  initialDocument?: string; // Initial embedded file name.
+  view?: PdfCollectionView; // Collection view mode. C requires a navigator.
+  navigator?: PdfCollectionNavigator; // PDF 2.0 navigator. Required when view is C.
   colors?: PdfCollectionColors;
-  /** Collection sort dictionary. */
-  sort?: PdfCollectionSort;
-  /** Root of the PDF 2.0 folder hierarchy. */
-  folders?: PdfCollectionFolder;
+  sort?: PdfCollectionSort; // Collection sort dictionary.
+  folders?: PdfCollectionFolder; // Root of the PDF 2.0 folder hierarchy.
   split?: PdfCollectionSplit;
 }
 ```
@@ -87,17 +67,11 @@ interface PdfCollection {
 
 ```text
 interface PdfCollectionField {
-  /** Collection schema key used in /Schema and file /CI dictionaries. */
-  key: string;
-  /** Human-readable field name stored in /N. */
-  name: string;
-  /** PDF collection field subtype. */
-  subtype: PdfCollectionFieldSubtype;
-  /** Field order in the collection UI. */
-  order?: number;
-  /** Whether the field is visible. */
-  visible?: boolean;
-  /** Whether the field is editable. */
+  key: string; // Collection schema key used in /Schema and file /CI dictionaries.
+  name: string; // Human-readable field name stored in /N.
+  subtype: PdfCollectionFieldSubtype; // PDF collection field subtype.
+  order?: number; // Field order in the collection UI.
+  visible?: boolean; // Whether the field is visible.
   editable?: boolean;
 }
 ```
@@ -118,10 +92,8 @@ type PdfCollectionItemValue = string | number | Date | PdfCollectionSubitem;
 
 ```text
 interface PdfCollectionSubitem {
-  /** Actual collection value stored in /D. */
-  value: string | number | Date;
-  /** Optional prefix stored in /P. */
-  prefix?: string;
+  value: string | number | Date; // Actual collection value stored in /D.
+  prefix?: string; // Optional prefix stored in /P.
 }
 ```
 
@@ -129,10 +101,8 @@ interface PdfCollectionSubitem {
 
 ```text
 interface PdfCollectionSort {
-  /** Schema keys used as the sort keys. */
-  keys: string[];
-  /** Sort direction: single boolean for all keys or one boolean per key. */
-  ascending?: boolean | boolean[];
+  keys: string[]; // Schema keys used as the sort keys.
+  ascending?: boolean | boolean[]; // Sort direction: single boolean for all keys or one boolean per key.
 }
 ```
 
@@ -173,8 +143,7 @@ interface PdfCollectionSplit {
 
 ```text
 interface PdfCollectionNavigator {
-  /** Named layouts in preference order; the final entry must be D, T, or H. */
-  layouts: string[];
+  layouts: string[]; // Named layouts in preference order; the final entry must be D, T, or H.
 }
 ```
 
@@ -189,8 +158,7 @@ interface PdfCollectionFolder {
   creationDate?: Date;
   modificationDate?: Date;
   thumbnailImageId?: string;
-  /** Inclusive free-ID ranges. Valid only on the root folder. */
-  freeIdRanges?: Array<[number, number]>;
+  freeIdRanges?: Array<[number, number]>; // Inclusive free-ID ranges. Valid only on the root folder.
   children?: PdfCollectionFolder[];
 }
 ```
@@ -212,8 +180,7 @@ interface PdfWebCaptureSource {
   timestamp?: Date;
   expiresAt?: Date;
   submission?: 0 | 1 | 2;
-  /** Zero-based index in PdfWebCapture.commands. Valid only for page sets. */
-  commandIndex?: number;
+  commandIndex?: number; // Zero-based index in PdfWebCapture.commands. Valid only for page sets.
 }
 ```
 
@@ -304,15 +271,14 @@ interface PdfWebCapture {
 
 ## Referenced definitions (no direct import)
 
-### PdfWebCaptureContentSetBase
+### PdfWebCaptureContentSetBase (local to PdfWebCapturePageSet)
 
 ```text
 interface PdfWebCaptureContentSetBase {
   identifier: Uint8Array;
   objects: PdfWebCaptureContentObject[];
   sources: PdfWebCaptureSource | PdfWebCaptureSource[];
-  /** URL name-tree keys that resolve to this content set. */
-  urls: string[];
+  urls: string[]; // URL name-tree keys that resolve to this content set.
   contentType?: string;
   createdAt?: Date;
 }

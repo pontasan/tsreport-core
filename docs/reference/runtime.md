@@ -2,12 +2,12 @@
 type: catalog
 title: "Runtime API by task"
 description: "Find a value export and jump to its declaration by use case."
-package_version: "1.0.3"
+package_version: "1.0.4"
 ---
 
 # Runtime API by task
 
-Import from `tsreport-core` or its Node or browser entry. `PdfCanvasViewer`, `renderPageToPng` and `prepareBrowserPdfImageResources` require `tsreport-core/browser`. For type-only names use the [type index](types.md).
+Use a value import from `tsreport-core`. Check [entry requirements](lookup.md) for file access and image decoding. `PdfCanvasViewer`, `renderPageToPng` and `prepareBrowserPdfImageResources` require `tsreport-core/browser`. Use the [type index](types.md) for type-only names. The worker is a side-effect import.
 
 ## Report creation and layout
 

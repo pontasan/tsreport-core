@@ -276,7 +276,7 @@ function resolveTopLevelReference(references: ExpressionReferenceMap, name: stri
   return getOwnPropertyValue(references, name)
 }
 
-function resolveMemberReference(base: unknown, property: string): unknown {
+export function resolveMemberReference(base: unknown, property: string): unknown {
   if (isForbiddenMemberName(property)) {
     throw new ExpressionLanguageError('security', `Forbidden property name "${property}"`, 0)
   }

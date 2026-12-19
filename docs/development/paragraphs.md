@@ -2,23 +2,14 @@
 type: reference
 title: "Compose paragraphs and special inline text"
 description: "Control line breaks, Japanese spacing, vertical text, figures and footnotes."
-package_version: "1.0.3"
+package_version: "1.0.4"
 ---
 
 # Compose paragraphs and special inline text
 
 Use after [root opt-in](enable.md). Set `paragraph: {}` on a band or on `staticText` or immediate `textField`. Element settings replace the band settings. Keep `evaluationTime` omitted or `now` and rotation zero. Supply every font via `fontMap`. Use positive inner width. A horizontal paragraph can use zero minimum height.
 
-```text
-interface ParagraphDef {
-  orphans?: number
-  widows?: number
-  japanese?: boolean
-  hangingPunctuation?: boolean
-  float?: { side: 'left' | 'right', gap?: number, element: ImageDef | SvgElementDef | RectangleDef }
-  footnote?: BandDef
-}
-```
+Use `paragraph: { orphans: 2, widows: 2 }` as a starting point. See [ParagraphDef](../reference/template/structure.md) for the float and footnote shapes.
 
 * Ordinary horizontal paragraphs balance legal line breaks by minimizing squared unused widths including the final line. Explicit newlines separate paragraphs. Justification skips the last line of each. Special inline runs, tabs, vertical text, Japanese adjustment or a float use available space line by line.
 * `orphans` is the minimum number of lines before a split. `widows` is the minimum remaining after it. Both default to 2 and require positive integers. A move before the first line reevaluates page-dependent values. Impossible splits on a fresh area throw. Test exact-fit and one-line-over cases.

@@ -1,18 +1,33 @@
 ---
 type: guide
 title: "Resolve an API name and verify the build"
-description: "Choose a package entry point and distinguish runtime exports, type-only exports and nested shapes."
-package_version: "1.0.3"
+description: "Select a package entry, resolve a symbol and derive nested types without private imports."
+package_version: "1.0.4"
 ---
 
 # Resolve an API name and verify the build
 
-These contracts describe tsreport-core 1.0.3. Run `npm ls tsreport-core` in the consuming project before using the [version-specific APIs](../development/api.md). Use only the package entry points. Node.js 18+ supports ESM and CommonJS.
+Check `npm ls tsreport-core` in the consumer. The [version guide](../development/api.md) lists changes through 1.0.4. See [contracts](index.md) for signatures.
 
-* `tsreport-core` selects the host entry. `tsreport-core/node` installs the Node bridge for local files and Node-specific operations. Both expose 226 runtime values and 671 type-only names.
-* `tsreport-core/browser` adds three runtime exports (`PdfCanvasViewer`, `renderPageToPng`, `prepareBrowserPdfImageResources`) and two types (`BrowserPdfImageResources`, `BrowserPdfImagePreparationOptions`). This brings the browser entry to 229 runtime values and 673 type-only names. Browser exposure of a function does not supply Node filesystem access or external decoders.
-* `tsreport-core/pdf-image-worker` installs the viewer’s image decoder in a dedicated worker. It has no named exports. Use a [separate worker entry](../output/preview.md).
-* Search the [runtime list](runtime.md) for a value or the [type list](types.md) for a type-only import. For local search from the package root use `rg --no-ignore '^### ReportTemplate$' docs/reference`. Replace the name exactly. For a method search its owning class, e.g. [Font](fonts/face.md) or [PdfImporter](pdf/import.md).
-* Read the nearest section heading before importing. Runtime exports use a normal import. Type-only exports use `import type`. Referenced definitions describe fields, arguments or return values and cannot be imported directly. Declaration excerpts omit private, protected and internal class members and module qualifiers. A missing constructor in an excerpt does not imply a public constructor.
-* Follow `extends` and the discriminated union branch. A question mark means optional. For example, follow [TextFieldDef](template/text.md) to TextProperties and [ElementBase](template/elements.md). A template cell has its own local style shape. The exported [TableCellStyleDef](reports/tables.md) belongs to standalone table layout. Derive nested types as needed, e.g. `NonNullable<ReportTemplate['columns']>`.
-* Use the linked usage guide for runtime restrictions. Check generated code with the consuming application's TypeScript settings and [verify the output](../verify/checks.md). Validate JSON separately. A type assertion performs no runtime validation.
+| Entry | Use |
+| --- | --- |
+| `tsreport-core` | Shared exports. Node selects the Node bridge under the Node condition. |
+| `tsreport-core/node` | Same names with the Node bridge installed. Use for file paths and Node decoders. |
+| `tsreport-core/browser` | Shared names plus `PdfCanvasViewer`, `renderPageToPng`, `prepareBrowserPdfImageResources` and types `BrowserPdfImageResources` and `BrowserPdfImagePreparationOptions`. No Node filesystem. |
+| `tsreport-core/pdf-image-worker` | Side-effect import inside a [dedicated worker](../output/preview.md). No named exports. |
+
+1. Find the exact spelling in [values](runtime.md) or [types](types.md). For a method look up the class. From the installed package root run `rg --no-ignore '^### ReportTemplate( |$)' docs/reference` with the requested name.
+2. Check the section heading. Use `import` for runtime values and `import type` for type-only exports. Referenced definitions are local to a contract. Excerpts omit module qualifiers and nonpublic members. Use `Font.load`, `PdfImporter.open` and `parsePdf` for the three classes with private constructors.
+3. Follow `extends` and narrow unions by their tag. Required properties have no `?`. Type-check object literals with `satisfies`. Validate parsed JSON before layout.
+
+## Nested types
+
+`TableCellStyleDef` exported from the package belongs to [layoutTable](reports/tables.md). For a [template](template/elements.md) derive the type through its owner. `FontLoadOptions` in [font loading](fonts/metrics.md) is public. Its base in [container parsing](fonts/containers.md) is local. Use the [public LineSpacingDef](template/text.md) for template text.
+
+```ts
+import type { ReportTemplate, TableElementDef } from 'tsreport-core'
+
+export type Columns = NonNullable<ReportTemplate['columns']>
+export type TemplateCell = NonNullable<TableElementDef['detailRows']>[number]['cells'][number]
+export type TemplateColumnStyle = NonNullable<TableElementDef['columns'][number]['style']>
+```

@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Positioned text and shaped runs"
-description: "Read fontId and fontSize from the node."
-package_version: "1.0.3"
+description: "RenderText, RenderGlyphRun, advances, offsets and clusters."
+package_version: "1.0.4"
 ---
 
 # Positioned text and shaped runs
 
-Read fontId and fontSize from the node. Preserve glyph order, advances, offsets and clusters together. Regenerate layout after editing the string.
+Use the node’s fontId and fontSize. Preserve glyph order, advances, offsets and clusters together. Regenerate layout after editing source text.
 
-[Usage guide](../../fonts/measurement.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Measure, shape and subset text](../../fonts/measurement.md)
 
 ## Type-only exports
 
@@ -19,63 +19,39 @@ Read fontId and fontSize from the node. Preserve glyph order, advances, offsets 
 // Text drawing
 interface RenderText extends RenderTransparencyState {
   type: 'text';
-  /** X coordinate relative to parent (pt) */
-  x: number;
-  /** Y coordinate relative to parent (pt) */
-  y: number;
+  x: number; // X coordinate relative to parent (pt)
+  y: number; // Y coordinate relative to parent (pt)
   text: string;
-  /** Replacement text emitted through marked-content /ActualText. */
-  actualText?: string;
+  actualText?: string; // Replacement text emitted through marked-content /ActualText.
   fontId: string;
-  /** Font size (pt) */
-  fontSize: number;
-  /** Text color ("#RRGGBB") */
-  color: string;
+  fontSize: number; // Font size (pt)
+  color: string; // Text color ("#RRGGBB")
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
   strikethrough?: boolean;
-  /** Horizontal alignment (used when the renderer positions text within the width) */
-  hAlign?: 'left' | 'center' | 'right';
-  /** Text block width (pt, for alignment calculation) */
-  width?: number;
-  /** Extra letter spacing (pt, for justify distribution) */
-  letterSpacing?: number;
-  /** Horizontal text scale multiplier. Default is 1. */
-  horizontalScale?: number;
-  /** Explicit baseline offset from this text node's Y coordinate. */
-  baselineOffset?: number;
-  /** Variable Font axis values */
-  variation?: Record<string, number>;
-  /** Writing mode */
+  hAlign?: 'left' | 'center' | 'right'; // Horizontal alignment (used when the renderer positions text within the width)
+  width?: number; // Text block width (pt, for alignment calculation)
+  letterSpacing?: number; // Extra letter spacing (pt, for justify distribution)
+  horizontalScale?: number; // Horizontal text scale multiplier. Default is 1.
+  baselineOffset?: number; // Explicit baseline offset from this text node's Y coordinate.
+  variation?: Record<string, number>; // Variable Font axis values
   writingMode?: 'horizontal-tb' | 'vertical-rl' | 'vertical-lr';
-  /** Specify glyph IDs directly (bypasses cmap) — for math variant glyphs */
-  glyphIds?: number[];
-  /** Shaped glyph run produced by the layout engine (authoritative glyphs + positions) */
-  glyphRun?: RenderGlyphRun;
-  /** Whether to outline text (draw glyph paths) */
-  outlineText?: boolean;
-  /** PDF font program handling. Preview backends intentionally ignore this. */
-  pdfFontMode?: 'embedded' | 'reference';
+  glyphIds?: number[]; // Specify glyph IDs directly (bypasses cmap) — for math variant glyphs
+  glyphRun?: RenderGlyphRun; // Shaped glyph run produced by the layout engine (authoritative glyphs + positions)
+  outlineText?: boolean; // Whether to outline text (draw glyph paths)
+  pdfFontMode?: 'embedded' | 'reference'; // PDF font program handling. Preview backends intentionally ignore this.
   textPaintMode?: 'fill' | 'stroke' | 'fillStroke';
   textStrokeColor?: string;
   textStrokeWidth?: number;
-  /** Text direction */
   direction?: 'ltr' | 'rtl';
-  /** Blend mode applied while drawing this text */
-  blendMode?: BlendMode;
-  /** Nonstroking overprint flag applied while drawing this text */
-  overprintFill?: boolean;
-  /** Stroking overprint flag applied while drawing this text */
-  overprintStroke?: boolean;
-  /** PDF overprint mode */
-  overprintMode?: OverprintMode;
-  /** PDF color rendering intent (ExtGState /RI). */
-  renderingIntent?: RenderingIntent;
-  /** Hyperlink info */
-  link?: RenderLink;
-  /** Structure tag (for Tagged PDF) */
-  tag?: StructureTag;
+  blendMode?: BlendMode; // Blend mode applied while drawing this text
+  overprintFill?: boolean; // Nonstroking overprint flag applied while drawing this text
+  overprintStroke?: boolean; // Stroking overprint flag applied while drawing this text
+  overprintMode?: OverprintMode; // PDF overprint mode
+  renderingIntent?: RenderingIntent; // PDF color rendering intent (ExtGState /RI).
+  link?: RenderLink; // Hyperlink info
+  tag?: StructureTag; // Structure tag (for Tagged PDF)
 }
 ```
 
@@ -83,31 +59,21 @@ interface RenderText extends RenderTransparencyState {
 
 ```text
 interface RenderGlyphRun {
-  /** Shaped glyph IDs (post-GSUB: ligatures, vertical alternates, etc.) */
-  glyphIds: Uint16Array;
-  /** Per-glyph advance (pt), spacing included */
-  advances: Float64Array;
-  /** Per-glyph GPOS x placement offset (pt) */
-  xOffsets: Float64Array;
-  /** Per-glyph GPOS y placement offset (pt, positive = up) */
-  yOffsets: Float64Array;
-  /** Per-glyph count of source code points (ligatures cover more than 1) */
-  clusters: Uint16Array;
-  /** Per-glyph zero-based source code-point cluster start used for BiDi reordering. */
-  sourceClusters?: Uint32Array;
-  /** UAX #50 clockwise rotation in vertical layout (0 or 90 degrees). */
-  rotations?: Uint8Array;
-  /** Per-glyph horizontal outline scale used by AAT stretch postcompensation. */
-  xScales?: Float64Array;
-  /** Per-glyph vertical outline scale used by vertical AAT stretch postcompensation. */
-  yScales?: Float64Array;
+  glyphIds: Uint16Array; // Shaped glyph IDs (post-GSUB: ligatures, vertical alternates, etc.)
+  advances: Float64Array; // Per-glyph advance (pt), spacing included
+  xOffsets: Float64Array; // Per-glyph GPOS x placement offset (pt)
+  yOffsets: Float64Array; // Per-glyph GPOS y placement offset (pt, positive = up)
+  clusters: Uint16Array; // Per-glyph count of source code points (ligatures cover more than 1)
+  sourceClusters?: Uint32Array; // Per-glyph zero-based source code-point cluster start used for BiDi reordering.
+  rotations?: Uint8Array; // UAX #50 clockwise rotation in vertical layout (0 or 90 degrees).
+  xScales?: Float64Array; // Per-glyph horizontal outline scale used by AAT stretch postcompensation.
+  yScales?: Float64Array; // Per-glyph vertical outline scale used by vertical AAT stretch postcompensation.
   /** Per-glyph outline captured at an AAT ductile-axis value. */
   outlineOverrides?: ({
-      commands: Uint8Array;
-      coords: Float32Array;
+    commands: Uint8Array;
+    coords: Float32Array;
   } | null)[];
-  /** Non-zero IDs join contiguous glyphs that MERG requires to rasterize as one outline. */
-  mergeGroups?: Uint32Array;
+  mergeGroups?: Uint32Array; // Non-zero IDs join contiguous glyphs that MERG requires to rasterize as one outline.
 }
 ```
 

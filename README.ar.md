@@ -1245,7 +1245,7 @@ const template = {
 | `hAlign` | `'left'` \| `'center'` \| `'right'` | | الموضع الأفقي للصورة داخل الإطار (يؤثر على موضع الهامش مع `retainShape` وموضع القص مع `clip`/`realSize`). الافتراضي: `'left'` |
 | `vAlign` | `'top'` \| `'middle'` \| `'bottom'` | | الموضع الرأسي للصورة داخل الإطار. الافتراضي: `'top'` |
 | `onError` | `'error'` \| `'blank'` \| `'icon'` | | السلوك عندما يكون مصدر الصورة غير معرّف أو يفشل حلّه. `'error'` = رمي استثناء / `'blank'` = عدم رسم شيء / `'icon'` = رسم صندوق رمادي بديل بعلامة ×. الافتراضي: `'icon'` |
-| `lazy` | boolean | | موجود في تعريف النوع فقط؛ لا يشير إليه محرك التخطيط الحالي ولا تنفيذات المعرض (غير مشمول بالمواصفة) |
+| `lazy` | boolean | | تُحمل الصورة عند أول قراءة لصور المستند أو لمحتوى الصفحة. |
 | `rotation` | `0` \| `90` \| `180` \| `270` | | زاوية تدوير الصورة (بالدرجات) |
 | `affineTransform` | [number, number, number, number, number, number] | | طريقة بديلة لتحديد الوضع مباشرة كمصفوفة. `[a, b, c, d, e, f]` تحويل يمرّر صورة المربع الواحدي (0–1) عبر `x' = a·x + c·y + e` و`y' = b·x + d·y + f`؛ عند تعيينها يُتخطى حساب الوضع من `scaleMode`/`hAlign`/`vAlign`/`rotation`. يستخدمه استيراد PDF أساسًا للحفاظ على الوضع الأصلي |
 | `opacity` | number | | العتامة (0.0–1.0) |
@@ -1927,7 +1927,7 @@ fonts.math = math
 | الشكل | الوصف |
 | --- | --- |
 | string | اللغة المصغرة للتعبيرات. أمثلة: `'field.customer.name'`، و`'field.price * field.quantity'`، و`` '`Page ${PAGE_NUMBER} / ${TOTAL_PAGES}`' ``، و`'field.amount > 0 ? "OK" : "NG"'` |
-| ExpressionCallback | دالة TypeScript بالشكل `(field, vars, param, report) => unknown`. يوفر `report` (‏ReportContext) القيم `PAGE_NUMBER` (رقم الصفحة الحالي، يبدأ من 1)، و`COLUMN_NUMBER` (رقم العمود الحالي، يبدأ من 1)، و`REPORT_COUNT` (عدد السجلات المعالجة)، و`TOTAL_PAGES` (إجمالي عدد الصفحات؛ يصبح نهائيًا مع evaluationTime=report)، و`RETURN_VALUE` (موجود في تعريف النوع لكنه دائمًا undefined في التنفيذ الحالي — قيم إعادة التقارير الفرعية تُستقبل عبر `vars.*`)، و`format` (دوال التنسيق المدمجة)، و`formatters` (المُنسِّقات المخصصة المسجلة على القالب) |
+| ExpressionCallback | دالة TypeScript بالشكل `(field, vars, param, report) => unknown`. يوفر `report` (‏ReportContext) القيم `PAGE_NUMBER` (رقم الصفحة الحالي، يبدأ من 1)، و`COLUMN_NUMBER` (رقم العمود الحالي، يبدأ من 1)، و`REPORT_COUNT` (عدد السجلات المعالجة)، و`TOTAL_PAGES` (إجمالي عدد الصفحات؛ يصبح نهائيًا مع evaluationTime=report)، و`RETURN_VALUE` (يحدده مستدعي `evaluateExpression`. اقرأ نتائج التقارير الفرعية عبر `vars.*`)، و`format` (دوال التنسيق المدمجة)، و`formatters` (المُنسِّقات المخصصة المسجلة على القالب) |
 
 
 **`BorderDef`**
@@ -2182,8 +2182,7 @@ fonts.math = math
 | الخاصية | النوع / القيم المسموحة | مطلوب | الوصف |
 | --- | --- | --- | --- |
 | `condition` | Expression | ✓ | شرط التطبيق. عندما يكون صادقًا (truthy)، تتجاوز الخصائص أدناه النمط |
-| `fontFamily` / `fontSize` / `bold` / `italic` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | الأنواع نفسها كخصائص StyleDef المسماة بالأسماء ذاتها |  | القيم المتجاوَزة عند تحقق الشرط (والمعاني هي نفسها كخصائص StyleDef المقابلة) |
-| `underline` / `strikethrough` / `vAlign` / `opacity` | الأنواع نفسها كخصائص StyleDef المسماة بالأسماء ذاتها |  | مصرَّح بها في تعريف النوع، لكن التنفيذ الحالي لا يطبّق تجاوزاتها عند تحقق الشرط |
+| `fontFamily` / `fontSize` / `bold` / `italic` / `underline` / `strikethrough` / `vAlign` / `opacity` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | الأنواع نفسها كخصائص StyleDef المسماة بالأسماء ذاتها |  | القيم المتجاوَزة عند تحقق الشرط (والمعاني هي نفسها كخصائص StyleDef المقابلة) |
 
 ### أنواع لاستيراد PDF وميزات PDF المتقدمة
 

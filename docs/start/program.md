@@ -2,17 +2,17 @@
 type: tutorial
 title: "Build an invoice in TypeScript"
 description: "Use createReport, check glyphs and export a two-row invoice with a grand total."
-package_version: "1.0.3"
+package_version: "1.0.4"
 ---
 
 # Build an invoice in TypeScript
 
-Use Node.js 18+ and an ESM TypeScript project with Node types. Run `npm install --save-exact tsreport-core@1.0.3`. Put an embeddable Latin font at `body.ttf` in the working directory. Save the example as `invoice.mts` and run `npx tsc invoice.mts --module nodenext --target es2022 --strict && node invoice.mjs` with TypeScript and `@types/node` installed. Use a font covering the actual data when adapting this example.
+Node.js 18+, TypeScript and `@types/node`. Install `npm install --save-exact tsreport-core@1.0.4`. Supply an embeddable font covering the invoice text as `body.ttf`. Save as `invoice.mts` and run `npx tsc invoice.mts --module nodenext --target es2022 --strict && node invoice.mjs`.
 
 ```ts
 import { readFileSync, writeFileSync } from 'node:fs'
 import {
-  Font, TextMeasurer, createReport, renderToPdf, checkGlyphCoverage,
+  Font, TextMeasurer, createReport, renderToPdf, checkGlyphCoverage, preflight,
   getPdfPageCount, type ReportTemplate,
 } from 'tsreport-core'
 
@@ -46,12 +46,14 @@ const data = {
 const doc = createReport(template, data, { fontMap })
 const issues = checkGlyphCoverage(doc, fonts)
 if (issues.length) throw new Error(JSON.stringify(issues))
+const errors = preflight(doc, { fontMap, expectedText: ['InvoiceA1,200B300Total1,500'] })
+if (errors.length) throw new Error(JSON.stringify(errors))
 const pdf = renderToPdf(doc, { fonts })
 if (getPdfPageCount(pdf) !== 1) throw new Error('Expected one page')
 writeFileSync('invoice.pdf', pdf)
 ```
 
-Expect one page in `invoice.pdf` with `Invoice`, `A` and `1,200`, `B` and `300`, then `Total` and `1,500`. Both calls are synchronous. `createReport` returns a `RenderDocument`. Reuse the same font IDs and font instances for rendering.
+Expect one page in `invoice.pdf` with `Invoice`, `A` and `1,200`, `B` and `300`, then `Total` and `1,500`. `createReport` and `renderToPdf` are synchronous. Adapt the expected text to the data. Inspect any [preflight findings](../development/preflight.md) before export.
 
 To change the input, see [data binding](../data/binding.md) or [file loading](file.md). To verify the amounts, [inspect the render tree](../verify/checks.md). For screen output, [preview the same document](../output/preview.md).
 

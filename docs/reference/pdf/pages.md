@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Page options, labels, separations and conformance"
-description: "Use final page indices."
-package_version: "1.0.3"
+description: "PdfPageOptions, page boxes, PdfPageLabel, output intents and PDF profiles."
+package_version: "1.0.4"
 ---
 
 # Page options, labels, separations and conformance
 
-Use final page indices. Keep the paper boxes and orientation consistent with the render page. Provide the target ICC profile for print conversion.
+Index pageOptions by final zero-based page position. Boxes use PDF default user space. Imported page boxes use top-left coordinates. Supply the intended ICC profile for print conversion.
 
-[Usage guide](../../advanced/paint.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Check print colors, compositing and output profiles](../../advanced/paint.md)
 
 ## Type-only exports
 
@@ -36,14 +36,10 @@ type PdfPageLabelStyle = 'D' | 'R' | 'r' | 'A' | 'a';
 
 ```text
 interface PdfPageLabel {
-  /** Zero-based page index where this label range starts. */
-  pageIndex: number;
-  /** PDF page label style: decimal, uppercase/lowercase roman, uppercase/lowercase letters. */
-  style?: PdfPageLabelStyle;
-  /** Prefix prepended to generated page numbers. */
-  prefix?: string;
-  /** First number in this label range. */
-  start?: number;
+  pageIndex: number; // Zero-based page index where this label range starts.
+  style?: PdfPageLabelStyle; // PDF page label style: decimal, uppercase/lowercase roman, uppercase/lowercase letters.
+  prefix?: string; // Prefix prepended to generated page numbers.
+  start?: number; // First number in this label range.
 }
 ```
 
@@ -76,8 +72,7 @@ type PdfDeviceColorant = {
 ```text
 // Page-set relationship for composite/separation production pages.
 interface PdfSeparationInfo {
-  /** Zero-based indexes of every page representing the same document page. */
-  pages: number[];
+  pages: number[]; // Zero-based indexes of every page representing the same document page.
   deviceColorant: PdfDeviceColorant;
   colorSpace?: PdfSeparationColorSpaceDef | PdfDeviceNColorSpaceDef;
 }
@@ -93,44 +88,27 @@ type PdfPageTransparencyGroup = PageTransparencyGroupDef;
 
 ```text
 interface PdfPageOptions {
-  /** Page dictionary /CropBox in default user-space units. */
-  cropBox?: PdfPageBox;
-  /** Page dictionary /BleedBox in default user-space units. */
-  bleedBox?: PdfPageBox;
-  /** Page dictionary /TrimBox in default user-space units. */
-  trimBox?: PdfPageBox;
-  /** Page dictionary /ArtBox in default user-space units. */
-  artBox?: PdfPageBox;
-  /** Page dictionary /Rotate value. */
-  rotate?: PdfPageRotation;
-  /** Page dictionary /UserUnit value. */
-  userUnit?: number;
-  /** Annotation tab order. */
-  tabs?: 'R' | 'C' | 'S';
-  /** Presentation page duration in seconds. */
-  duration?: number;
-  /** Presentation transition dictionary. */
-  transition?: PdfPageTransitionDef;
-  /** Typed measurement viewports or raw viewport dictionaries retained verbatim. */
-  viewports?: (PdfMeasurementViewport | Record<string, PdfRawValueDef>)[];
-  /** Page additional-actions dictionary. Actions are retained, not executed. */
-  additionalActions?: Record<string, PdfRawValueDef>;
-  /** Typed page trigger actions. Actions are retained, not executed. */
-  additionalActionModels?: Record<string, PdfActionDef>;
+  cropBox?: PdfPageBox; // Page dictionary /CropBox in default user-space units.
+  bleedBox?: PdfPageBox; // Page dictionary /BleedBox in default user-space units.
+  trimBox?: PdfPageBox; // Page dictionary /TrimBox in default user-space units.
+  artBox?: PdfPageBox; // Page dictionary /ArtBox in default user-space units.
+  rotate?: PdfPageRotation; // Page dictionary /Rotate value.
+  userUnit?: number; // Page dictionary /UserUnit value.
+  tabs?: 'R' | 'C' | 'S'; // Annotation tab order.
+  duration?: number; // Presentation page duration in seconds.
+  transition?: PdfPageTransitionDef; // Presentation transition dictionary.
+  viewports?: (PdfMeasurementViewport | Record<string, PdfRawValueDef>)[]; // Typed measurement viewports or raw viewport dictionaries retained verbatim.
+  additionalActions?: Record<string, PdfRawValueDef>; // Page additional-actions dictionary. Actions are retained, not executed.
+  additionalActionModels?: Record<string, PdfActionDef>; // Typed page trigger actions. Actions are retained, not executed.
   /** Page metadata stream. */
   metadata?: Extract<PdfRawValueDef, {
-      kind: 'stream';
+    kind: 'stream';
   }>;
-  /** Page-piece dictionary. */
-  pieceInfo?: Record<string, PdfRawValueDef>;
-  /** Page modification date; required when pieceInfo is present. */
-  lastModified?: PdfRawValueDef;
-  /** Image resource ID emitted as the page dictionary /Thumb image XObject. */
-  thumbnailImageId?: string;
-  /** Separation-page relationship. Declaring it on one member applies it to the complete page set. */
-  separationInfo?: PdfSeparationInfo;
-  /** Page-level transparency group dictionary. */
-  transparencyGroup?: PdfPageTransparencyGroup;
+  pieceInfo?: Record<string, PdfRawValueDef>; // Page-piece dictionary.
+  lastModified?: PdfRawValueDef; // Page modification date; required when pieceInfo is present.
+  thumbnailImageId?: string; // Image resource ID emitted as the page dictionary /Thumb image XObject.
+  separationInfo?: PdfSeparationInfo; // Separation-page relationship. Declaring it on one member applies it to the complete page set.
+  transparencyGroup?: PdfPageTransparencyGroup; // Page-level transparency group dictionary.
 }
 ```
 
@@ -139,10 +117,8 @@ interface PdfPageOptions {
 ```text
 // ICC profile embedded by a PDF OutputIntent dictionary.
 interface PdfOutputIntentProfile {
-  /** Number of color components declared by the ICC profile stream. */
-  components: 1 | 3 | 4;
-  /** Complete ICC profile bytes. */
-  data: Uint8Array;
+  components: 1 | 3 | 4; // Number of color components declared by the ICC profile stream.
+  data: Uint8Array; // Complete ICC profile bytes.
 }
 ```
 
@@ -151,42 +127,36 @@ interface PdfOutputIntentProfile {
 ```text
 // Catalog OutputIntent dictionary (ISO 32000-2, 14.11.5).
 interface PdfOutputIntent {
-  /** Output-intent subtype name written as /S. */
-  subtype: string;
+  subtype: string; // Output-intent subtype name written as /S.
   outputCondition?: string;
   outputConditionIdentifier?: string;
   registryName?: string;
   info?: string;
-  /** Embedded destination ICC profile. */
-  destinationProfile?: PdfOutputIntentProfile;
-  /** Externally referenced destination profile dictionary. */
-  destinationProfileReference?: Record<string, PdfRawValueDef>;
+  destinationProfile?: PdfOutputIntentProfile; // Embedded destination ICC profile.
+  destinationProfileReference?: Record<string, PdfRawValueDef>; // Externally referenced destination profile dictionary.
 }
 ```
 
 ## Referenced definitions (no direct import)
 
-### PdfXConformance
+### PdfXConformance (local to PdfBackendOptions)
 
 ```text
 // PDF/X print conformance (PDF/X-1a:2003 = CMYK/spot only, PDF 1.4, no transparency)
 type PdfXConformance = 'PDF/X-1a';
 ```
 
-### PdfXOutputProfile
+### PdfXOutputProfile (local to PdfBackendOptions)
 
 ```text
 // CMYK destination profile and output-condition metadata for PDF/X-1a.
 interface PdfXOutputProfile {
-  /** Complete ICC output-profile bytes. The data color space must be CMYK. */
-  data: Uint8Array;
-  /** Registered or locally unique output-condition identifier. */
-  outputConditionIdentifier: string;
+  data: Uint8Array; // Complete ICC output-profile bytes. The data color space must be CMYK.
+  outputConditionIdentifier: string; // Registered or locally unique output-condition identifier.
   outputCondition?: string;
   registryName?: string;
   info?: string;
-  /** ICC rendering intent used for every RGB-to-CMYK conversion. */
-  renderingIntent?: IccRenderingIntent;
+  renderingIntent?: IccRenderingIntent; // ICC rendering intent used for every RGB-to-CMYK conversion.
 }
 ```
 

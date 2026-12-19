@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "SVG page backend"
-description: "Create one instance, render the complete document, then call getPages."
-package_version: "1.0.3"
+description: "SvgBackend, SvgBackendOptions and getPages."
+package_version: "1.0.4"
 ---
 
 # SVG page backend
 
-Create one instance, render the complete document, then call getPages. Supply fonts for glyph outlines. Use parseSvg for the opposite direction.
+Use render(doc, backend) then backend.getPages() for one SVG string per page. Supply fonts for glyph outlines. Use parseSvg to read SVG input.
 
-[Usage guide](../../output/preview.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Preview PDF bytes or render Canvas, PNG and SVG](../../output/preview.md)
 
 ## Runtime exports
 
@@ -19,8 +19,7 @@ Create one instance, render the complete document, then call getPages. Supply fo
 // SVG backend Produces one complete <svg> string per page; call getPages() after endDocument() (or after the last endPage() when driving pages manually).
 class SvgBackend implements RenderBackend {
   constructor(options?: SvgBackendOptions);
-  /** Complete <svg> document per page (available after the pages were ended) */
-  getPages(): string[];
+  getPages(): string[]; // Complete <svg> document per page (available after the pages were ended)
   beginDocument(): void;
   endDocument(): void;
   beginPage(width: number, height: number): void;
@@ -70,12 +69,9 @@ class SvgBackend implements RenderBackend {
 
 ```text
 interface SvgBackendOptions {
-  /** fontId → Font mapping (when specified, glyph outlines are drawn as paths) */
-  fonts?: Record<string, Font>;
-  /** Image resources (imageId → base64/data URI string or binary) */
-  images?: Record<string, string | Uint8Array>;
-  /** Page background color (null for no background fill, default: '#FFFFFF') */
-  background?: string | null;
+  fonts?: Record<string, Font>; // fontId → Font mapping (when specified, glyph outlines are drawn as paths)
+  images?: Record<string, string | Uint8Array>; // Image resources (imageId → base64/data URI string or binary)
+  background?: string | null; // Page background color (null for no background fill, default: '#FFFFFF')
 }
 ```
 

@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Hinting, bitmaps and rasterization"
-description: "Use the target pixels per em for hinted metrics and rasterization."
-package_version: "1.0.3"
+description: "TrueTypeHintingState, scan conversion and bitmap metrics."
+package_version: "1.0.4"
 ---
 
 # Hinting, bitmaps and rasterization
 
-Use the target pixels per em for hinted metrics and rasterization. Check for null on fonts without the requested data. Keep unhinted coordinates for vector output.
+Use font.rasterizeTrueTypeGlyph(glyphId, ppem) for a face or rasterizeTrueTypeHintingState for an existing state. Check nullable results. Keep unhinted coordinates for vector output.
 
-[Usage guide](../../advanced/font-files.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Inspect and convert font resources](../../advanced/font-files.md)
 
 ## Runtime exports
 
@@ -34,13 +34,11 @@ function usesTrueTypeDropoutControl(scanControl: number, ppem: number, transform
 ```text
 // Grid-fitted contour and phantom points used by the TrueType scan converter.
 interface TrueTypeHintingState {
-  /** Contour points in F26Dot6 device pixels. */
-  readonly x: readonly number[];
+  readonly x: readonly number[]; // Contour points in F26Dot6 device pixels.
   readonly y: readonly number[];
   readonly onCurve: readonly boolean[];
   readonly contourEnds: readonly number[];
-  /** Horizontal PP1/PP2 followed by vertical PP3/PP4, in F26Dot6 pixels. */
-  readonly phantomX: readonly number[];
+  readonly phantomX: readonly number[]; // Horizontal PP1/PP2 followed by vertical PP3/PP4, in F26Dot6 pixels.
   readonly phantomY: readonly number[];
   readonly advance: number;
   readonly scanControl: number;
@@ -56,13 +54,12 @@ interface TrueTypeHintingTransform {
   readonly horizontalPpem?: number;
   /** Post-hinting affine matrix in device space. */
   readonly matrix?: {
-      readonly xx: number;
-      readonly xy: number;
-      readonly yx: number;
-      readonly yy: number;
+    readonly xx: number;
+    readonly xy: number;
+    readonly yx: number;
+    readonly yy: number;
   };
-  /** Post-hinting device translation in pixels. */
-  readonly translateX?: number;
+  readonly translateX?: number; // Post-hinting device translation in pixels.
   readonly translateY?: number;
   readonly rotated?: boolean;
   readonly stretched?: boolean;
@@ -97,8 +94,8 @@ interface EbscTable {
   readonly strikes: EbscStrike[];
   /** Returns the substitute strike ppem for the given ppem @returns [substitutePpemX, substitutePpemY] or null */
   getSubstitutePpem(ppemX: number, ppemY: number): {
-      substitutePpemX: number;
-      substitutePpemY: number;
+    substitutePpemX: number;
+    substitutePpemY: number;
   } | null;
 }
 ```
@@ -121,52 +118,36 @@ interface EbscStrike {
 ```text
 // CFF hinting parameters extracted from the Private DICT
 interface CffHintParams {
-  /** Array of blue zone pairs (bottom, top) — positive alignment zones */
-  blueValues: number[];
-  /** Array of other blues pairs (bottom, top) — negative alignment zones */
-  otherBlues: number[];
-  /** Family blues (family version of blueValues) */
-  familyBlues: number[];
-  /** Family other blues (family version of otherBlues) */
-  familyOtherBlues: number[];
-  /** Scale factor for blue zone snapping (default: 0.039625) */
-  blueScale: number;
-  /** Blue zone shift value (default: 7) */
-  blueShift: number;
-  /** Blue zone fuzz value (default: 1) */
-  blueFuzz: number;
-  /** Standard horizontal stem width */
-  stdHW: number;
-  /** Standard vertical stem width */
-  stdVW: number;
-  /** List of horizontal stem snap values */
-  stemSnapH: number[];
-  /** List of vertical stem snap values */
-  stemSnapV: number[];
-  /** Force bold flag */
-  forceBold: boolean;
-  /** Language group (0 or 1) */
-  languageGroup: number;
+  blueValues: number[]; // Array of blue zone pairs (bottom, top) — positive alignment zones
+  otherBlues: number[]; // Array of other blues pairs (bottom, top) — negative alignment zones
+  familyBlues: number[]; // Family blues (family version of blueValues)
+  familyOtherBlues: number[]; // Family other blues (family version of otherBlues)
+  blueScale: number; // Scale factor for blue zone snapping (default: 0.039625)
+  blueShift: number; // Blue zone shift value (default: 7)
+  blueFuzz: number; // Blue zone fuzz value (default: 1)
+  stdHW: number; // Standard horizontal stem width
+  stdVW: number; // Standard vertical stem width
+  stemSnapH: number[]; // List of horizontal stem snap values
+  stemSnapV: number[]; // List of vertical stem snap values
+  forceBold: boolean; // Force bold flag
+  languageGroup: number; // Language group (0 or 1)
 }
 ```
 
 ## Referenced definitions (no direct import)
 
-### BitmapGlyphData
+### BitmapGlyphData (local to Font)
 
 ```text
 // Bitmap glyph data
 interface BitmapGlyphData {
-  /** Bitmap data (PNG for CBDT, raw bitmap for EBDT) */
-  readonly data: Uint8Array;
-  /** Image format number */
-  readonly format: number;
-  /** Metrics */
-  readonly metrics: BitmapMetrics;
+  readonly data: Uint8Array; // Bitmap data (PNG for CBDT, raw bitmap for EBDT)
+  readonly format: number; // Image format number
+  readonly metrics: BitmapMetrics; // Metrics
 }
 ```
 
-### SbitLineMetrics
+### SbitLineMetrics (local to EbscStrike)
 
 ```text
 // EBSC table: Embedded Bitmap Scaling Scaling map from requested ppem to an available strike ppem
@@ -186,7 +167,7 @@ interface SbitLineMetrics {
 }
 ```
 
-### BitmapMetrics
+### BitmapMetrics (local to BitmapGlyphData)
 
 ```text
 // Bitmap metrics

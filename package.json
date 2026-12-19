@@ -1,6 +1,6 @@
 {
   "name": "tsreport-core",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Pure TypeScript report engine: OpenType font parsing and shaping, band-based report layout, barcodes, SVG, and PDF rendering with embedded fonts - zero runtime dependencies",
   "homepage": "https://github.com/pontasan/tsreport-core#readme",
   "bugs": {
@@ -56,7 +56,8 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
-    "build": "tsup && tsc -p tsconfig.dts.json --declaration --emitDeclarationOnly --outDir dist",
+    "build": "tsup && tsc -p tsconfig.dts.json --declaration --emitDeclarationOnly --outDir dist && npm run test:types",
+    "test:types": "tsc --noEmit --strict --exactOptionalPropertyTypes --module nodenext --target es2022 tests/types/public-api.mts",
     "test": "vitest run",
     "benchmark:brotli": "node scripts/benchmark-brotli.mjs",
     "benchmark:renderer": "vite-node scripts/benchmark-rendering.ts",

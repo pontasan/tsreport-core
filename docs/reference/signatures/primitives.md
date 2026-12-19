@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Digest, key and signature primitives"
-description: "Use the exact algorithm and byte representation required by the surrounding format."
-package_version: "1.0.3"
+description: "Byte-level digest, key and signature functions."
+package_version: "1.0.4"
 ---
 
 # Digest, key and signature primitives
 
-Use the exact algorithm and byte representation required by the surrounding format. These primitives operate on bytes. Document signing and its byte ranges are handled by signPdf.
+Match each algorithm’s input and output byte representation. Use signPdf for document signing and PDF byte ranges.
 
-[Usage guide](../../advanced/signatures.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Verify document protection, timestamps and signatures](../../advanced/signatures.md)
 
 ## Runtime exports
 

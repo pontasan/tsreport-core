@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Page, band and data definitions"
-description: "Define page and bands."
-package_version: "1.0.3"
+description: "ReportTemplate, DataSource, PageSettings, BandDef, groups and variables."
+package_version: "1.0.4"
 ---
 
 # Page, band and data definitions
 
-Define page and bands. Detail sections repeat per row. Fields are declarations. Pass row values and parameters on the data object. In this version materialize parameter defaults in data.parameters before layout.
+Supply page and bands on the template and rows on the data object. Repeat details per row. Omitted parameters use defaultValue. Field definitions do not coerce values.
 
-[Usage guide](../../layout/bands.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Pages, columns and band order](../../layout/bands.md)
 
 See [flow layout](../../development/enable.md) for root settings and [paragraph composition](../../development/paragraphs.md) for text settings.
 
@@ -19,11 +19,10 @@ See [flow layout](../../development/enable.md) for root settings and [paragraph 
 
 ```text
 interface ReportTemplate {
-  /** Opt into live, parent-paginated subreports and paragraph bands for this report tree. */
-  layoutMode?: 'flow';
+  layoutMode?: 'flow'; // Opt into live, parent-paginated subreports and paragraph bands for this report tree.
   /** Resolve {{pages}} and {{page:anchor}} in flow paragraphs to a fixed point. */
   reflow?: {
-      maxPasses?: number;
+    maxPasses?: number;
   };
   name?: string;
   page: PageSettings;
@@ -34,16 +33,11 @@ interface ReportTemplate {
   variables?: VariableDef[];
   groups?: GroupDef[];
   bands: BandSet;
-  /** Custom formatters. Map of pattern name → format function */
-  formatters?: Record<string, (value: unknown) => string>;
-  /** Page break after the title band */
-  titleNewPage?: boolean;
-  /** Page break before the summary band */
-  summaryNewPage?: boolean;
-  /** Whether to draw pageHeader/pageFooter on the summary page when summaryNewPage is set (default: false) */
-  summaryWithPageHeaderAndFooter?: boolean;
-  /** Places the column footer right below the column content instead of at the bottom (default: false) */
-  floatColumnFooter?: boolean;
+  formatters?: Record<string, (value: unknown) => string>; // Custom formatters. Map of pattern name → format function
+  titleNewPage?: boolean; // Page break after the title band
+  summaryNewPage?: boolean; // Page break before the summary band
+  summaryWithPageHeaderAndFooter?: boolean; // Whether to draw pageHeader/pageFooter on the summary page when summaryNewPage is set (default: false)
+  floatColumnFooter?: boolean; // Places the column footer right below the column content instead of at the bottom (default: false)
 }
 ```
 
@@ -56,9 +50,9 @@ interface ParagraphDef {
   japanese?: boolean;
   hangingPunctuation?: boolean;
   float?: {
-      side: 'left' | 'right';
-      gap?: number;
-      element: ImageDef | SvgElementDef | RectangleDef;
+    side: 'left' | 'right';
+    gap?: number;
+    element: ImageDef | SvgElementDef | RectangleDef;
   };
   footnote?: BandDef;
 }
@@ -78,16 +72,12 @@ interface DataSource {
 
 ```text
 interface PageSettings {
-  /** Predefined size name: "A4", "B5", "Letter", etc. */
-  size?: string;
-  /** Custom width (pt) */
-  width?: number;
-  /** Custom height (pt) */
-  height?: number;
+  size?: string; // Predefined size name: "A4", "B5", "Letter", etc.
+  width?: number; // Custom width (pt)
+  height?: number; // Custom height (pt)
   orientation?: 'portrait' | 'landscape';
   margins?: Margins;
-  /** PDF page transparency blending color space and group flags. */
-  transparencyGroup?: PageTransparencyGroupDef;
+  transparencyGroup?: PageTransparencyGroupDef; // PDF page transparency blending color space and group flags.
 }
 ```
 
@@ -122,18 +112,12 @@ interface BandSet {
 
 ```text
 interface BandDef {
-  /** Paragraph settings inherited by text elements in this band. */
-  paragraph?: ParagraphDef;
-  /** Keep this band and the next detail band in the same column when they fit. */
-  keepWithNext?: boolean;
-  /** Minimum band height (pt) */
-  height: number;
-  /** If true, this band starts on a new page after a page break */
-  startNewPage?: boolean;
-  /** Spacing before the band (pt) */
-  spacingBefore?: number;
-  /** Spacing after the band (pt) */
-  spacingAfter?: number;
+  paragraph?: ParagraphDef; // Paragraph settings inherited by text elements in this band.
+  keepWithNext?: boolean; // Keep this band and the next detail band in the same column when they fit.
+  height: number; // Minimum band height (pt)
+  startNewPage?: boolean; // If true, this band starts on a new page after a page break
+  spacingBefore?: number; // Spacing before the band (pt)
+  spacingAfter?: number; // Spacing after the band (pt)
   splitType?: 'stretch' | 'prevent' | 'immediate';
   printWhenExpression?: Expression | null;
   elements?: ElementDef[];
@@ -161,8 +145,7 @@ interface GroupDef {
   name: string;
   expression: Expression;
   keepTogether?: boolean;
-  /** Minimum remaining height required to start the group (pt) */
-  minHeightToStartNewPage?: number;
+  minHeightToStartNewPage?: number; // Minimum remaining height required to start the group (pt)
   reprintHeaderOnEachPage?: boolean;
   resetPageNumber?: boolean;
   startNewPage?: boolean;
@@ -175,20 +158,18 @@ interface GroupDef {
 
 ## Referenced definitions (no direct import)
 
-### ColumnSettings
+### ColumnSettings (local to ReportTemplate)
 
 ```text
 interface ColumnSettings {
   count?: number;
-  /** Column width (pt) */
-  width?: number;
-  /** Spacing between columns (pt) */
-  spacing?: number;
+  width?: number; // Column width (pt)
+  spacing?: number; // Spacing between columns (pt)
   printOrder?: 'vertical' | 'horizontal';
 }
 ```
 
-### ParameterDef
+### ParameterDef (local to ReportTemplate)
 
 ```text
 interface ParameterDef {
@@ -198,7 +179,7 @@ interface ParameterDef {
 }
 ```
 
-### FieldDef
+### FieldDef (local to ReportTemplate)
 
 ```text
 interface FieldDef {
@@ -207,22 +188,18 @@ interface FieldDef {
 }
 ```
 
-### Margins
+### Margins (local to PageSettings)
 
 ```text
 interface Margins {
-  /** Top margin (pt) */
-  top: number;
-  /** Bottom margin (pt) */
-  bottom: number;
-  /** Left margin (pt) */
-  left: number;
-  /** Right margin (pt) */
-  right: number;
+  top: number; // Top margin (pt)
+  bottom: number; // Bottom margin (pt)
+  left: number; // Left margin (pt)
+  right: number; // Right margin (pt)
 }
 ```
 
-### PdfFormPaintDef
+### PdfFormPaintDef (local to ElementBase)
 
 ```text
 // PDF Form XObject dictionary entries that must survive import and re-output.
@@ -232,7 +209,7 @@ type PdfFormPaintDef = Array<{
 }>;
 ```
 
-### PdfSourceImageDef
+### PdfSourceImageDef (local to ImageDef)
 
 ```text
 // Native ICC JPEG or JPEG 2000 with a separately sampled mask.
@@ -244,13 +221,13 @@ interface PdfSourceImageDef {
   bitsPerComponent: number;
   colorSpace: PdfRawValueDef;
   softMask?: Extract<PdfRawValueDef, {
-      kind: 'stream';
+    kind: 'stream';
   }>;
   previewDigest: string;
 }
 ```
 
-### PdfFormScopeDef
+### PdfFormScopeDef (local to PdfFormXObjectDef)
 
 ```text
 interface PdfFormScopeDef {

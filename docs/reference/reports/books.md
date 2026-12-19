@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Combine parts and insert contents"
-description: "Pass each part its own data and options."
-package_version: "1.0.3"
+description: "createReportBook, combineReports and insertTableOfContents."
+package_version: "1.0.4"
 ---
 
 # Combine parts and insert contents
 
-Pass each part its own data and options. Select continuous numbering before layout. TOC generation reads bookmarks from a completed tree.
+Choose continuous numbering before layout. combineReports preserves printed numbers. Insert contents after bookmarks exist. Already printed numbers exclude prepended pages.
 
-[Usage guide](../../output/books.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Combine reports and build a table of contents](../../output/books.md)
 
 ## Runtime exports
 
@@ -48,7 +48,7 @@ function insertTableOfContents(doc: RenderDocument, pageSettings: {
 // A single report that makes up a report book
 interface ReportBookPart {
   template: ReportTemplate;
-  data: DataSource & Record<string, unknown>;
+  data: DataSource | (DataSource & Record<string, unknown>);
   options?: CreateReportOptions;
 }
 ```
@@ -65,26 +65,16 @@ interface ReportBookOptions {
 
 ```text
 interface TocOptions {
-  /** TOC title (default: "Table of Contents") */
-  title?: string;
-  /** Font ID for the title */
-  titleFontId?: string;
-  /** Title font size (default: 16) */
-  titleFontSize?: number;
-  /** Font ID for entries */
-  entryFontId?: string;
-  /** Entry font size (default: 9) */
-  entryFontSize?: number;
-  /** Whether to show page numbers (default: true) */
-  showPageNumbers?: boolean;
-  /** Whether to show dot leaders (default: true) */
-  showDotLeader?: boolean;
-  /** Indent per level in pt (default: 15) */
-  indentPerLevel?: number;
-  /** Spacing between entries in pt (default: 4) */
-  entrySpacing?: number;
-  /** Maximum level to display (default: 6) */
-  maxLevel?: number;
+  title?: string; // TOC title (default: "Table of Contents")
+  titleFontId?: string; // Font ID for the title
+  titleFontSize?: number; // Title font size (default: 16)
+  entryFontId?: string; // Font ID for entries
+  entryFontSize?: number; // Entry font size (default: 9)
+  showPageNumbers?: boolean; // Whether to show page numbers (default: true)
+  showDotLeader?: boolean; // Whether to show dot leaders (default: true)
+  indentPerLevel?: number; // Indent per level in pt (default: 15)
+  entrySpacing?: number; // Spacing between entries in pt (default: 4)
+  maxLevel?: number; // Maximum level to display (default: 6)
 }
 ```
 

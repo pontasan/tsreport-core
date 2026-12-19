@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Compose blocks, borders and barcodes"
-description: "Use flowLayout for already positioned RenderNode arrays."
-package_version: "1.0.3"
+description: "flowLayout, FlowBlock, renderBarcode, borders and backgrounds."
+package_version: "1.0.4"
 ---
 
 # Compose blocks, borders and barcodes
 
-Use flowLayout for already positioned RenderNode arrays. Set block-relative coordinates. appendBorderNodes mutates its first argument. Barcode dimensions and quiet space must be planned by the caller.
+flowLayout takes positioned RenderNode arrays in block-local coordinates. appendBorderNodes mutates its first argument. Reserve clear space around barcodes.
 
-[Usage guide](../../advanced/nodes.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Draw without a template](../../advanced/nodes.md)
 
 ## Runtime exports
 
@@ -65,12 +65,9 @@ interface BarcodeOptions {
 
 ```text
 interface FlowBlock {
-  /** Block height (pt) */
-  height: number;
-  /** Render nodes (coordinates relative to the block's top-left corner) */
-  children: RenderNode[];
-  /** true: do not split; move to the next page */
-  keepTogether?: boolean;
+  height: number; // Block height (pt)
+  children: RenderNode[]; // Render nodes (coordinates relative to the block's top-left corner)
+  keepTogether?: boolean; // true: do not split; move to the next page
 }
 ```
 

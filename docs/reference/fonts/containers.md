@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Font collections, subsets, WOFF and signatures"
-description: "Prefer the corresponding Font methods when starting with bytes."
-package_version: "1.0.3"
+description: "SFNT collections, WOFF, WOFF2, glyph remapping and resource signatures."
+package_version: "1.0.4"
 ---
 
 # Font collections, subsets, WOFF and signatures
 
-Prefer the corresponding Font methods when starting with bytes. Lower-level functions take decoded SFNT structures where indicated. Keep the glyph ID remap together with the subset.
+Start with Font.load for bytes. Low-level subset functions accept parsed structures. Retain the old-to-new glyph map. Sign the final resource after rebuilding collections.
 
-[Usage guide](../../advanced/font-files.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Inspect and convert font resources](../../advanced/font-files.md)
 
 ## Runtime exports
 
@@ -96,10 +96,8 @@ function selectWoffMetadataLanguage(elements: readonly WoffMetadataElement[], pr
 ```text
 // DSIG signature record
 interface DsigSignature {
-  /** Signature format (currently only 1) */
-  readonly format: number;
-  /** Signature binary data (PKCS#7 DER) */
-  readonly signature: Uint8Array;
+  readonly format: number; // Signature format (currently only 1)
+  readonly signature: Uint8Array; // Signature binary data (PKCS#7 DER)
 }
 ```
 
@@ -108,12 +106,9 @@ interface DsigSignature {
 ```text
 // DSIG table: digital signature Signature data for verifying font authenticity
 interface DsigTable {
-  /** Table version */
-  readonly version: number;
-  /** Flags */
-  readonly flags: number;
-  /** Signature records */
-  readonly signatures: readonly DsigSignature[];
+  readonly version: number; // Table version
+  readonly flags: number; // Flags
+  readonly signatures: readonly DsigSignature[]; // Signature records
 }
 ```
 
@@ -143,12 +138,9 @@ interface OpenTypeSigningOptions {
 ```text
 // Subset result (font binary + GID mapping)
 interface SubsetResult {
-  /** Subsetted font binary (SFNT-wrapped) */
-  buffer: ArrayBuffer;
-  /** Mapping from old GID to new GID */
-  oldToNewGlyphId: Map<number, number>;
-  /** CID-keyed CFF data (for PDF embedding, CFF fonts only) */
-  cidKeyedCff?: Uint8Array;
+  buffer: ArrayBuffer; // Subsetted font binary (SFNT-wrapped)
+  oldToNewGlyphId: Map<number, number>; // Mapping from old GID to new GID
+  cidKeyedCff?: Uint8Array; // CID-keyed CFF data (for PDF embedding, CFF fonts only)
 }
 ```
 
@@ -228,7 +220,7 @@ interface WoffMetadataElement {
 
 ## Referenced definitions (no direct import)
 
-### FontCollectionData
+### FontCollectionData (local to Font)
 
 ```text
 interface FontCollectionData {
@@ -238,53 +230,44 @@ interface FontCollectionData {
   readonly numFonts: number;
   readonly fontOffsets: Uint32Array;
   readonly signature: {
-      readonly tag: 'DSIG';
-      readonly offset: number;
-      readonly data: Uint8Array;
-      readonly table: DsigTable;
+    readonly tag: 'DSIG';
+    readonly offset: number;
+    readonly data: Uint8Array;
+    readonly table: DsigTable;
   } | null;
 }
 ```
 
-### ParseFontOptions
+### ParseFontOptions (local to FontLoadOptions)
 
 ```text
 type ParseFontOptions = FontLoadOptions;
 ```
 
-### SfntData
+### SfntData (local to verifyOpenTypeSignatures)
 
 ```text
 // Internal data structure of an SFNT font Tables are parsed lazily on first access
 interface SfntData {
-  /** Format type */
-  readonly format: FontFormat;
-  /** SFNT version (0x00010000=TrueType, 'OTTO'=CFF) */
-  readonly sfntVersion: number;
-  /** Table directory */
-  readonly tableDirectory: Map<string, TableDirectoryEntry>;
-  /** Reference to the source data buffer */
-  readonly buffer: ArrayBuffer;
-  /** Offset within the buffer (for TTC) */
-  readonly offsetInBuffer: number;
-  /** WOFF/WOFF2 container data, absent for raw sfnt fonts. */
-  readonly webFontContainer?: WebFontContainerData;
-  /** TTC/OTC resource metadata, including the collection-level signature. */
-  readonly collection?: FontCollectionData;
+  readonly format: FontFormat; // Format type
+  readonly sfntVersion: number; // SFNT version (0x00010000=TrueType, 'OTTO'=CFF)
+  readonly tableDirectory: Map<string, TableDirectoryEntry>; // Table directory
+  readonly buffer: ArrayBuffer; // Reference to the source data buffer
+  readonly offsetInBuffer: number; // Offset within the buffer (for TTC)
+  readonly webFontContainer?: WebFontContainerData; // WOFF/WOFF2 container data, absent for raw sfnt fonts.
+  readonly collection?: FontCollectionData; // TTC/OTC resource metadata, including the collection-level signature.
 }
 ```
 
-### FontLoadOptions (local shape)
+### FontLoadOptions (local to ParseFontOptions)
 
 This is the base of ParseFontOptions. Use [the exported FontLoadOptions](metrics.md) in application code.
 
 ```text
 // Font load options
 interface FontLoadOptions {
-  /** Font index for TTC/OTC (default: 0) */
-  fontIndex?: number;
-  /** Validate normative OpenType 1.9.1 constraints after decoding. */
-  conformance?: 'opentype-1.9.1';
+  fontIndex?: number; // Font index for TTC/OTC (default: 0)
+  conformance?: 'opentype-1.9.1'; // Validate normative OpenType 1.9.1 constraints after decoding.
 }
 ```
 

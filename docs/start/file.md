@@ -2,12 +2,12 @@
 type: tutorial
 title: "Load a .report file and JSON rows"
 description: "Use createReportFromFile in Node.js and control which local files the engine can read."
-package_version: "1.0.3"
+package_version: "1.0.4"
 ---
 
 # Load a .report file and JSON rows
 
-Use the [TypeScript setup](program.md) and `body.ttf`. Store the `ReportTemplate` directly as JSON without functions.
+Node only. Use the [TypeScript setup](program.md) and `body.ttf`. Save the two JSON files under the working directory. The first is a complete `ReportTemplate`, the second a `DataSource`. JSON cannot store callbacks.
 
 `reports/label.report`
 
@@ -42,6 +42,7 @@ const doc = createReportFromFile('reports/label.report', data, {
   fontMap: new Map([['default', new TextMeasurer(font)]]),
   resources: { fileRoot: resolve('reports') },
 })
+if (doc.pages.length !== 2) throw new Error('Expected two labels')
 writeFileSync('labels.pdf', renderToPdf(doc, { fonts: { default: font } }))
 ```
 

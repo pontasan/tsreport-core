@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Optional content and layer visibility"
-description: "For simple layers set optionalContent.name, visible and print."
-package_version: "1.0.3"
+description: "OptionalContentDef, groups, membership and visibility configurations."
+package_version: "1.0.4"
 ---
 
 # Optional content and layer visibility
 
-For simple layers set optionalContent.name, visible and print. For imported groups preserve IDs, membership and document configurations. Check both screen and print visibility.
+Set optionalContent.name, visible and print. Preserve group IDs, membership and configurations on import. Check view and print separately.
 
-[Usage guide](../../advanced/catalog.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Build document navigation, metadata and logical structure](../../advanced/catalog.md)
 
 ## Type-only exports
 
@@ -17,16 +17,11 @@ For simple layers set optionalContent.name, visible and print. For imported grou
 
 ```text
 interface OptionalContentDef {
-  /** Optional content group name shown by PDF viewers. */
-  name: string;
-  /** Initial view state. Default is true. */
-  visible?: boolean;
-  /** Initial print state. Default is visible. */
-  print?: boolean;
-  /** Original OCG or OCMD semantics retained from a PDF source. */
-  membership?: PdfOptionalContentGroupDef | PdfOptionalContentMembershipDef;
-  /** Catalog-level optional-content configurations shared by this membership. */
-  properties?: PdfOptionalContentPropertiesDef;
+  name: string; // Optional content group name shown by PDF viewers.
+  visible?: boolean; // Initial view state. Default is true.
+  print?: boolean; // Initial print state. Default is visible.
+  membership?: PdfOptionalContentGroupDef | PdfOptionalContentMembershipDef; // Original OCG or OCMD semantics retained from a PDF source.
+  properties?: PdfOptionalContentPropertiesDef; // Catalog-level optional-content configurations shared by this membership.
 }
 ```
 

@@ -70,11 +70,14 @@ describe.skipIf(!existsSync(BRAHMI))('vowel constraints (GSUB path)', () => {
     // [brm_A, uni25CC, brm_vowelAA] — glyph 227 is the dotted circle.
     expect(shape(BRAHMI, '\u{11005}\u{11038}', 'brah')).toEqual([10, 227, 61])
   })
-  it('inserts a dotted circle for Khudawadi A + vowel sign U (invalid)', () => {
-    expect(shape(KHUDAWADI, '\u{112B0}\u{112E5}', 'sind')).toEqual([22, 11, 75])
-  })
   it('leaves a well-formed Brahmi consonant + AA-sign untouched', () => {
     expect(shape(BRAHMI, '\u{11013}\u{11038}', 'brah')).toEqual([24, 61])
+  })
+})
+
+describe.skipIf(!existsSync(KHUDAWADI))('Khudawadi vowel constraints (GSUB path)', () => {
+  it('inserts a dotted circle for Khudawadi A + vowel sign U (invalid)', () => {
+    expect(shape(KHUDAWADI, '\u{112B0}\u{112E5}', 'sind')).toEqual([22, 11, 75])
   })
 })
 

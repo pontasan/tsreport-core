@@ -45,19 +45,19 @@ function createDefaultSubreportResolver(
   }
 }
 
-export function createReportFromFile(
+export function createReportFromFile<T extends DataSource>(
   templateFilePath: string,
-  dataSource: DataSource & Record<string, unknown>,
+  dataSource: T,
   fontMap?: FontMap,
 ): RenderDocument
-export function createReportFromFile(
+export function createReportFromFile<T extends DataSource>(
   templateFilePath: string,
-  dataSource: DataSource & Record<string, unknown>,
+  dataSource: T,
   options?: CreateReportOptions,
 ): RenderDocument
 export function createReportFromFile(
   templateFilePath: string,
-  dataSource: DataSource & Record<string, unknown>,
+  dataSource: DataSource,
   arg3?: FontMap | CreateReportOptions,
 ): RenderDocument {
   let fontMap: FontMap | undefined

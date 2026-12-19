@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Imported logical structure"
-description: "Traverse semantic children in structure order."
-package_version: "1.0.3"
+description: "ImportedStructureModel, semantic children and marked-content artifacts."
+package_version: "1.0.4"
 ---
 
 # Imported logical structure
 
-Traverse semantic children in structure order. Check actual text, artifacts, table relationships, ruby and mathematical roles separately from visual drawing order.
+Read importStructureModel() in logical order. Match artifacts separately with importMarkedContentArtifacts(). Compare actual text, table relationships, ruby and math roles with the intended structure.
 
-[Usage guide](../../advanced/catalog.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Build document navigation, metadata and logical structure](../../advanced/catalog.md)
 
 ## Type-only exports
 
@@ -18,45 +18,31 @@ Traverse semantic children in structure order. Check actual text, artifacts, tab
 ```text
 // One imported logical structure (Tagged PDF) element.
 interface ImportedStructureNode {
-  /** Structure type /S as written */
-  role: string;
-  /** Standard role after /RoleMap resolution (only when a mapping applies) */
-  mappedRole?: string;
-  /** Index into ImportedStructureModel.namespaces for the element's explicit /NS. */
-  namespaceIndex?: number;
-  /** Namespace index after RoleMapNS resolution, omitted for the default namespace. */
-  mappedNamespaceIndex?: number;
+  role: string; // Structure type /S as written
+  mappedRole?: string; // Standard role after /RoleMap resolution (only when a mapping applies)
+  namespaceIndex?: number; // Index into ImportedStructureModel.namespaces for the element's explicit /NS.
+  mappedNamespaceIndex?: number; // Namespace index after RoleMapNS resolution, omitted for the default namespace.
   alt?: string;
   actualText?: string;
-  /** Expanded form of an abbreviation (/E). */
-  expandedText?: string;
+  expandedText?: string; // Expanded form of an abbreviation (/E).
   phoneme?: string;
   phoneticAlphabet?: 'ipa' | 'x-sampa' | 'zh-Latn-pinyin' | 'zh-Latn-wadegile';
   lang?: string;
-  /** Human-readable title (/T). */
-  title?: string;
-  /** Table summary (/Summary), only on Table elements. */
-  summary?: string;
-  /** Element identifier (/ID). */
-  id?: string;
-  /** Exact /ID byte string used by Annex O structelem resolution. */
-  idBytes?: Uint8Array;
-  /** Deprecated StructElem /R revision, retained for interchange. */
-  revision?: number;
-  /** Expanded /A and /C attribute objects in effective array order. */
-  attributes?: ImportedStructureAttribute[];
-  /** Parsed /UserProperties entries. */
-  userProperties?: ImportedStructureUserProperty[];
+  title?: string; // Human-readable title (/T).
+  summary?: string; // Table summary (/Summary), only on Table elements.
+  id?: string; // Element identifier (/ID).
+  idBytes?: Uint8Array; // Exact /ID byte string used by Annex O structelem resolution.
+  revision?: number; // Deprecated StructElem /R revision, retained for interchange.
+  attributes?: ImportedStructureAttribute[]; // Expanded /A and /C attribute objects in effective array order.
+  userProperties?: ImportedStructureUserProperty[]; // Parsed /UserProperties entries.
   ruby?: ImportedRubyStructure;
   warichu?: ImportedWarichuStructure;
   mathml?: ImportedMathMlStructureNode;
   list?: ImportedListStructure;
   table?: ImportedTableStructure;
   artifact?: ImportedArtifactStructure;
-  /** Structure-element /AF files, decoded from their shared file specifications. */
-  associatedFiles?: ImportedEmbeddedFile[];
-  /** Indices into importEmbeddedFiles(), ready for Render StructureTag. */
-  associatedFileIndexes?: number[];
+  associatedFiles?: ImportedEmbeddedFile[]; // Structure-element /AF files, decoded from their shared file specifications.
+  associatedFileIndexes?: number[]; // Indices into importEmbeddedFiles(), ready for Render StructureTag.
   content: ImportedStructureContent[];
   children: ImportedStructureNode[];
 }
@@ -71,9 +57,9 @@ type ImportedStructureContent = {
   pageIndex: number;
   mcid: number;
   streamObject?: {
-      objectNumber: number;
-      generation: number;
-      structParents: number;
+    objectNumber: number;
+    generation: number;
+    structParents: number;
   };
 } | {
   kind: 'annotation';
@@ -220,8 +206,8 @@ interface ImportedMarkedContentArtifact extends ImportedArtifactStructure {
   actualText?: string;
   lang?: string;
   streamObject?: {
-      objectNumber: number;
-      generation: number;
+    objectNumber: number;
+    generation: number;
   };
 }
 ```

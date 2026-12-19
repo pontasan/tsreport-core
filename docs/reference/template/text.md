@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Styles, text and form controls"
-description: "Apply a named style to select the font and writing mode."
-package_version: "1.0.3"
+description: "StyleDef, StaticTextDef, TextFieldDef, FormFieldDef and shared text properties."
+package_version: "1.0.4"
 ---
 
 # Styles, text and form controls
 
-Apply a named style to select the font and writing mode. TextProperties describes element options. Check the guide for conditional properties that the released runtime ignores. Conditional styles ignore underline, strikethrough, vAlign and opacity in this release.
+Select typography via style. TextProperties holds shared element options. Conditional overrides apply in order. Explicit element colors take precedence.
 
-[Usage guide](../../elements/text.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Text and styles](../../elements/text.md)
 
 ## Type-only exports
 
@@ -21,39 +21,27 @@ interface StyleDef {
   parentStyle?: string;
   isDefault?: boolean;
   fontFamily?: string;
-  /** Font size (pt) */
-  fontSize?: number;
+  fontSize?: number; // Font size (pt)
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
   strikethrough?: boolean;
-  /** Foreground color ("#RRGGBB" or "#RRGGBBAA") */
-  forecolor?: string;
-  /** Background color */
-  backcolor?: string;
+  forecolor?: string; // Foreground color ("#RRGGBB" or "#RRGGBBAA")
+  backcolor?: string; // Background color
   hAlign?: 'left' | 'center' | 'right' | 'justify';
   vAlign?: 'top' | 'middle' | 'bottom';
-  /** Text rotation (degrees) */
-  rotation?: 0 | 90 | 180 | 270;
+  rotation?: 0 | 90 | 180 | 270; // Text rotation (degrees)
   padding?: Padding;
   border?: BorderDef;
-  /** Display mode */
   mode?: 'opaque' | 'transparent';
-  /** Opacity (0.0-1.0) */
   opacity?: number;
-  /** Variable Font axis values (e.g. { wght: 700, wdth: 75 }) */
-  variation?: Record<string, number>;
-  /** Writing mode */
+  variation?: Record<string, number>; // Variable Font axis values (e.g. { wght: 700, wdth: 75 })
   writingMode?: 'horizontal-tb' | 'vertical-rl' | 'vertical-lr';
   conditionalStyles?: ConditionalStyleDef[];
-  /** Text direction (ltr/rtl/auto) */
-  direction?: 'ltr' | 'rtl' | 'auto';
-  /** OpenType script tag used for shaping. */
-  openTypeScript?: string;
-  /** OpenType language-system tag used for shaping. */
-  openTypeLanguage?: string;
-  /** Global OpenType feature values; zero disables and type 3 uses one-based alternate indices. */
-  openTypeFeatures?: Record<string, number>;
+  direction?: 'ltr' | 'rtl' | 'auto'; // Text direction (ltr/rtl/auto)
+  openTypeScript?: string; // OpenType script tag used for shaping.
+  openTypeLanguage?: string; // OpenType language-system tag used for shaping.
+  openTypeFeatures?: Record<string, number>; // Global OpenType feature values; zero disables and type 3 uses one-based alternate indices.
 }
 ```
 
@@ -62,8 +50,7 @@ interface StyleDef {
 ```text
 interface LineSpacingDef {
   type: 'single' | '1.5' | 'double' | 'proportional' | 'fixed' | 'minimum';
-  /** Value for fixed/minimum/proportional */
-  value?: number;
+  value?: number; // Value for fixed/minimum/proportional
 }
 ```
 
@@ -71,14 +58,10 @@ interface LineSpacingDef {
 
 ```text
 interface Padding {
-  /** Top padding (pt) */
-  top?: number;
-  /** Bottom padding (pt) */
-  bottom?: number;
-  /** Left padding (pt) */
-  left?: number;
-  /** Right padding (pt) */
-  right?: number;
+  top?: number; // Top padding (pt)
+  bottom?: number; // Bottom padding (pt)
+  left?: number; // Left padding (pt)
+  right?: number; // Right padding (pt)
 }
 ```
 
@@ -86,8 +69,7 @@ interface Padding {
 
 ```text
 interface BorderDef {
-  /** Line width (pt) */
-  width?: number;
+  width?: number; // Line width (pt)
   color?: string;
   style?: 'solid' | 'dashed' | 'dotted';
   top?: BorderSideDef | null;
@@ -103,14 +85,10 @@ interface BorderDef {
 interface StaticTextDef extends ElementBase, TextProperties {
   type: 'staticText';
   text: string;
-  /** Replacement text from a PDF marked-content /ActualText property. */
-  actualText?: string;
-  /** Hyperlink */
+  actualText?: string; // Replacement text from a PDF marked-content /ActualText property.
   hyperlink?: HyperlinkDef;
-  /** Anchor name (destination for bookmarks/local links) */
-  anchorName?: string;
-  /** Bookmark hierarchy level (1-6, used for the PDF outline) */
-  bookmarkLevel?: number;
+  anchorName?: string; // Anchor name (destination for bookmarks/local links)
+  bookmarkLevel?: number; // Bookmark hierarchy level (1-6, used for the PDF outline)
 }
 ```
 
@@ -120,24 +98,15 @@ interface StaticTextDef extends ElementBase, TextProperties {
 interface FormFieldDef extends ElementBase, TextProperties {
   type: 'formField';
   fieldType: FormFieldType;
-  /** Fully qualified field name. Unique per document, except radio buttons that share a name form one exclusive group. */
-  fieldName: string;
-  /** Initial value (text/dropdown/listbox: selected value; expression-evaluated) */
-  value?: Expression;
-  /** Initial checked state (checkbox/radio; expression-evaluated) */
-  checked?: Expression;
-  /** On-state export value (checkbox/radio; default 'Yes'). Distinguishes radio buttons in a group. */
-  exportValue?: string;
-  /** Choices (dropdown/listbox) */
-  options?: FormFieldOption[];
-  /** Allow free text entry in addition to the choices (dropdown → combo) */
-  editable?: boolean;
-  /** Allow selecting multiple options (listbox) */
-  multiSelect?: boolean;
-  /** Button caption (pushbutton) */
-  caption?: string;
-  /** URI opened when the pushbutton is activated */
-  action?: string;
+  fieldName: string; // Fully qualified field name. Unique per document, except radio buttons that share a name form one exclusive group.
+  value?: Expression; // Initial value (text/dropdown/listbox: selected value; expression-evaluated)
+  checked?: Expression; // Initial checked state (checkbox/radio; expression-evaluated)
+  exportValue?: string; // On-state export value (checkbox/radio; default 'Yes'). Distinguishes radio buttons in a group.
+  options?: FormFieldOption[]; // Choices (dropdown/listbox)
+  editable?: boolean; // Allow free text entry in addition to the choices (dropdown → combo)
+  multiSelect?: boolean; // Allow selecting multiple options (listbox)
+  caption?: string; // Button caption (pushbutton)
+  action?: string; // URI opened when the pushbutton is activated
   multiline?: boolean;
   readOnly?: boolean;
   required?: boolean;
@@ -155,14 +124,11 @@ interface FormFieldDef extends ElementBase, TextProperties {
   sort?: boolean;
   commitOnSelectionChange?: boolean;
   radiosInUnison?: boolean;
-  /** Field /AA actions (K/F/V/C). Core preserves JavaScript but does not execute it. */
-  additionalActions?: Partial<Record<'K' | 'F' | 'V' | 'C', PdfActionDef>>;
+  additionalActions?: Partial<Record<'K' | 'F' | 'V' | 'C', PdfActionDef>>; // Field /AA actions (K/F/V/C). Core preserves JavaScript but does not execute it.
   calculationOrder?: number;
   maxLength?: number;
-  /** Border color (#RRGGBB; omit for no border) */
-  borderColor?: string;
-  /** Background color (#RRGGBB; omit for transparent) */
-  backgroundColor?: string;
+  borderColor?: string; // Border color (#RRGGBB; omit for no border)
+  backgroundColor?: string; // Background color (#RRGGBB; omit for transparent)
 }
 ```
 
@@ -178,38 +144,32 @@ interface TextFieldDef extends ElementBase, TextProperties {
   evaluationTime?: 'now' | 'band' | 'column' | 'page' | 'group' | 'report' | 'auto';
   evaluationGroup?: string;
   textTruncate?: 'none' | 'truncate' | 'ellipsisChar' | 'ellipsisWord';
-  /** Hyperlink */
   hyperlink?: HyperlinkDef;
-  /** Anchor name (destination for bookmarks/local links) */
-  anchorName?: string;
-  /** Bookmark hierarchy level (1-6, used for the PDF outline) */
-  bookmarkLevel?: number;
+  anchorName?: string; // Anchor name (destination for bookmarks/local links)
+  bookmarkLevel?: number; // Bookmark hierarchy level (1-6, used for the PDF outline)
 }
 ```
 
 ## Referenced definitions (no direct import)
 
-### LineSpacingDef (local shape)
+### LineSpacingDef (local to TextLayoutOptions)
 
-Used by the standalone [text layout options](../reports/text.md).
+Used by standalone [TextLayoutOptions](../reports/text.md). Import the public LineSpacingDef above for template text.
 
 ```text
 interface LineSpacingDef {
-  /** Line spacing mode */
-  type: 'single' | '1.5' | 'double' | 'proportional' | 'fixed' | 'minimum';
-  /** Value used for fixed/minimum/proportional */
-  value?: number;
+  type: 'single' | '1.5' | 'double' | 'proportional' | 'fixed' | 'minimum'; // Line spacing mode
+  value?: number; // Value used for fixed/minimum/proportional
 }
 ```
 
-### ConditionalStyleDef
+### ConditionalStyleDef (local to StyleDef)
 
 ```text
 interface ConditionalStyleDef {
   condition: Expression;
   fontFamily?: string;
-  /** Font size (pt) */
-  fontSize?: number;
+  fontSize?: number; // Font size (pt)
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
@@ -225,18 +185,17 @@ interface ConditionalStyleDef {
 }
 ```
 
-### BorderSideDef
+### BorderSideDef (local to BorderDef)
 
 ```text
 interface BorderSideDef {
-  /** Line width (pt) */
-  width: number;
+  width: number; // Line width (pt)
   color: string;
   style: 'solid' | 'dashed' | 'dotted';
 }
 ```
 
-### TextProperties
+### TextProperties (local to StaticTextDef)
 
 ```text
 // Paragraph properties common to text elements
@@ -245,89 +204,59 @@ interface TextProperties {
   markup?: 'none' | 'styled' | 'html';
   hAlign?: 'left' | 'center' | 'right' | 'justify';
   vAlign?: 'top' | 'middle' | 'bottom';
-  /** Text rotation (degrees: 0, 90, 180, 270) */
-  rotation?: 0 | 90 | 180 | 270;
-  /** Line spacing settings */
+  rotation?: 0 | 90 | 180 | 270; // Text rotation (degrees: 0, 90, 180, 270)
   lineSpacing?: LineSpacingDef;
-  /** Letter spacing (pt) */
-  letterSpacing?: number;
-  /** AAT trak track value for font-provided size-dependent tracking */
-  tracking?: number;
-  /** Word spacing (pt, extra width for space characters) */
-  wordSpacing?: number;
-  /** Horizontal text scale multiplier. Default is 1. */
-  horizontalScale?: number;
-  /** Explicit baseline offset from the element top. PDF import uses this to preserve the source text matrix. */
-  baselineOffset?: number;
-  /** First line indent (pt) */
-  firstLineIndent?: number;
-  /** Left indent (pt) */
-  leftIndent?: number;
-  /** Right indent (pt) */
-  rightIndent?: number;
-  /** Padding */
+  letterSpacing?: number; // Letter spacing (pt)
+  tracking?: number; // AAT trak track value for font-provided size-dependent tracking
+  wordSpacing?: number; // Word spacing (pt, extra width for space characters)
+  horizontalScale?: number; // Horizontal text scale multiplier. Default is 1.
+  baselineOffset?: number; // Explicit baseline offset from the element top. PDF import uses this to preserve the source text matrix.
+  firstLineIndent?: number; // First line indent (pt)
+  leftIndent?: number; // Left indent (pt)
+  rightIndent?: number; // Right indent (pt)
   padding?: Padding;
-  /** Text direction */
   direction?: 'ltr' | 'rtl' | 'auto';
-  /** OpenType script tag used for shaping. */
-  openTypeScript?: string;
-  /** OpenType language-system tag used for shaping. */
-  openTypeLanguage?: string;
-  /** Global OpenType feature values; zero disables and type 3 uses one-based alternate indices. */
-  openTypeFeatures?: Record<string, number>;
-  /** Auto-shrink text: reduce font size to fit within element width/height */
-  shrinkToFit?: boolean;
-  /** Minimum font size when shrinkToFit is set (pt, default: 4) */
-  minFontSize?: number;
-  /** Dynamically fit element width to text width */
-  fitWidth?: boolean;
-  /** Whether to outline text (convert to paths) (default: false) */
-  outlineText?: boolean;
-  /** PDF font program handling. `reference` emits a non-embedded system-font reference. */
-  pdfFontMode?: 'embedded' | 'reference';
-  /** PDF text paint semantics preserved on import. Defaults to fill. */
-  textPaintMode?: 'fill' | 'stroke' | 'fillStroke';
-  /** Stroking colour for stroke/fillStroke text. */
-  textStrokeColor?: string;
-  /** Text outline width in points. */
-  textStrokeWidth?: number;
-  /** Tab stop definitions */
+  openTypeScript?: string; // OpenType script tag used for shaping.
+  openTypeLanguage?: string; // OpenType language-system tag used for shaping.
+  openTypeFeatures?: Record<string, number>; // Global OpenType feature values; zero disables and type 3 uses one-based alternate indices.
+  shrinkToFit?: boolean; // Auto-shrink text: reduce font size to fit within element width/height
+  minFontSize?: number; // Minimum font size when shrinkToFit is set (pt, default: 4)
+  fitWidth?: boolean; // Dynamically fit element width to text width
+  outlineText?: boolean; // Whether to outline text (convert to paths) (default: false)
+  pdfFontMode?: 'embedded' | 'reference'; // PDF font program handling. `reference` emits a non-embedded system-font reference.
+  textPaintMode?: 'fill' | 'stroke' | 'fillStroke'; // PDF text paint semantics preserved on import. Defaults to fill.
+  textStrokeColor?: string; // Stroking colour for stroke/fillStroke text.
+  textStrokeWidth?: number; // Text outline width in points.
   tabStops?: TabStopDef[];
-  /** Default tab interval (pt). 40pt when unspecified */
-  tabStopWidth?: number;
-  /** Text wrapping (default: true — undefined means wrapping enabled) */
-  wrap?: boolean;
+  tabStopWidth?: number; // Default tab interval (pt). 40pt when unspecified
+  wrap?: boolean; // Text wrapping (default: true — undefined means wrapping enabled)
 }
 ```
 
-### FormFieldType
+### FormFieldType (local to FormFieldDef)
 
 ```text
 // Field type of a form field. Maps to the PDF /FT + flags.
 type FormFieldType = 'text' | 'checkbox' | 'radio' | 'pushbutton' | 'dropdown' | 'listbox' | 'signature';
 ```
 
-### FormFieldOption
+### FormFieldOption (local to FormFieldDef)
 
 ```text
 // One choice in a dropdown/listbox field.
 interface FormFieldOption {
-  /** Export value stored in the field's /V */
-  value: string;
-  /** Display label (defaults to `value`) */
-  label?: string;
+  value: string; // Export value stored in the field's /V
+  label?: string; // Display label (defaults to `value`)
 }
 ```
 
-### TabStopDef
+### TabStopDef (local to TextProperties)
 
 ```text
 // Tab stop definition
 interface TabStopDef {
-  /** Tab position (pt) */
-  position: number;
-  /** Tab alignment (default: left) */
-  alignment?: 'left' | 'center' | 'right';
+  position: number; // Tab position (pt)
+  alignment?: 'left' | 'center' | 'right'; // Tab alignment (default: left)
 }
 ```
 

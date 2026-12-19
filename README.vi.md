@@ -1245,7 +1245,7 @@ Dữ liệu mẫu:
 | `hAlign` | `'left'` \| `'center'` \| `'right'` | | Vị trí ngang của hình trong khung (ảnh hưởng cách đặt lề với `retainShape` và vị trí cắt với `clip`/`realSize`). Mặc định: `'left'` |
 | `vAlign` | `'top'` \| `'middle'` \| `'bottom'` | | Vị trí dọc của hình trong khung. Mặc định: `'top'` |
 | `onError` | `'error'` \| `'blank'` \| `'icon'` | | Hành vi khi nguồn hình không xác định hoặc phân giải thất bại. `'error'` = ném ngoại lệ / `'blank'` = không vẽ gì / `'icon'` = vẽ hộp giữ chỗ màu xám với dấu ×. Mặc định: `'icon'` |
-| `lazy` | boolean | | Chỉ tồn tại trong định nghĩa kiểu; engine bố cục và các renderer hiện tại không tham chiếu (không thuộc phạm vi đặc tả) |
+| `lazy` | boolean | | Tải ảnh khi truy cập lần đầu vào ảnh của tài liệu hoặc nội dung trang. |
 | `rotation` | `0` \| `90` \| `180` \| `270` | | Góc xoay hình (độ) |
 | `affineTransform` | [number, number, number, number, number, number] | | Cách chỉ định vị trí trực tiếp bằng ma trận. `[a, b, c, d, e, f]` là phép biến đổi ánh xạ hình vuông đơn vị (0–1) của hình qua `x' = a·x + c·y + e`, `y' = b·x + d·y + f`; khi được đặt, phép tính vị trí từ `scaleMode`/`hAlign`/`vAlign`/`rotation` bị bỏ qua. Chủ yếu dùng bởi tính năng nhập PDF để bảo toàn vị trí gốc |
 | `opacity` | number | | Độ mờ (0.0–1.0) |
@@ -1926,7 +1926,7 @@ Phần tử bình thường phủ đè lên bất cứ thứ gì đã vẽ bên 
 | Dạng | Mô tả |
 | --- | --- |
 | string | Ngôn ngữ nhỏ cho biểu thức. Ví dụ: `'field.customer.name'`, `'field.price * field.quantity'`, `` '`Page ${PAGE_NUMBER} / ${TOTAL_PAGES}`' ``, `'field.amount > 0 ? "OK" : "NG"'` |
-| ExpressionCallback | Một hàm TypeScript `(field, vars, param, report) => unknown`. `report` (ReportContext) cung cấp `PAGE_NUMBER` (số trang hiện tại, bắt đầu từ 1), `COLUMN_NUMBER` (số cột hiện tại, bắt đầu từ 1), `REPORT_COUNT` (số bản ghi đã xử lý), `TOTAL_PAGES` (tổng số trang; được chốt với evaluationTime=report), `RETURN_VALUE` (có trong định nghĩa kiểu nhưng luôn undefined trong hiện thực hiện tại — giá trị trả về của subreport được nhận qua `vars.*`), `format` (các hàm định dạng dựng sẵn), và `formatters` (các bộ định dạng tùy chỉnh đăng ký trên template) |
+| ExpressionCallback | Một hàm TypeScript `(field, vars, param, report) => unknown`. `report` (ReportContext) cung cấp `PAGE_NUMBER` (số trang hiện tại, bắt đầu từ 1), `COLUMN_NUMBER` (số cột hiện tại, bắt đầu từ 1), `REPORT_COUNT` (số bản ghi đã xử lý), `TOTAL_PAGES` (tổng số trang; được chốt với evaluationTime=report), `RETURN_VALUE` (do bên gọi `evaluateExpression` cung cấp. Đọc kết quả báo cáo con qua `vars.*`), `format` (các hàm định dạng dựng sẵn), và `formatters` (các bộ định dạng tùy chỉnh đăng ký trên template) |
 
 **`BorderDef`**
 | Thuộc tính | Kiểu / giá trị cho phép | Bắt buộc | Mô tả |
@@ -2180,8 +2180,7 @@ Style được định nghĩa trong mảng `styles` của template và được 
 | Thuộc tính | Kiểu / giá trị cho phép | Bắt buộc | Mô tả |
 | --- | --- | --- | --- |
 | `condition` | Expression | ✓ | Điều kiện áp dụng. Khi truthy, các thuộc tính bên dưới sẽ ghi đè style |
-| `fontFamily` / `fontSize` / `bold` / `italic` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | Cùng kiểu với các thuộc tính StyleDef trùng tên |  | Các giá trị được ghi đè khi điều kiện thỏa (ý nghĩa giống các thuộc tính StyleDef tương ứng) |
-| `underline` / `strikethrough` / `vAlign` / `opacity` | Cùng kiểu với các thuộc tính StyleDef trùng tên |  | Được khai báo trong định nghĩa kiểu, nhưng hiện thực hiện tại không áp dụng phần ghi đè của chúng khi điều kiện thỏa |
+| `fontFamily` / `fontSize` / `bold` / `italic` / `underline` / `strikethrough` / `vAlign` / `opacity` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | Cùng kiểu với các thuộc tính StyleDef trùng tên |  | Các giá trị được ghi đè khi điều kiện thỏa (ý nghĩa giống các thuộc tính StyleDef tương ứng) |
 
 ### Các kiểu dành cho nhập PDF và tính năng PDF nâng cao
 

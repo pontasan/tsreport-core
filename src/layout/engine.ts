@@ -21,7 +21,7 @@ import type {
 import { evaluateExpression, formatValue } from './expression.js'
 import { parseExpressionSource, type ExpressionAstNode } from '../expression-language.js'
 import { layoutText, type TextLayoutOptions, type LayoutLine } from './text-layout.js'
-import { fitColumns, tableCut, tableWindow } from './flow-table.js'
+import { fitColumns, pendingImageBoxes, tableCut, tableWindow } from './flow-table.js'
 import { composeInline } from './flow-inline.js'
 import { composeParagraphs } from './flow-paragraph.js'
 import { getBaseDirection } from './bidi.js'
@@ -32,7 +32,7 @@ import type { Font } from '../font.js'
 import { renderBarcode } from './barcode-renderer.js'
 import { parseMathLaTeX } from '../math/math-parser.js'
 import { layoutMathFormula } from '../math/math-layout.js'
-import { layoutTable, layoutTablePaged, type TableDef, type TableLayoutContext } from './table-layout.js'
+import { layoutTableRows, layoutTablePaged, type ReportTableContext } from './table-layout.js'
 import { layoutCrosstab, layoutCrosstabPaged, type CrosstabDef, type CrosstabLayoutContext } from './crosstab-layout.js'
 import { ResourceResolver, type ReportResources } from './resource-resolver.js'
 import { appendBorderNodes, buildBackgroundRect, lineStyleDash } from './decoration.js'
@@ -99,7 +99,7 @@ interface LegacyDataSourceImageFields {
 }
 
 export function mergeReportResources(
-  dataSource: DataSource & Record<string, unknown>,
+  dataSource: DataSource,
   explicitResources?: ReportResources,
 ): ReportResources | undefined {
   const legacy = dataSource as DataSource & LegacyDataSourceImageFields
@@ -143,19 +143,19 @@ export function mergeReportResources(
   return hasAny ? merged : undefined
 }
 
-export function createReport(
+export function createReport<T extends DataSource>(
   template: ReportTemplate,
-  dataSource: DataSource & Record<string, unknown>,
+  dataSource: T,
   fontMap?: FontMap,
 ): RenderDocument
-export function createReport(
+export function createReport<T extends DataSource>(
   template: ReportTemplate,
-  dataSource: DataSource & Record<string, unknown>,
+  dataSource: T,
   options?: CreateReportOptions,
 ): RenderDocument
 export function createReport(
   template: ReportTemplate,
-  dataSource: DataSource & Record<string, unknown>,
+  dataSource: DataSource,
   arg3?: FontMap | CreateReportOptions,
 ): RenderDocument {
   let fontMap: FontMap | undefined
@@ -172,7 +172,7 @@ export function createReport(
 
 function createRootLayoutEngine(
   template: ReportTemplate,
-  dataSource: DataSource & Record<string, unknown>,
+  dataSource: DataSource,
   fontMap: FontMap | undefined,
   options: CreateReportOptions | undefined,
 ): LayoutEngine {
@@ -198,7 +198,7 @@ function createRootLayoutEngine(
 /** A single report that makes up a report book */
 export interface ReportBookPart {
   template: ReportTemplate
-  data: DataSource & Record<string, unknown>
+  data: DataSource | (DataSource & Record<string, unknown>)
   options?: CreateReportOptions
 }
 
@@ -510,8 +510,9 @@ export class LayoutEngine {
   // inner=COLLATE + outer=NORMAL → master=NORMAL → COLLATE cancelled (inline)
   private masterFooterPosition: 'normal' | 'stackAtBottom' | 'forceAtBottom' = 'normal'
 
-  // For isPrintRepeatedValues: previous value tracking
-  private previousValues: Map<string, string> = new Map()
+  // One history per template field, including copies made for placement and callbacks.
+  private previousValues = new WeakMap<ElementDef, string>()
+  private fieldOrigins = new WeakMap<ElementDef, ElementDef>()
 
   private flowParent?: LayoutEngine
   // Bottom reservations belong to a physical page, even when a parallel
@@ -670,6 +671,17 @@ export class LayoutEngine {
   ) {
     this.template = template
     this.dataSource = dataSource
+    if (template.parameters?.length) {
+      const parameters = { ...dataSource.parameters }
+      for (const definition of template.parameters) {
+        if (definition.defaultValue !== undefined && !Object.prototype.hasOwnProperty.call(parameters, definition.name)) {
+          Object.defineProperty(parameters, definition.name, {
+            value: definition.defaultValue, enumerable: true, writable: true, configurable: true,
+          })
+        }
+      }
+      this.dataSource = { ...dataSource, parameters }
+    }
     this.fontMap = fontMap
     this.reportResources = reportResources
     this.resourceResolver = resourceResolver
@@ -923,7 +935,7 @@ export class LayoutEngine {
     const doc: RenderDocument = { pages: this.pages }
     if (this.bookmarks.length > 0) doc.bookmarks = this.bookmarks
     if (this.anchors.size > 0) doc.anchors = this.anchors
-    this.mergeDocImages(doc)
+    this.resourceResolver.attachImages(doc)
     return doc
   }
 
@@ -1180,6 +1192,7 @@ export class LayoutEngine {
   }
 
   private flowBandHeight(band: BandDef): number {
+    band = this.compactBand(band, false)
     let bottom = band.height
     for (const raw of band.elements ?? []) {
       const elem = this.resolveElementForRender(raw)
@@ -1191,7 +1204,84 @@ export class LayoutEngine {
     return bottom + (band.spacingBefore ?? 0) + (band.spacingAfter ?? 0)
   }
 
+  private trackFieldOrigin(source: ElementDef, copy: ElementDef): ElementDef {
+    if (source !== copy && copy.isPrintRepeatedValues === false) {
+      this.fieldOrigins.set(copy, this.fieldOrigins.get(source) ?? source)
+    }
+    return copy
+  }
+
+  // Remove blank strips before testing page fit. Deferred text retains its box
+  // until its evaluation boundary.
+  private compactBand(band: BandDef, placing: boolean): BandDef {
+    const elements = band.elements
+    if (!elements?.some(removesBlankLine)) return band
+
+    const visible: ElementDef[] = []
+    const gaps: { top: number; bottom: number }[] = []
+    for (const source of elements) {
+      const elem = this.resolveElementForRender(source)
+      const box = elem ?? source
+      let blank = !elem
+      if (elem?.isRemoveLineWhenBlank) {
+        if (elem.type === 'staticText') blank = elem.text === ''
+        if (elem.type === 'textField' && (!elem.evaluationTime || elem.evaluationTime === 'now')) {
+          const text = this.resolveTextFieldText(elem, this.evalExpr(elem.expression))
+          const key = this.fieldOrigins.get(elem) ?? elem
+          blank = text === '' || (elem.isPrintRepeatedValues === false && this.previousValues.get(key) === text)
+          if (blank && placing && elem.isPrintRepeatedValues === false) this.previousValues.set(key, text)
+        }
+      }
+      if (blank && box.isRemoveLineWhenBlank) {
+        gaps.push({ top: box.y, bottom: box.y + box.height })
+      } else if (elem) {
+        visible.push(elem)
+      }
+    }
+    if (!gaps.length) return band
+
+    gaps.sort((a, b) => a.top - b.top)
+    let count = 0
+    let removed = 0
+    for (const gap of gaps) {
+      let occupied = false
+      for (const elem of visible) {
+        if (elem.y < gap.bottom && elem.y + elem.height > gap.top) {
+          occupied = true
+          break
+        }
+      }
+      if (occupied) continue
+      const previous = gaps[count - 1]
+      if (previous && gap.top <= previous.bottom) {
+        removed += Math.max(0, gap.bottom - previous.bottom)
+        previous.bottom = Math.max(previous.bottom, gap.bottom)
+      } else {
+        gaps[count++] = gap
+        removed += gap.bottom - gap.top
+      }
+    }
+
+    for (let i = 0; i < visible.length; i++) {
+      const elem = visible[i]!
+      let shift = 0
+      for (let g = 0; g < count && gaps[g]!.bottom <= elem.y; g++) {
+        shift += gaps[g]!.bottom - gaps[g]!.top
+      }
+      if (shift || elem.onBeforeRender || elem.printWhenExpression) {
+        const copy = { ...elem, y: elem.y - shift }
+        delete copy.onBeforeRender
+        delete copy.printWhenExpression
+        visible[i] = this.trackFieldOrigin(elem, copy)
+      }
+    }
+    const compact = { ...band, height: Math.max(0, band.height - removed), elements: visible }
+    if (!visible.length) delete compact.paragraph
+    return compact
+  }
+
   private estimateBandHeight(band: BandDef): number {
+    band = this.compactBand(band, false)
     let estimatedHeight = band.height
     const contentBottom = this.estimateBandContentBottom(band)
     if (contentBottom > estimatedHeight) {
@@ -1234,18 +1324,10 @@ export class LayoutEngine {
   private estimateTextFieldHeight(elem: ElementDef & { type: 'textField' }): number {
     if (elem.evaluationTime && elem.evaluationTime !== 'now') return elem.height
 
-    const rawValue = this.evalExpr(elem.expression)
-    let text: string
-    if (rawValue == null) {
-      text = elem.blankWhenNull ? '' : 'null'
-    } else if (elem.pattern) {
-      text = this.formatWithPattern(rawValue, elem.pattern)
-    } else {
-      text = String(rawValue)
-    }
+    const text = this.resolveTextFieldText(elem, this.evalExpr(elem.expression))
 
     if (elem.isPrintRepeatedValues === false) {
-      const elemKey = `${elem.x},${elem.y},${elem.expression}`
+      const elemKey = this.fieldOrigins.get(elem) ?? elem
       const prevValue = this.previousValues.get(elemKey)
       if (prevValue === text) {
         return elem.isRemoveLineWhenBlank ? 0 : elem.height
@@ -1276,40 +1358,7 @@ export class LayoutEngine {
   }
 
   private estimateTableHeight(elem: import('../types/template.js').TableElementDef): number {
-    const tableDef: TableDef = {
-      columns: elem.columns,
-      headerRows: elem.headerRows as any,
-      detailRows: elem.detailRows as any,
-      footerRows: elem.footerRows as any,
-    }
-    const self = this
-    const context: TableLayoutContext = {
-      resolveExpression: (expression: string) => {
-        const result = self.evalExpr(expression)
-        return result != null ? String(result) : ''
-      },
-      fontMap: this.fontMap,
-      renderCellElements(elements: unknown[], cellWidth: number, cellHeight: number): RenderNode[] {
-        const nodes: RenderNode[] = []
-        const elems = elements as import('../types/template.js').ElementDef[]
-        for (let i = 0; i < elems.length; i++) {
-          const node = self.renderElement(elems[i]!)
-          if (node) nodes.push(node)
-        }
-        return nodes
-      },
-      measureCellElements(elements: unknown[], cellWidth: number): number {
-        const elems = elements as import('../types/template.js').ElementDef[]
-        let maxBottom = 0
-        for (let i = 0; i < elems.length; i++) {
-          const el = elems[i]!
-          const bottom = el.y + el.height
-          if (bottom > maxBottom) maxBottom = bottom
-        }
-        return maxBottom
-      },
-    }
-    return layoutTable(tableDef, elem.x, elem.y, elem.width, this.resolveTableDataRows(elem), context).height
+    return layoutTableRows(elem, elem.x, elem.y, elem.width, this.resolveTableDataRows(elem), this.tableContext(), 'measure').height
   }
 
   /** Resolves the table's detail row data (subdataset when dataSourceExpression is set, main data source when omitted) */
@@ -1379,19 +1428,25 @@ export class LayoutEngine {
       const resolved = this.subreportResolver(templateName, {
         workingDirectory: this.workingDirectory,
       })
-      if (resolved) {
-        subTemplate = resolved.template
-        if (resolved.workingDirectory !== undefined) {
-          childWorkingDirectory = resolved.workingDirectory
-          childResolveBareLocalFiles = true
-        }
-        if (elem.usingCache) {
-          this.subreportTemplateCache.set(templateName, {
-            template: subTemplate,
-            workingDirectory: childWorkingDirectory,
-            resolveBareLocalFiles: childResolveBareLocalFiles,
-          })
-        }
+      if (resolved === null) return null
+      if (
+        !resolved?.template?.page || typeof resolved.template.page !== 'object' || Array.isArray(resolved.template.page) ||
+        !resolved.template.bands || typeof resolved.template.bands !== 'object' || Array.isArray(resolved.template.bands) ||
+        (resolved.workingDirectory !== undefined && typeof resolved.workingDirectory !== 'string')
+      ) {
+        throw new TypeError(`resolveSubreportTemplate for "${templateName}" must return { template, workingDirectory? } or null`)
+      }
+      subTemplate = resolved.template
+      if (resolved.workingDirectory !== undefined) {
+        childWorkingDirectory = resolved.workingDirectory
+        childResolveBareLocalFiles = true
+      }
+      if (elem.usingCache) {
+        this.subreportTemplateCache.set(templateName, {
+          template: subTemplate,
+          workingDirectory: childWorkingDirectory,
+          resolveBareLocalFiles: childResolveBareLocalFiles,
+        })
       }
     }
     if (!subTemplate) return null
@@ -1609,14 +1664,15 @@ export class LayoutEngine {
   // Measure each row once. Keep the header with the first record, the
   // footer with the final record and row-spanning cells with their rows.
   private renderFlowTable(elem: ElementDef & { type: 'table' }, bandType: string): void {
-    const { tableDef, context } = this.tableInputs(elem)
+    const context = this.tableContext()
     const rows = this.resolveTableDataRows(elem)
+    let tableDef = elem
     if (elem.autoWidth) {
       if (!this.fontMap) throw new Error('Automatic column sizing requires fonts')
-      tableDef.columns = fitColumns(tableDef, rows, elem.width, this.fontMap)
+      tableDef = { ...elem, columns: fitColumns(elem, rows, elem.width, this.fontMap) }
     }
     context.reuseMeasurements = true
-    const table = layoutTable(tableDef, 0, 0, elem.width, rows, context)
+    const table = layoutTableRows(tableDef, 0, 0, elem.width, rows, context)
     const groups = table.children as RenderGroup[]
     const headerCount = tableDef.headerRows?.length ?? 0
     const stride = tableDef.detailRows?.length ?? 0
@@ -1938,6 +1994,7 @@ export class LayoutEngine {
       this.breakPage()
     }
 
+    band = this.compactBand(band, true)
     if (this.flowMode && !this.collectMode && this.renderFlowBand(band, bandType)) return
 
     // A break element splits the band at its position: elements above the break
@@ -2204,7 +2261,7 @@ export class LayoutEngine {
         if (el.type === 'break') continue
         if (el.y < segStart) continue
         if (!isLast && el.y >= segEnd) continue
-        segElements.push(segStart === 0 ? el : { ...el, y: el.y - segStart })
+        segElements.push(segStart === 0 ? el : this.trackFieldOrigin(el, { ...el, y: el.y - segStart }))
       }
 
       const segBand: BandDef = {
@@ -2640,7 +2697,7 @@ export class LayoutEngine {
    */
   private renderFixedBandAt(band: BandDef, y: number, bandType: string): number {
     const pendingStart = this.pendingInlineBandsList.length
-    const height = this.renderBandAt(band, y, bandType)
+    const height = this.renderBandAt(this.compactBand(band, true), y, bandType)
     if (this.pendingInlineBandsList.length > pendingStart) {
       const useColumns = this.columnCount > 1 && COLUMN_BAND_TYPES.has(bandType)
       for (let i = pendingStart; i < this.pendingInlineBandsList.length; i++) {
@@ -2686,8 +2743,6 @@ export class LayoutEngine {
       effectiveHeight: number
       /** Downward displacement applied in pass 2 (float / fixRelativeToBottom). */
       floatOffset?: number
-      /** Upward shift from removed blank lines (isRemoveLineWhenBlank). */
-      yShift?: number
       /** Range of pendingInlineBandsList entries produced by this element. */
       pendingStart?: number
       pendingEnd?: number
@@ -2695,19 +2750,11 @@ export class LayoutEngine {
 
     const entries: LayoutEntry[] = []
     const deferredStart = this.deferredEvals.length
-    // Vertical strips left blank by non-printing isRemoveLineWhenBlank elements.
-    let blankStrips: { top: number; bottom: number }[] | null = null
 
     for (const rawElem of band.elements ?? []) {
       // Resolve in the order onBeforeRender → printWhenExpression
       const elem = this.resolveElementForRender(rawElem)
-      if (!elem) {
-        if (rawElem.isRemoveLineWhenBlank) {
-          if (!blankStrips) blankStrips = []
-          blankStrips.push({ top: rawElem.y, bottom: rawElem.y + rawElem.height })
-        }
-        continue
-      }
+      if (!elem) continue
 
       const pendingBefore = this.pendingInlineBandsList.length
       const node = this.renderElement(elem)
@@ -2739,48 +2786,10 @@ export class LayoutEngine {
       entries.push({ elem, node, effectiveHeight })
     }
 
-    // isRemoveLineWhenBlank: collapse blank vertical strips that no printed
-    // element overlaps — elements below shift up and the band shrinks.
-    let removedTotal = 0
-    if (blankStrips) {
-      blankStrips.sort((a, b) => a.top - b.top)
-      for (let s = 0; s < blankStrips.length; s++) {
-        const strip = blankStrips[s]!
-        let overlapped = false
-        for (let i = 0; i < entries.length; i++) {
-          const e = entries[i]!.elem
-          if (e.y < strip.bottom && e.y + e.height > strip.top) {
-            overlapped = true
-            break
-          }
-        }
-        if (overlapped) continue
-        const stripHeight = strip.bottom - strip.top
-        for (let i = 0; i < entries.length; i++) {
-          const entry = entries[i]!
-          if (entry.elem.y >= strip.bottom) {
-            entry.yShift = (entry.yShift ?? 0) - stripHeight
-          }
-        }
-        removedTotal += stripHeight
-      }
-      for (let i = 0; i < entries.length; i++) {
-        const entry = entries[i]!
-        if (entry.yShift) {
-          if (entry.node) this.offsetNodeY(entry.node, entry.yShift)
-          if (entry.pendingStart !== undefined) {
-            for (let k = entry.pendingStart; k < entry.pendingEnd!; k++) {
-              this.pendingInlineBandsList[k]!.elemY += entry.yShift
-            }
-          }
-        }
-      }
-    }
-
     // Band effective height = max(band.height, maximum bottom edge of all elements)
-    let bandEffectiveHeight = band.height - removedTotal
+    let bandEffectiveHeight = band.height
     for (const entry of entries) {
-      const bottom = entry.elem.y + (entry.yShift ?? 0) + entry.effectiveHeight
+      const bottom = entry.elem.y + entry.effectiveHeight
       if (bottom > bandEffectiveHeight) {
         bandEffectiveHeight = bottom
       }
@@ -3176,13 +3185,18 @@ export class LayoutEngine {
         this.syncReportContext(),
       )
       if (overridden === null) return null
-      elem = overridden
+      elem = this.trackFieldOrigin(elem, overridden)
     }
     if (elem.printWhenExpression) {
       const result = this.evalExpr(elem.printWhenExpression)
       if (!result) return null
     }
     return elem
+  }
+
+  private renderChild(child: ElementDef): RenderNode | null {
+    const resolved = this.resolveElementForRender(child)
+    return resolved && this.renderElement(resolved)
   }
 
   private renderElement(elem: ElementDef): RenderNode | null {
@@ -3506,7 +3520,7 @@ export class LayoutEngine {
     text: string,
   ): boolean {
     if (elem.isPrintRepeatedValues !== false) return false
-    const elemKey = `${elem.x},${elem.y},${elem.expression}`
+    const elemKey = this.fieldOrigins.get(elem) ?? elem
     const prevValue = this.previousValues.get(elemKey)
     this.previousValues.set(elemKey, text)
     return prevValue === text
@@ -3974,25 +3988,41 @@ export class LayoutEngine {
       switch (onError) {
         case 'error': throw new Error('Image source is undefined')
         case 'blank': return null
-        default: return this.renderImageErrorIcon(elem)
+        default: return LayoutEngine.renderImageErrorIcon(elem)
       }
     }
 
-    // 2. Resolve image data
-    const sourceImageId = imageId
-    const resolvedImageId = this.resourceResolver.ensureImageAvailable(sourceImageId)
+    if (elem.lazy) {
+      const resolver = this.resourceResolver
+      const source = imageId
+      const local = { ...elem, x: 0, y: 0 }
+      const children: RenderNode[] = []
+      pendingImageBoxes.add(children)
+      resolver.deferImage(() => {
+        const node = LayoutEngine.placeImage(local, source, resolver)
+        pendingImageBoxes.delete(children)
+        if (node) children.push(node)
+      })
+      return { type: 'group', x: elem.x, y: elem.y, width: elem.width, height: elem.height, children }
+    }
+    return LayoutEngine.placeImage(elem, imageId, this.resourceResolver)
+  }
+
+  private static placeImage(elem: ImageDef, sourceImageId: string, resolver: ResourceResolver): RenderNode | null {
+    const onError = elem.onError ?? 'icon'
+    const resolvedImageId = resolver.ensureImageAvailable(sourceImageId)
     if (resolvedImageId === null) {
       switch (onError) {
         case 'error': throw new Error(`Image not found: ${sourceImageId}`)
         case 'blank': return null
-        default: return this.renderImageErrorIcon(elem)
+        default: return LayoutEngine.renderImageErrorIcon(elem)
       }
     }
-    imageId = resolvedImageId
+    const imageId = resolvedImageId
 
     const alternates = elem.alternates === undefined
       ? undefined
-      : this.resourceResolver.resolveImageAlternates(elem.alternates)
+      : resolver.resolveImageAlternates(elem.alternates)
     const pdfImageFlags = {
       pdfCmykJpeg: elem.pdfCmykJpeg,
       pdfSourceImage: elem.pdfSourceImage,
@@ -4008,7 +4038,7 @@ export class LayoutEngine {
     const scaleMode = elem.scaleMode ?? 'retainShape'
     const hAlign = elem.hAlign ?? 'left'
     const vAlign = elem.vAlign ?? 'top'
-    const imgSize = scaleMode === 'fillFrame' ? null : this.resourceResolver.getImageSize(imageId, sourceImageId)
+    const imgSize = scaleMode === 'fillFrame' ? null : resolver.getImageSize(imageId, sourceImageId)
 
     if (elem.affineTransform !== undefined) {
       return {
@@ -4095,7 +4125,7 @@ export class LayoutEngine {
   }
 
   /** Placeholder for image errors (X mark) */
-  private renderImageErrorIcon(elem: ElementDef): RenderGroup {
+  private static renderImageErrorIcon(elem: ElementDef): RenderGroup {
     return {
       type: 'group',
       x: elem.x,
@@ -4150,7 +4180,7 @@ export class LayoutEngine {
     if (elem.softMask) {
       const maskContent: RenderNode[] = []
       for (const child of elem.softMask.elements) {
-        const node = this.renderElement(child)
+        const node = this.renderChild(child)
         if (node) maskContent.push(node)
       }
       group.softMask = {
@@ -4180,7 +4210,7 @@ export class LayoutEngine {
     // Child elements
     const pendingStart = this.pendingInlineBandsList.length
     for (const child of elem.elements ?? []) {
-      const node = this.renderElement(child)
+      const node = this.renderChild(child)
       if (node) group.children.push(node)
     }
     // Inline bands produced by children (subreports/tables/crosstabs) carry
@@ -4268,32 +4298,25 @@ export class LayoutEngine {
     return node
   }
 
-  private tableInputs(elem: ElementDef & { type: 'table' }): { tableDef: TableDef; context: TableLayoutContext } {
-    const tableElem = elem as import('../types/template.js').TableElementDef
-
-    // Build TableDef from element definition
-    const tableDef: TableDef = {
-      columns: tableElem.columns,
-      headerRows: tableElem.headerRows as any,
-      detailRows: tableElem.detailRows as any,
-      footerRows: tableElem.footerRows as any,
-      border: tableElem.border,
-    }
-
-    // Context for expression resolution and text wrapping
+  private tableContext(): ReportTableContext {
     const self = this
-    const context: TableLayoutContext = {
-      resolveExpression: (expression: string) => {
-        const result = self.evalExpr(expression)
+    return {
+      resolveCellExpression(expression, row) {
+        const result = self.evalExpr(expression, row)
         return result != null ? String(result) : ''
       },
       fontMap: this.fontMap,
-      renderCellElements(elements: unknown[], cellWidth: number, cellHeight: number): RenderNode[] {
+      renderCellElements(elements, _width, _height, row) {
+        const parent = self.currentRow
+        if (row) self.currentRow = row
         const nodes: RenderNode[] = []
-        const elems = elements as import('../types/template.js').ElementDef[]
-        for (let i = 0; i < elems.length; i++) {
-          const node = self.renderElement(elems[i]!)
-          if (node) nodes.push(node)
+        try {
+          for (const elem of elements as ElementDef[]) {
+            const node = self.renderChild(elem)
+            if (node) nodes.push(node)
+          }
+        } finally {
+          self.currentRow = parent
         }
         return nodes
       },
@@ -4308,19 +4331,17 @@ export class LayoutEngine {
         return maxBottom
       },
     }
-
-    return { tableDef, context }
   }
 
   private renderTableElement(elem: ElementDef & { type: 'table' }): RenderNode {
-    const { tableDef, context } = this.tableInputs(elem)
+    const context = this.tableContext()
     const rows = this.resolveTableDataRows(elem)
 
     // Page spanning: split into pages when the table does not fit in the remaining area
     const availableHeight = this.getOverflowBottomY() - this.cursorY - elem.y
 
     // First lay out the whole table to check whether it fits
-    const fullGroup = layoutTable(tableDef, elem.x, elem.y, elem.width, rows, context)
+    const fullGroup = layoutTableRows(elem, elem.x, elem.y, elem.width, rows, context, rows.length ? availableHeight : Infinity)
     if (fullGroup.height <= availableHeight || rows.length === 0) {
       return fullGroup
     }
@@ -4337,7 +4358,7 @@ export class LayoutEngine {
       // Chunks are positioned by the inline-band wrapper (elemX/elemY), so
       // they are laid out at the origin — applying elem.x/elem.y here would
       // double the offset.
-      const result = layoutTablePaged(tableDef, 0, 0, elem.width, rows, context, startRow, maxH)
+      const result = layoutTablePaged(elem, 0, 0, elem.width, rows, context, startRow, maxH)
 
       bands.push({
         height: result.group.height,
@@ -5215,18 +5236,7 @@ export class LayoutEngine {
 
   
 
-  // Runtime image merge.
-
-  /** Apply images resolved by ResourceResolver to doc.images. */
-  private mergeDocImages(doc: RenderDocument): void {
-    const merged = this.resourceResolver.buildMergedImages()
-    if (merged) doc.images = merged
-  }
-
-  // Expression evaluation.
-  
-
-  /** Synchronize and return the reusable ReportContext to reduce GC pressure. */
+  /** Synchronize the reusable context before each evaluation. */
   private syncReportContext(): ReportContext {
     const r = this.reportContext
     r.PAGE_NUMBER = this.pageNumber + this.pageNumberOffset
@@ -5236,10 +5246,10 @@ export class LayoutEngine {
     return r
   }
 
-  private evalExpr(expression: Expression): unknown {
+  private evalExpr(expression: Expression, row = this.currentRow): unknown {
     return evaluateExpression(
       expression,
-      this.currentRow,
+      row,
       this.variables,
       this.dataSource.parameters ?? {},
       this.syncReportContext(),
@@ -5333,6 +5343,10 @@ export class LayoutEngine {
           if (cs.fontSize) result.fontSize = cs.fontSize
           if (cs.bold !== undefined) result.bold = cs.bold
           if (cs.italic !== undefined) result.italic = cs.italic
+          if (cs.underline !== undefined) result.underline = cs.underline
+          if (cs.strikethrough !== undefined) result.strikethrough = cs.strikethrough
+          if (cs.vAlign !== undefined) result.vAlign = cs.vAlign
+          if (cs.opacity !== undefined) result.opacity = cs.opacity
           if (cs.forecolor) result.forecolor = cs.forecolor
           if (cs.backcolor) result.backcolor = cs.backcolor
           if (cs.hAlign) result.hAlign = cs.hAlign
@@ -5456,6 +5470,10 @@ const DEFAULT_STYLE: ResolvedStyle = {
   backcolor: 'transparent',
   hAlign: 'left',
   vAlign: 'top',
+}
+
+function removesBlankLine(elem: ElementDef): boolean {
+  return elem.isRemoveLineWhenBlank === true
 }
 
 /** Extract nodes from entries without using .map(). */

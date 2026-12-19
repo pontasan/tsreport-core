@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "SVG parsing, paths and source vectors"
-description: "Parse SVG markup or path data with the corresponding parser."
-package_version: "1.0.3"
+description: "parseSvg, parseSvgPath, renderSvg and PDF source vectors."
+package_version: "1.0.4"
 ---
 
 # SVG parsing, paths and source vectors
 
-Parse SVG markup or path data with the corresponding parser. Pair commands with their coordinate array. Materialize imported PDF vectors before editing shared definitions.
+Use parseSvg for markup, parseSvgPath for path data and renderSvg inside an open backend page. Keep commands paired with coordinates. Materialize shared PDF vectors before editing.
 
-[Usage guide](../../elements/graphics.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Lines, shapes, frames and SVG](../../elements/graphics.md)
 
 ## Runtime exports
 
@@ -97,13 +97,12 @@ interface SvgDocument {
   widthPercentage?: number;
   heightPercentage?: number;
   viewBox: {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
   };
-  /** Whether the root <svg> element carried an explicit viewBox attribute */
-  hasExplicitViewBox: boolean;
+  hasExplicitViewBox: boolean; // Whether the root <svg> element carried an explicit viewBox attribute
   preserveAspectRatio: string;
   rootStyle: SvgStyle;
   children: SvgNode[];
@@ -127,8 +126,7 @@ interface SvgDefs {
   masks: Map<string, SvgMask>;
   markers: Map<string, SvgMarker>;
   filters: Map<string, SvgFilter>;
-  /** Parsed graphical elements addressable through fragment references. */
-  references: Map<string, SvgNode>;
+  references: Map<string, SvgNode>; // Parsed graphical elements addressable through fragment references.
 }
 ```
 
@@ -277,8 +275,7 @@ interface SvgGroup extends SvgNodeBase {
 interface SvgPath extends SvgNodeBase {
   type: 'path';
   d?: string;
-  /** Path commands: 0=MoveTo, 1=LineTo, 2=CubicTo, 3=Close */
-  commands: Uint8Array;
+  commands: Uint8Array; // Path commands: 0=MoveTo, 1=LineTo, 2=CubicTo, 3=Close
   coords: Float32Array;
 }
 ```
@@ -377,7 +374,7 @@ interface SvgImage extends SvgNodeBase {
 
 ## Referenced definitions (no direct import)
 
-### SvgRenderOptions
+### SvgRenderOptions (local to renderSvg)
 
 ```text
 interface SvgRenderOptions {
@@ -385,7 +382,7 @@ interface SvgRenderOptions {
 }
 ```
 
-### SvgPattern
+### SvgPattern (local to SvgDefs)
 
 ```text
 interface SvgPattern {
@@ -399,17 +396,17 @@ interface SvgPattern {
   patternContentUnits: 'userSpaceOnUse' | 'objectBoundingBox';
   patternTransform?: SvgMatrix;
   viewBox?: {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
   };
   preserveAspectRatio?: string;
   href?: string;
 }
 ```
 
-### SvgMask
+### SvgMask (local to SvgDefs)
 
 ```text
 interface SvgMask {
@@ -425,7 +422,7 @@ interface SvgMask {
 }
 ```
 
-### SvgMarker
+### SvgMarker (local to SvgDefs)
 
 ```text
 interface SvgMarker {
@@ -438,43 +435,42 @@ interface SvgMarker {
   orient: 'auto' | 'auto-start-reverse' | number;
   markerUnits: 'strokeWidth' | 'userSpaceOnUse';
   viewBox?: {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
   };
   preserveAspectRatio?: string;
   overflow: 'hidden' | 'visible';
 }
 ```
 
-### SvgFilter
+### SvgFilter (local to SvgDefs)
 
 ```text
 type SvgFilter = SvgDropShadowFilter | SvgFilterGraph;
 ```
 
-### SvgNodeBase
+### SvgNodeBase (local to SvgGroup)
 
 ```text
 interface SvgNodeBase {
-  /** Element id attribute (OT-SVG glyph selection uses id="glyph{gid}") */
-  id?: string;
+  id?: string; // Element id attribute (OT-SVG glyph selection uses id="glyph{gid}")
   style: SvgStyle;
   transform?: SvgMatrix;
   clipPathId?: string;
   maskId?: string;
   filterId?: string;
   viewportClip?: {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
   };
 }
 ```
 
-### SvgImageResource
+### SvgImageResource (local to SvgRenderOptions)
 
 ```text
 interface SvgImageResource {
@@ -483,7 +479,7 @@ interface SvgImageResource {
 }
 ```
 
-### SvgDropShadowFilter
+### SvgDropShadowFilter (local to SvgFilter)
 
 ```text
 interface SvgDropShadowFilter {
@@ -507,7 +503,7 @@ interface SvgDropShadowFilter {
 }
 ```
 
-### SvgFilterGraph
+### SvgFilterGraph (local to SvgFilter)
 
 ```text
 interface SvgFilterGraph {
@@ -524,7 +520,7 @@ interface SvgFilterGraph {
 }
 ```
 
-### SvgFilterPrimitive
+### SvgFilterPrimitive (local to SvgFilterGraph)
 
 ```text
 interface SvgFilterPrimitive {

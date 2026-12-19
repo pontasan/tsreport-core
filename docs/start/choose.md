@@ -1,43 +1,37 @@
 ---
 type: guide
 title: "Choose an API by input and required result"
-description: "Identify the starting object, decide which stage must still change and select a verification step."
-package_version: "1.0.3"
+description: "Select by input type, result type and whether layout must change."
+package_version: "1.0.4"
 ---
 
 # Choose an API by input and required result
 
-For the release, follow one row, read its guide and check only the relevant [contract](../reference/index.md). Keep the source template and data if labels, pagination or aggregates may change.
+Use the row matching the value in hand. Keep the template and data for changes to pagination or totals.
 
-| Starting input | Required result | Call or decision | Verify |
+| Input | Required result | API | Check |
 | --- | --- | --- | --- |
-| Parsed template and rows | Editable layout result | [createReport](program.md) | Inspect pages, text and totals |
-| Node path and parsed data | Resolve files relative to the main template | [createReportFromFile](file.md) | Check fileRoot and child paths |
-| Template element ID | Change one definition for all rows | [findElementById](../layout/placement.md) before layout | Narrow the type before mutation |
-| Row-specific override | Hide a band or customize an element | [printWhenExpression or onBeforeRender](../layout/placement.md) | Check both condition branches |
-| Multiple rows | Running totals or subtotals | [variables and groups](../data/groups.md) | Recalculate from sorted rows |
-| Child array | Repeat formatted columns | [table](../elements/table.md) | Confirm one table per intended parent |
-| Two grouping dimensions | Aggregate a matrix | [crosstab](../elements/crosstab.md) | Recompute totals from raw rows |
-| Child array with independent logic | Nested groups and return values | [subreport](../elements/subreports.md) | Check the returned variable after the child |
-| Template and rows | Paginate paragraphs or tables automatically | [Flow layout](../development/enable.md) | Check page breaks and repeated headers |
-| RenderDocument | Check layout before delivery | [preflight](../development/preflight.md) | Inspect issue codes and physical pages |
-| Measured blocks | Paginated render nodes | [flowLayout](../advanced/nodes.md) | Count page fragments |
-| RenderDocument | PDF bytes | [renderToPdf](../output/pdf.md) | Reopen and compare page count |
-| RenderPage | Canvas preview | [renderPage](../output/preview.md) | Pass images explicitly and redraw when ready |
-| RenderDocument | One SVG per page | [render with SvgBackend](../output/preview.md) | Count SVG strings |
-| Several templates | Continuous printed numbers | [createReportBook](../output/books.md) | Inspect each part boundary |
-| Several documents | Preserve existing labels | [combineReports](../output/books.md) | Check image and anchor collisions |
-| Several PDF byte arrays | One PDF | [mergePdfFiles](../output/books.md) | Compare total pages |
-| PDF bytes | Display a page in the browser | [PdfCanvasViewer](../output/preview.md) | Await each render and release workers on close |
-| RenderPage | Wait for embedded images or save a PNG | [CanvasBackend.renderPage or renderPageToPng](../output/preview.md) | Check pixel dimensions and decoded images |
-| Existing PDF | Rebuild the drawing of one page | [rebuildPageDrawing](../output/import.md) | Compare appearance separately from annotations and text extraction |
-| Existing PDF | Edit text, images or shapes | [PdfImporter.open](../output/import.md) | Recover assets and compare geometry |
-| Existing PDF | Inspect dictionaries or append a revision | [parsePdf](../advanced/objects.md) | Inspect references and revisions |
-| Font bytes | Line widths or shaped glyphs | [Font.load and TextMeasurer](../fonts/measurement.md) | Check coverage and truncation |
+| ReportTemplate + DataSource | RenderDocument | [createReport](program.md) | Text and totals by page |
+| Node .report path + DataSource | RenderDocument | [createReportFromFile](file.md) | Resource base and fileRoot |
+| Measured FlowBlock[] | RenderDocument | [flowLayout](../advanced/nodes.md) | Block boundaries |
+| RenderDocument | LayoutIssue[] | [preflight](../development/preflight.md) | Physical page and node path |
+| RenderDocument | PDF Uint8Array | [renderToPdf](../output/pdf.md) | Reopen and count pages |
+| RenderDocument | SVG string per page | [render + SvgBackend.getPages](../output/preview.md) | SVG count |
+| RenderPage | Canvas after image loading | [await CanvasBackend.renderPage](../output/preview.md) | Check image pixels |
+| RenderPage | One backend pass | [renderPage](../output/preview.md) | Supply resources and handle pending images |
+| RenderPage | PNG Blob | [await renderPageToPng](../output/preview.md) | Pixel dimensions |
+| PDF Uint8Array | Browser canvas | [await viewer.render](../output/preview.md) | One call at a time per PdfCanvasViewer |
+| PDF Uint8Array | Editable ImportedPage | [PdfImporter.open + importPage](../output/import.md) | Styles, fonts and image IDs |
+| PDF Uint8Array | One-page drawing | [PdfImporter.open + rebuildPageDrawing](../output/import.md) | Compare pixels separately from annotations |
+| PDF Uint8Array | Objects or revisions | [parsePdf](../advanced/objects.md) | Resolve references in the owning document |
+| ReportBookPart[] | Continuous numbers | [createReportBook](../output/books.md) | Boundary between parts |
+| RenderDocument[] | Existing numbers | [combineReports](../output/books.md) | Image and anchor collisions |
+| Uint8Array[] of PDFs | PDF bytes | [mergePdfFiles](../output/books.md) | Sum of input page counts |
+| Font ArrayBuffer | Glyphs and widths | [Font.load + TextMeasurer](../fonts/measurement.md) | Coverage and truncation |
 
-## Before generating code
+## Generate a template
 
-* Use `page` and `bands` on the template, `rows` and `parameters` on the data. Empty rows select `noData`. One blank row triggers one normal pass.
-* Use `fontMap` with measurers at layout time, `fonts` with Font instances at render time. Use the same IDs. Coordinates are points.
-* Use `details` as an array, `elements` inside each band and `type` on each element. Check the exact [property names](../reference/template/index.md).
-* Compare [rendered text](../verify/checks.md) with independently expected values before troubleshooting a backend. Preserve thrown errors.
+1. Use `{ page, bands: { details: [{ height, elements }] } }` with `{ rows, parameters }`. Each [element](../elements/index.md) needs a `type` and `x, y, width, height` in pt. Set typography on [styles](../elements/text.md).
+2. Use [groups](../data/groups.md) for adjacent keys. For child rows choose [table](../elements/table.md) for columns, [crosstab](../elements/crosstab.md) for a pivot or [subreport](../elements/subreports.md) for child variables.
+3. Edit by [ID](../layout/placement.md) before layout. Use `printWhenExpression` for visibility. Set root `layoutMode: 'flow'` for [paragraph pagination](../development/enable.md).
+4. Check [font IDs](../fonts/setup.md), [expressions](../data/expressions.md) and [text per page](../verify/checks.md). Use the [contract](../reference/index.md) for the installed version.

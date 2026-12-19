@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Imported catalog and document metadata"
-description: "Read catalog entries with PdfImporter."
-package_version: "1.0.3"
+description: "PdfImporter results for outlines, metadata, collections, names and actions."
+package_version: "1.0.4"
 ---
 
 # Imported catalog and document metadata
 
-Read catalog entries with PdfImporter. Preserve the relationships between attachments, destinations and page indices when combining documents. Treat imported scripts as inert data.
+Use PdfImporter methods on an opened document. Remap destinations after changing page order. Treat imported scripts as data.
 
-[Usage guide](../../advanced/catalog.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Build document navigation, metadata and logical structure](../../advanced/catalog.md)
 
 ## Type-only exports
 
@@ -19,16 +19,11 @@ Read catalog entries with PdfImporter. Preserve the relationships between attach
 // One imported outline (bookmark) node.
 interface ImportedOutlineNode {
   title: string;
-  /** 0-based destination page (absent when the destination has no page) */
-  pageIndex?: number;
-  /** Destination y from the page top (pt), when the destination carries one */
-  y?: number;
-  /** URI action target (mutually exclusive with pageIndex) */
-  uri?: string;
-  /** Complete outline action dictionary, retained but never executed. */
-  actionModel?: PdfActionDef;
-  /** Complete outline destination with a semantic page reference. */
-  destination?: PdfDestinationDef;
+  pageIndex?: number; // 0-based destination page (absent when the destination has no page)
+  y?: number; // Destination y from the page top (pt), when the destination carries one
+  uri?: string; // URI action target (mutually exclusive with pageIndex)
+  actionModel?: PdfActionDef; // Complete outline action dictionary, retained but never executed.
+  destination?: PdfDestinationDef; // Complete outline destination with a semantic page reference.
   children: ImportedOutlineNode[];
 }
 ```
@@ -37,31 +32,21 @@ interface ImportedOutlineNode {
 
 ```text
 interface ImportedEmbeddedFile {
-  /** File specification name (/UF preferred, else /F). */
-  name: string;
-  /** Decoded embedded file bytes. */
-  data: Uint8Array;
-  /** File description (/Desc), when present. */
-  description?: string;
-  /** Embedded file stream /Subtype MIME type, when present. */
-  mimeType?: string;
-  /** Embedded file /Params /CreationDate, when present. */
-  creationDate?: Date;
-  /** Embedded file /Params /ModDate, when present. */
-  modificationDate?: Date;
-  /** Embedded file /Params /CheckSum. */
-  checksum?: Uint8Array;
-  /** Embedded file /Params /Mac. */
-  mac?: PdfEmbeddedFileMacParameters;
-  /** Associated-file relationship (/AFRelationship), when present. */
-  relationship?: PdfAFRelationship;
+  name: string; // File specification name (/UF preferred, else /F).
+  data: Uint8Array; // Decoded embedded file bytes.
+  description?: string; // File description (/Desc), when present.
+  mimeType?: string; // Embedded file stream /Subtype MIME type, when present.
+  creationDate?: Date; // Embedded file /Params /CreationDate, when present.
+  modificationDate?: Date; // Embedded file /Params /ModDate, when present.
+  checksum?: Uint8Array; // Embedded file /Params /CheckSum.
+  mac?: PdfEmbeddedFileMacParameters; // Embedded file /Params /Mac.
+  relationship?: PdfAFRelationship; // Associated-file relationship (/AFRelationship), when present.
   /** Portfolio collection values from the file specification /CI dictionary. */
   collectionItem?: Record<string, string | number | Date | {
-      value: string | number | Date;
-      prefix?: string;
+    value: string | number | Date;
+    prefix?: string;
   }>;
-  /** PDF 2.0 collection folder ID encoded in the EmbeddedFiles name-tree key. */
-  folderId?: number;
+  folderId?: number; // PDF 2.0 collection folder ID encoded in the EmbeddedFiles name-tree key.
 }
 ```
 
@@ -119,14 +104,10 @@ interface ImportedNumberTreeEntry {
 
 ```text
 interface ImportedPageLabel {
-  /** Zero-based page index where this label range starts. */
-  pageIndex: number;
-  /** Label style: 'D' decimal, 'R'/'r' Roman, 'A'/'a' letters. */
-  style?: string;
-  /** Prefix prepended to the generated number. */
-  prefix?: string;
-  /** First number in the range (/St). */
-  start?: number;
+  pageIndex: number; // Zero-based page index where this label range starts.
+  style?: string; // Label style: 'D' decimal, 'R'/'r' Roman, 'A'/'a' letters.
+  prefix?: string; // Prefix prepended to the generated number.
+  start?: number; // First number in the range (/St).
 }
 ```
 
@@ -134,30 +115,19 @@ interface ImportedPageLabel {
 
 ```text
 interface ImportedJavaScript {
-  /** Name-tree key. */
-  name: string;
-  /** /JS document-level JavaScript source. */
-  script: string;
+  name: string; // Name-tree key.
+  script: string; // /JS document-level JavaScript source.
 }
 ```
 
 ### ImportedCollection
 
+Inherits `initialDocument`, `view` and `sort` from [PdfCollection](attachments.md). Omit `view` when unspecified. [Version scope](../../development/api.md).
+
 ```text
 interface ImportedCollection extends PdfCollection {
-  /** Schema fields, in schema iteration order. */
-  schema: ImportedCollectionField[];
-  /** /D initial document name. */
-  initialDocument?: string;
-  /** /View mode (D/T/H/C). */
-  view?: PdfCollection['view'];
-  /** Collection sort keys and ascending order. */
-  sort?: {
-      keys: string[];
-      ascending?: boolean | boolean[];
-  };
-  /** Decoded folder thumbnail resources keyed by PdfCollectionFolder.thumbnailImageId. */
-  images: Record<string, Uint8Array>;
+  schema: ImportedCollectionField[]; // Schema fields, in schema iteration order.
+  images: Record<string, Uint8Array>; // Decoded folder thumbnail resources keyed by PdfCollectionFolder.thumbnailImageId.
 }
 ```
 
@@ -165,18 +135,12 @@ interface ImportedCollection extends PdfCollection {
 
 ```text
 interface ImportedCollectionField {
-  /** Schema key (name-tree key of the field in /Schema). */
-  key: string;
-  /** /N human-readable field name. */
-  name: string;
-  /** /Subtype field type (S/D/N/F/Desc). */
-  subtype: PdfCollectionFieldSubtype;
-  /** /O display order. */
-  order?: number;
-  /** /V visible flag. */
-  visible?: boolean;
-  /** /E editable flag. */
-  editable?: boolean;
+  key: string; // Schema key (name-tree key of the field in /Schema).
+  name: string; // /N human-readable field name.
+  subtype: PdfCollectionFieldSubtype; // /Subtype field type (S/D/N/F/Desc).
+  order?: number; // /O display order.
+  visible?: boolean; // /V visible flag.
+  editable?: boolean; // /E editable flag.
 }
 ```
 
@@ -185,14 +149,10 @@ interface ImportedCollectionField {
 ```text
 // One document part from the catalog /DPartRoot hierarchy (ISO 32000-2 14.12).
 interface ImportedDocumentPart {
-  /** First page index (0-based, inclusive), present on leaf nodes. */
-  startPage?: number;
-  /** Last page index (0-based, inclusive), present on leaf nodes. */
-  endPage?: number;
-  /** /DPM document-part metadata values, when present. */
-  metadata?: Record<string, PdfDocumentPartMetadataValue>;
-  /** Immediate descendants, preserving the /DParts array-of-arrays grouping. */
-  children?: ImportedDocumentPart[][];
+  startPage?: number; // First page index (0-based, inclusive), present on leaf nodes.
+  endPage?: number; // Last page index (0-based, inclusive), present on leaf nodes.
+  metadata?: Record<string, PdfDocumentPartMetadataValue>; // /DPM document-part metadata values, when present.
+  children?: ImportedDocumentPart[][]; // Immediate descendants, preserving the /DParts array-of-arrays grouping.
 }
 ```
 
@@ -211,19 +171,18 @@ interface ImportedDocumentPartHierarchy {
 ```text
 // One article thread from the catalog /Threads array (round-trips PdfBackend articleThreads).
 interface ImportedArticleThread {
-  /** /I thread information entries, when present. */
-  info?: PdfArticleInfo;
+  info?: PdfArticleInfo; // /I thread information entries, when present.
   /** Ordered beads following the /N chain from /F. */
   beads: {
-      pageIndex: number;
-      x: number;
-      y: number;
-      width: number;
-      height: number;
+    pageIndex: number;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
   }[];
   /** PDF 2.0 thread metadata stream. */
   metadata?: Extract<PdfRawValueDef, {
-      kind: 'stream';
+    kind: 'stream';
   }>;
 }
 ```
@@ -234,8 +193,8 @@ interface ImportedArticleThread {
 // Catalog dictionaries that are independent of page display and name trees.
 interface ImportedCatalogModel {
   uri?: {
-      base?: Uint8Array;
-      entries: Record<string, PdfRawValueDef>;
+    base?: Uint8Array;
+    entries: Record<string, PdfRawValueDef>;
   };
   language?: string;
   spiderInfo?: ImportedWebCapture;
@@ -260,7 +219,7 @@ interface ImportedWebCapture extends PdfWebCapture {
 
 ## Referenced definitions (no direct import)
 
-### ImportedMetadata
+### ImportedMetadata (local to PdfImporter)
 
 ```text
 // Trailer /Info dictionary entries (round-trips PdfBackend metadata).
@@ -271,20 +230,15 @@ interface ImportedMetadata {
   keywords?: string;
   creator?: string;
   producer?: string;
-  /** /CreationDate as the raw PDF date string (D:YYYYMMDD...). */
-  creationDate?: string;
-  /** /ModDate as the raw PDF date string. */
-  modDate?: string;
-  /** /Trapped: 'True' | 'False' | 'Unknown'. */
-  trapped?: string;
-  /** Any further Info entries (custom keys) as text/number/boolean values. */
-  custom?: Record<string, string | number | boolean>;
-  /** Parsed and byte-exact document-level XMP packet. */
-  xmp?: ParsedPdfXmpMetadata;
+  creationDate?: string; // /CreationDate as the raw PDF date string (D:YYYYMMDD...).
+  modDate?: string; // /ModDate as the raw PDF date string.
+  trapped?: string; // /Trapped: 'True' | 'False' | 'Unknown'.
+  custom?: Record<string, string | number | boolean>; // Any further Info entries (custom keys) as text/number/boolean values.
+  xmp?: ParsedPdfXmpMetadata; // Parsed and byte-exact document-level XMP packet.
 }
 ```
 
-### ImportedViewerPreferences
+### ImportedViewerPreferences (local to PdfImporter)
 
 ```text
 // Catalog /ViewerPreferences entries (round-trips PdfBackend viewerPreferences).

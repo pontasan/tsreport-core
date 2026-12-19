@@ -267,3 +267,36 @@ describe('テーブルのサブデータセット（dataSourceExpression）', ()
     }
   })
 })
+
+describe('Table cell expression scope', () => {
+  it.each([false, true])('uses the detail row for calculations and callbacks (flow=%s)', flow => {
+    const template: ReportTemplate = {
+      ...(flow && { layoutMode: 'flow' as const }),
+      page: { width: 240, height: 100 },
+      variables: [{ name: 'parentTotal', expression: 'field.amount', calculation: 'sum' }],
+      bands: { details: [{ height: 20, elements: [{
+        type: 'table', x: 0, y: 0, width: 240, height: 20,
+        columns: [{ width: 80 }, { width: 80 }, { width: 80 }],
+        dataSourceExpression: 'field.items',
+        headerRows: [{ height: 20, cells: [{ expression: 'field.title', colSpan: 3 }] }],
+        detailRows: [{ height: 20, cells: [
+          { expression: 'field.amount + param.extra' },
+          { expression: 'field.product.id' },
+          { expression: (field, vars) => Number(field.amount) + Number(vars.parentTotal) },
+        ] }],
+        footerRows: [{ height: 20, cells: [{ expression: field => field.end, colSpan: 3 }] }],
+      }] }] },
+    }
+    const items = Array.from({ length: 7 }, (_, i) => ({ amount: 12 + i, product: { id: 'P' + i } }))
+    const doc = createReport(template, {
+      rows: [{ title: 'Items', end: 'End', amount: 4, items }], parameters: { extra: 1 },
+    })
+    expect(doc.pages.length).toBeGreaterThan(1)
+    const text = collectAllTextValues(doc)
+    expect(text.filter(t => t === 'Items')).toHaveLength(doc.pages.length)
+    expect(text.filter(t => t !== 'Items')).toEqual([
+      ...items.flatMap(item => [String(item.amount + 1), item.product.id, String(item.amount + 4)]),
+      'End',
+    ])
+  })
+})

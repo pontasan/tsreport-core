@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Fit text in a box"
-description: "Use layoutText for measured lines and renderTextToGroup for a drawable node."
-package_version: "1.0.3"
+description: "layoutText, TextLayoutOptions, truncation and renderTextToGroup."
+package_version: "1.0.4"
 ---
 
 # Fit text in a box
 
-Use layoutText for measured lines and renderTextToGroup for a drawable node. Set maxWidth in points. Include padding when comparing measured content to the element box.
+Use layoutText for measured lines and renderTextToGroup for a drawable node. Set maxWidth in pt. Account for padding when comparing measurements to the element box.
 
-[Usage guide](../../fonts/measurement.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Measure, shape and subset text](../../fonts/measurement.md)
 
 ## Runtime exports
 
@@ -32,57 +32,33 @@ function renderTextToGroup(text: string, elem: TextContentElement, style: TextCo
 
 ```text
 interface TextLayoutOptions {
-  /** Maximum line width (pt) */
-  maxWidth: number;
-  /** Maximum height (pt, 0 = unlimited) */
-  maxHeight?: number;
-  /** Horizontal alignment */
+  maxWidth: number; // Maximum line width (pt)
+  maxHeight?: number; // Maximum height (pt, 0 = unlimited)
   hAlign?: 'left' | 'center' | 'right' | 'justify';
-  /** Vertical alignment */
   vAlign?: 'top' | 'middle' | 'bottom';
-  /** Line spacing settings */
   lineSpacing?: LineSpacingDef;
-  /** Letter spacing (pt) */
-  letterSpacing?: number;
-  /** AAT trak track value. Converted from FUnits to pt and added per glyph. */
-  tracking?: number;
-  /** Word spacing (pt, extra width added to space characters) */
-  wordSpacing?: number;
-  /** Horizontal text scale multiplier. Default is 1. */
-  horizontalScale?: number;
-  /** First-line indent (pt) */
-  firstLineIndent?: number;
-  /** Left indent (pt) */
-  leftIndent?: number;
-  /** Right indent (pt) */
-  rightIndent?: number;
-  /** Text truncation */
-  textTruncate?: 'none' | 'truncate' | 'ellipsisChar' | 'ellipsisWord';
-  /** Whether to stretch the element on overflow */
-  stretchWithOverflow?: boolean;
-  /** Element height (pt, used for vAlign/truncate calculations) */
-  elementHeight?: number;
-  /** Text direction */
+  letterSpacing?: number; // Letter spacing (pt)
+  tracking?: number; // AAT trak track value. Converted from FUnits to pt and added per glyph.
+  wordSpacing?: number; // Word spacing (pt, extra width added to space characters)
+  horizontalScale?: number; // Horizontal text scale multiplier. Default is 1.
+  firstLineIndent?: number; // First-line indent (pt)
+  leftIndent?: number; // Left indent (pt)
+  rightIndent?: number; // Right indent (pt)
+  textTruncate?: 'none' | 'truncate' | 'ellipsisChar' | 'ellipsisWord'; // Text truncation
+  stretchWithOverflow?: boolean; // Whether to stretch the element on overflow
+  elementHeight?: number; // Element height (pt, used for vAlign/truncate calculations)
   direction?: 'ltr' | 'rtl' | 'auto';
-  /** Writing mode */
   writingMode?: 'horizontal-tb' | 'vertical-rl' | 'vertical-lr';
-  /** Tab stop definitions */
   tabStops?: {
-      position: number;
-      alignment?: 'left' | 'center' | 'right';
+    position: number;
+    alignment?: 'left' | 'center' | 'right';
   }[];
-  /** Default tab interval (pt). Defaults to 40pt when unspecified */
-  tabStopWidth?: number;
-  /** Unicode normalization applied before layout. Defaults to NFC. */
-  unicodeNormalization?: UnicodeNormalizationForm | 'none';
-  /** Device pixels per em used to resolve OpenType Device adjustments in layout metrics. */
-  devicePpem?: number;
-  /** OpenType script tag used to select script-specific JSTF data. */
-  openTypeScript?: string;
-  /** OpenType language-system tag used to select language-specific JSTF data. */
-  openTypeLanguage?: string;
-  /** OpenType feature values applied globally during measurement, line breaking, and rendering. */
-  openTypeFeatures?: Readonly<Record<string, number>>;
+  tabStopWidth?: number; // Default tab interval (pt). Defaults to 40pt when unspecified
+  unicodeNormalization?: UnicodeNormalizationForm | 'none'; // Unicode normalization applied before layout. Defaults to NFC.
+  devicePpem?: number; // Device pixels per em used to resolve OpenType Device adjustments in layout metrics.
+  openTypeScript?: string; // OpenType script tag used to select script-specific JSTF data.
+  openTypeLanguage?: string; // OpenType language-system tag used to select language-specific JSTF data.
+  openTypeFeatures?: Readonly<Record<string, number>>; // OpenType feature values applied globally during measurement, line breaking, and rendering.
 }
 ```
 
@@ -90,12 +66,9 @@ interface TextLayoutOptions {
 
 ```text
 interface TextLayoutResult {
-  /** The broken lines */
-  lines: LayoutLine[];
-  /** Total text height (pt) */
-  totalHeight: number;
-  /** Whether truncation occurred */
-  truncated: boolean;
+  lines: LayoutLine[]; // The broken lines
+  totalHeight: number; // Total text height (pt)
+  truncated: boolean; // Whether truncation occurred
 }
 ```
 
@@ -103,28 +76,20 @@ interface TextLayoutResult {
 
 ```text
 interface LayoutLine {
-  /** Line text */
-  text: string;
-  /** Line width (pt) */
-  width: number;
-  /** Line Y coordinate (relative to element top, pt) */
-  y: number;
-  /** Column X coordinate (for vertical writing, relative to element right/left edge) */
-  x?: number;
-  /** Extra width between characters when justified (pt) */
-  justifySpacing?: number;
-  /** Base direction of the line */
-  direction?: 'ltr' | 'rtl';
+  text: string; // Line text
+  width: number; // Line width (pt)
+  y: number; // Line Y coordinate (relative to element top, pt)
+  x?: number; // Column X coordinate (for vertical writing, relative to element right/left edge)
+  justifySpacing?: number; // Extra width between characters when justified (pt)
+  direction?: 'ltr' | 'rtl'; // Base direction of the line
   /** Tab-separated segments (only for lines containing tab characters) */
   segments?: {
-      text: string;
-      x: number;
-      run?: RenderGlyphRun;
+    text: string;
+    x: number;
+    run?: RenderGlyphRun;
   }[];
-  /** Shaped glyph run for this line (advances include letter/word/justify spacing) */
-  run?: RenderGlyphRun;
-  /** Visual inline-axis caret stops, including OpenType GDEF and AAT lcar ligature divisions. */
-  caretPositions?: Float64Array;
+  run?: RenderGlyphRun; // Shaped glyph run for this line (advances include letter/word/justify spacing)
+  caretPositions?: Float64Array; // Visual inline-axis caret stops, including OpenType GDEF and AAT lcar ligature divisions.
 }
 ```
 
@@ -143,10 +108,10 @@ interface TextContentStyle {
   hAlign: 'left' | 'center' | 'right' | 'justify';
   vAlign: 'top' | 'middle' | 'bottom';
   padding?: {
-      top?: number;
-      bottom?: number;
-      left?: number;
-      right?: number;
+    top?: number;
+    bottom?: number;
+    left?: number;
+    right?: number;
   };
   variation?: Record<string, number>;
   writingMode?: 'horizontal-tb' | 'vertical-rl' | 'vertical-lr';
@@ -180,18 +145,18 @@ interface TextContentElement {
   leftIndent?: number;
   rightIndent?: number;
   padding?: {
-      top?: number;
-      bottom?: number;
-      left?: number;
-      right?: number;
+    top?: number;
+    bottom?: number;
+    left?: number;
+    right?: number;
   };
   textTruncate?: string;
   shrinkToFit?: boolean;
   minFontSize?: number;
   fitWidth?: boolean;
   tabStops?: {
-      position: number;
-      alignment?: 'left' | 'center' | 'right';
+    position: number;
+    alignment?: 'left' | 'center' | 'right';
   }[];
   tabStopWidth?: number;
   direction?: 'ltr' | 'rtl' | 'auto';

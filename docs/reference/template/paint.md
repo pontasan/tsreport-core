@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Gradient, mesh and pattern fills"
-description: "Use the discriminated FillDef branch required by the element."
-package_version: "1.0.3"
+description: "FillDef, gradient, mesh, pattern and shading definitions."
+package_version: "1.0.4"
 ---
 
 # Gradient, mesh and pattern fills
 
-Use the discriminated FillDef branch required by the element. Keep path coordinates and tiling transforms in the same coordinate system. Preserve original shading data during PDF round trips.
+Choose a FillDef branch supported by the element. Keep path coordinates and tile transforms in the same space. Preserve original shading data for PDF round trips.
 
-[Usage guide](../../advanced/paint.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Check print colors, compositing and output profiles](../../advanced/paint.md)
 
 ## Type-only exports
 
@@ -81,8 +81,7 @@ interface MeshPatchDef {
 ```text
 // Gouraud-shaded triangle of a mesh gradient (element-local pt).
 interface MeshTriangleDef {
-  /** x0,y0,x1,y1,x2,y2 */
-  points: number[];
+  points: number[]; // x0,y0,x1,y1,x2,y2
   colors: [string, string, string];
 }
 ```
@@ -92,12 +91,9 @@ interface MeshTriangleDef {
 ```text
 // Mesh gradient fill (PDF shading types 4/5/6/7). Patches and triangles may both be present; they paint in array order. Lattice-form Gouraud mesh (rows x columns vertex grid).
 interface MeshLatticeDef {
-  /** Vertices per row (>= 2); rows = points.length / 2 / columns */
-  columns: number;
-  /** Vertex coordinates row by row: [x0,y0, x1,y1, ...] (element-local pt) */
-  points: number[];
-  /** One #RRGGBB color per vertex, same order as points */
-  colors: string[];
+  columns: number; // Vertices per row (>= 2); rows = points.length / 2 / columns
+  points: number[]; // Vertex coordinates row by row: [x0,y0, x1,y1, ...] (element-local pt)
+  colors: string[]; // One #RRGGBB color per vertex, same order as points
 }
 ```
 
@@ -110,16 +106,15 @@ interface MeshGradientDef {
   triangles?: MeshTriangleDef[];
   /** Compact display representation used when native PDF mesh data is retained. */
   packedPatches?: {
-      points: Float32Array;
-      colors: Uint32Array;
+    points: Float32Array;
+    colors: Uint32Array;
   };
   /** Compact Gouraud representation used when native PDF mesh data is retained. */
   packedTriangles?: {
-      points: Float32Array;
-      colors: Uint32Array;
+    points: Float32Array;
+    colors: Uint32Array;
   };
-  /** Lattice-form mesh (PDF ShadingType 5 equivalent) */
-  lattice?: MeshLatticeDef;
+  lattice?: MeshLatticeDef; // Lattice-form mesh (PDF ShadingType 5 equivalent)
   pdfShading?: PdfMeshShadingDef;
 }
 ```
@@ -137,11 +132,9 @@ type FunctionShadingDef = CalculatorFunctionShadingDef | SampledFunctionShadingD
 // Vector path inside a tiling pattern cell (pattern space).
 interface TilePathDef {
   kind: 'path';
-  /** Translation of the path data within the cell (pattern space) */
-  x?: number;
+  x?: number; // Translation of the path data within the cell (pattern space)
   y?: number;
-  /** SVG path data (M/L/C/Z) */
-  d: string;
+  d: string; // SVG path data (M/L/C/Z)
   fill?: FillDef;
   stroke?: FillDef;
   strokeWidth?: number;
@@ -159,8 +152,7 @@ interface TileImageDef {
   y: number;
   width: number;
   height: number;
-  /** Image resource id (same resolution as image elements) */
-  source: string;
+  source: string; // Image resource id (same resolution as image elements)
 }
 ```
 
@@ -191,10 +183,8 @@ type TileGraphicDef = TilePathDef | TileImageDef | TileTextDef | TileGroupDef;
 interface TilingPatternDef {
   type: 'tilingPattern';
   tilingType?: 1 | 2 | 3;
-  /** PDF PaintType: colored patterns own their colors; uncolored patterns take `color` at use-site. */
-  paintType?: 'colored' | 'uncolored';
-  /** Use-site color for uncolored tiling patterns. */
-  color?: string;
+  paintType?: 'colored' | 'uncolored'; // PDF PaintType: colored patterns own their colors; uncolored patterns take `color` at use-site.
+  color?: string; // Use-site color for uncolored tiling patterns.
   bbox: [number, number, number, number];
   xStep: number;
   yStep: number;
@@ -205,51 +195,37 @@ interface TilingPatternDef {
 
 ## Referenced definitions (no direct import)
 
-### CalculatorFunctionShadingDef
+### CalculatorFunctionShadingDef (local to FunctionShadingDef)
 
 ```text
 interface CalculatorFunctionShadingDef {
   type: 'functionShading';
-  /** [x0, x1, y0, y1] input domain */
-  domain: [number, number, number, number];
-  /** Domain -> element-local pt mapping (default identity) */
-  matrix?: [number, number, number, number, number, number];
-  /** Optional Shading dictionary /Background color in DeviceRGB components. */
-  background?: [number, number, number];
-  /** Optional Shading dictionary /BBox in shading coordinate space. */
-  bbox?: [number, number, number, number];
-  /** Optional Shading dictionary /AntiAlias hint. */
-  antiAlias?: boolean;
-  /** PDF painting operator: PatternType 2 by default, or direct `sh` under the current clip. */
-  paintOperator?: 'pattern' | 'sh';
-  /** PostScript calculator body (FunctionType 4), e.g. '{ 2 copy add 2 div }' — takes x y, leaves r g b */
-  expression: string;
+  domain: [number, number, number, number]; // [x0, x1, y0, y1] input domain
+  matrix?: [number, number, number, number, number, number]; // Domain -> element-local pt mapping (default identity)
+  background?: [number, number, number]; // Optional Shading dictionary /Background color in DeviceRGB components.
+  bbox?: [number, number, number, number]; // Optional Shading dictionary /BBox in shading coordinate space.
+  antiAlias?: boolean; // Optional Shading dictionary /AntiAlias hint.
+  paintOperator?: 'pattern' | 'sh'; // PDF painting operator: PatternType 2 by default, or direct `sh` under the current clip.
+  expression: string; // PostScript calculator body (FunctionType 4), e.g. '{ 2 copy add 2 div }' — takes x y, leaves r g b
 }
 ```
 
-### SampledFunctionShadingDef
+### SampledFunctionShadingDef (local to FunctionShadingDef)
 
 ```text
 interface SampledFunctionShadingDef {
   type: 'functionShading';
-  /** [x0, x1, y0, y1] input domain */
-  domain: [number, number, number, number];
-  /** Domain -> element-local pt mapping (default identity) */
-  matrix?: [number, number, number, number, number, number];
-  /** Optional Shading dictionary /Background color in DeviceRGB components. */
-  background?: [number, number, number];
-  /** Optional Shading dictionary /BBox in shading coordinate space. */
-  bbox?: [number, number, number, number];
-  /** Optional Shading dictionary /AntiAlias hint. */
-  antiAlias?: boolean;
-  /** PDF painting operator: PatternType 2 by default, or direct `sh` under the current clip. */
-  paintOperator?: 'pattern' | 'sh';
-  /** Sampled FunctionType 0 data. */
-  sampled: SampledFunctionDef;
+  domain: [number, number, number, number]; // [x0, x1, y0, y1] input domain
+  matrix?: [number, number, number, number, number, number]; // Domain -> element-local pt mapping (default identity)
+  background?: [number, number, number]; // Optional Shading dictionary /Background color in DeviceRGB components.
+  bbox?: [number, number, number, number]; // Optional Shading dictionary /BBox in shading coordinate space.
+  antiAlias?: boolean; // Optional Shading dictionary /AntiAlias hint.
+  paintOperator?: 'pattern' | 'sh'; // PDF painting operator: PatternType 2 by default, or direct `sh` under the current clip.
+  sampled: SampledFunctionDef; // Sampled FunctionType 0 data.
 }
 ```
 
-### TileGroupDef
+### TileGroupDef (local to TileGraphicDef)
 
 ```text
 interface TileGroupDef {
@@ -260,8 +236,8 @@ interface TileGroupDef {
   height: number;
   affineTransform?: [number, number, number, number, number, number];
   clipPath?: {
-      d: string;
-      fillRule?: 'nonzero' | 'evenodd';
+    d: string;
+    fillRule?: 'nonzero' | 'evenodd';
   };
   opacity?: number;
   blendMode?: BlendModeDef;
@@ -269,10 +245,8 @@ interface TileGroupDef {
   overprintStroke?: boolean;
   overprintMode?: OverprintModeDef;
   renderingIntent?: RenderingIntentDef;
-  /** Interpret alpha constants and soft masks as shape values (PDF /AIS). */
-  alphaIsShape?: boolean;
-  /** Text knockout state inherited by text in this group (PDF /TK). */
-  textKnockout?: boolean;
+  alphaIsShape?: boolean; // Interpret alpha constants and soft masks as shape values (PDF /AIS).
+  textKnockout?: boolean; // Text knockout state inherited by text in this group (PDF /TK).
   optionalContent?: OptionalContentDef;
   transparencyGroup?: boolean;
   isolated?: boolean;
@@ -280,13 +254,13 @@ interface TileGroupDef {
   deviceParams?: DeviceParamsDef;
   pdfForm?: PdfFormXObjectDef;
   softMask?: {
-      type: 'luminosity' | 'alpha';
-      colorSpace?: PdfProcessColorSpaceDef;
-      isolated?: boolean;
-      knockout?: boolean;
-      backdrop?: [number, number, number];
-      transferFunction?: 'Identity' | TransferFunctionDef;
-      graphics: TileGraphicDef[];
+    type: 'luminosity' | 'alpha';
+    colorSpace?: PdfProcessColorSpaceDef;
+    isolated?: boolean;
+    knockout?: boolean;
+    backdrop?: [number, number, number];
+    transferFunction?: 'Identity' | TransferFunctionDef;
+    graphics: TileGraphicDef[];
   };
   graphics: TileGraphicDef[];
 }

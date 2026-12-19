@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Structure tags and accessibility attributes"
-description: "Set tagging and language on the document."
-package_version: "1.0.3"
+description: "StructureTag, roles, namespaces and accessibility attributes."
+package_version: "1.0.4"
 ---
 
 # Structure tags and accessibility attributes
 
-Set tagging and language on the document. Attach semantic roles and attributes to content and inspect the imported structure after PDF generation.
+Set doc.tagged and doc.lang. Assign roles and appropriate replacement text to content. Check the imported structure model after export.
 
-[Usage guide](../../advanced/catalog.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Build document navigation, metadata and logical structure](../../advanced/catalog.md)
 
 ## Type-only exports
 
@@ -25,62 +25,38 @@ type StructureRole = 'Document' | 'DocumentFragment' | 'Part' | 'Art' | 'Sect' |
 interface StructureTag {
   role: StructureRole | (string & {});
   alt?: string;
-  /** Replacement text used by assistive technology and text extraction. */
-  actualText?: string;
-  /** Expanded form of an abbreviation. */
-  expandedText?: string;
-  /** Exact pronunciation replacement for this structure element's content. */
-  phoneme?: string;
-  /** Alphabet used by phoneme; defaults to ipa when omitted. */
-  phoneticAlphabet?: StructurePhoneticAlphabet;
+  actualText?: string; // Replacement text used by assistive technology and text extraction.
+  expandedText?: string; // Expanded form of an abbreviation.
+  phoneme?: string; // Exact pronunciation replacement for this structure element's content.
+  phoneticAlphabet?: StructurePhoneticAlphabet; // Alphabet used by phoneme; defaults to ipa when omitted.
   lang?: string;
-  /** For TH: distinguishes row/column headers */
-  scope?: 'row' | 'column' | 'both';
-  /** Table cell row span for TH/TD structure elements. */
-  rowSpan?: number;
-  /** Table cell column span for TH/TD structure elements. */
-  colSpan?: number;
-  /** IDs of header cells associated with a TD/TH structure element. */
-  headers?: string[];
-  /** PDF /Layout structure attributes. */
-  layout?: StructureLayoutAttributes;
-  /** PDF /List /ListNumbering structure attribute for L structure elements. */
-  listNumbering?: StructureListNumbering;
+  scope?: 'row' | 'column' | 'both'; // For TH: distinguishes row/column headers
+  rowSpan?: number; // Table cell row span for TH/TD structure elements.
+  colSpan?: number; // Table cell column span for TH/TD structure elements.
+  headers?: string[]; // IDs of header cells associated with a TD/TH structure element.
+  layout?: StructureLayoutAttributes; // PDF /Layout structure attributes.
+  listNumbering?: StructureListNumbering; // PDF /List /ListNumbering structure attribute for L structure elements.
   id?: string;
-  /** Human-readable title of the structure element (PDF /T). */
-  title?: string;
-  /** Deprecated structure-element revision number /R, retained for interchange. */
-  revision?: number;
-  /** Additional standard attribute objects, optionally revision-qualified. */
-  attributes?: StructureAttribute[];
-  /** UserProperties attribute owner entries. */
-  userProperties?: StructureUserProperty[];
-  /** Revision associated with the UserProperties attribute object. */
-  userPropertiesRevision?: number;
-  /** Table summary describing structure and purpose (PDF Table /Summary). */
-  summary?: string;
-  /** Artifact classification (PDF /Artifact /Type) for role 'Artifact'. */
-  artifactType?: 'Pagination' | 'Layout' | 'Page' | 'Background';
-  /** Artifact subtype (PDF /Artifact /Subtype) for pagination artifacts. */
-  artifactSubtype?: 'Header' | 'Footer' | 'Watermark';
-  /** Artifact bounding box in default user space. */
-  artifactBBox?: [number, number, number, number];
-  /** Page edges to which an artifact is logically attached. */
-  artifactAttached?: ('Top' | 'Bottom' | 'Left' | 'Right')[];
-  /** Treats role Artifact as the PDF 2.0 structure type instead of a marked-content artifact. */
-  artifactStructureElement?: boolean;
-  /** Index into the document's structure namespaces (PDF 2.0 /NS, ISO 32000-2 14.7.4). The element's /S is then interpreted within that namespace. */
-  namespaceIndex?: number;
-  /** Indexes into PdfBackendOptions.embeddedFiles, emitted as this element's /AF array. */
-  associatedFileIndexes?: number[];
+  title?: string; // Human-readable title of the structure element (PDF /T).
+  revision?: number; // Deprecated structure-element revision number /R, retained for interchange.
+  attributes?: StructureAttribute[]; // Additional standard attribute objects, optionally revision-qualified.
+  userProperties?: StructureUserProperty[]; // UserProperties attribute owner entries.
+  userPropertiesRevision?: number; // Revision associated with the UserProperties attribute object.
+  summary?: string; // Table summary describing structure and purpose (PDF Table /Summary).
+  artifactType?: 'Pagination' | 'Layout' | 'Page' | 'Background'; // Artifact classification (PDF /Artifact /Type) for role 'Artifact'.
+  artifactSubtype?: 'Header' | 'Footer' | 'Watermark'; // Artifact subtype (PDF /Artifact /Subtype) for pagination artifacts.
+  artifactBBox?: [number, number, number, number]; // Artifact bounding box in default user space.
+  artifactAttached?: ('Top' | 'Bottom' | 'Left' | 'Right')[]; // Page edges to which an artifact is logically attached.
+  artifactStructureElement?: boolean; // Treats role Artifact as the PDF 2.0 structure type instead of a marked-content artifact.
+  namespaceIndex?: number; // Index into the document's structure namespaces (PDF 2.0 /NS, ISO 32000-2 14.7.4). The element's /S is then interpreted within that namespace.
+  associatedFileIndexes?: number[]; // Indexes into PdfBackendOptions.embeddedFiles, emitted as this element's /AF array.
   /** PDF /PrintField structure attributes for tagged form-field content. */
   printField?: {
-      role: 'radioButton' | 'checkBox' | 'pushButton' | 'textValue' | 'listBox';
-      checked?: 'on' | 'off' | 'neutral';
-      description?: string;
+    role: 'radioButton' | 'checkBox' | 'pushButton' | 'textValue' | 'listBox';
+    checked?: 'on' | 'off' | 'neutral';
+    description?: string;
   };
-  /** MathML semantic subtree for a Formula element (PDF 2.0 namespace structure). */
-  mathml?: MathMlStructureNode;
+  mathml?: MathMlStructureNode; // MathML semantic subtree for a Formula element (PDF 2.0 namespace structure).
 }
 ```
 
@@ -102,12 +78,9 @@ type StructureAttributeOwner = 'ARIA-1.1' | 'Artifact' | 'CSS-1' | 'CSS-2' | 'CS
 interface StructureAttribute {
   owner: StructureAttributeOwner;
   entries: Record<string, PdfRawValueDef>;
-  /** Required for NSO and forbidden for every other owner. */
-  namespaceIndex?: number;
-  /** Emits this attribute object as an indirect stream rather than a dictionary. */
-  streamData?: Uint8Array;
-  /** Revision associated with this attribute object in the StructElem /A array. */
-  revision?: number;
+  namespaceIndex?: number; // Required for NSO and forbidden for every other owner.
+  streamData?: Uint8Array; // Emits this attribute object as an indirect stream rather than a dictionary.
+  revision?: number; // Revision associated with this attribute object in the StructElem /A array.
 }
 ```
 
@@ -133,12 +106,9 @@ type StructureNamespace = string | StructureNamespaceDefinition;
 ```text
 interface StructureNamespaceDefinition {
   uri: string;
-  /** Index into PdfBackendOptions.embeddedFiles for the namespace schema file. */
-  schemaFileIndex?: number;
-  /** Raw file specification when the schema is not selected from embeddedFiles. */
-  schema?: PdfRawValueDef;
-  /** Namespace-local role map emitted as /RoleMapNS. */
-  roleMap?: Record<string, string | StructureNamespaceRoleTarget>;
+  schemaFileIndex?: number; // Index into PdfBackendOptions.embeddedFiles for the namespace schema file.
+  schema?: PdfRawValueDef; // Raw file specification when the schema is not selected from embeddedFiles.
+  roleMap?: Record<string, string | StructureNamespaceRoleTarget>; // Namespace-local role map emitted as /RoleMapNS.
 }
 ```
 
@@ -147,8 +117,7 @@ interface StructureNamespaceDefinition {
 ```text
 interface StructureNamespaceRoleTarget {
   role: string;
-  /** Omit to target the default PDF 1.7 standard structure namespace. */
-  namespaceIndex?: number;
+  namespaceIndex?: number; // Omit to target the default PDF 1.7 standard structure namespace.
 }
 ```
 
@@ -166,7 +135,7 @@ interface MathMlStructureNode {
 
 ## Referenced definitions (no direct import)
 
-### StructureLayoutAttributes
+### StructureLayoutAttributes (local to StructureTag)
 
 ```text
 interface StructureLayoutAttributes {
@@ -186,37 +155,37 @@ interface StructureLayoutAttributes {
 }
 ```
 
-### StructureListNumbering
+### StructureListNumbering (local to StructureTag)
 
 ```text
 type StructureListNumbering = 'none' | 'disc' | 'circle' | 'square' | 'decimal' | 'upper-roman' | 'lower-roman' | 'upper-alpha' | 'lower-alpha';
 ```
 
-### StructurePlacement
+### StructurePlacement (local to StructureLayoutAttributes)
 
 ```text
 type StructurePlacement = 'block' | 'inline' | 'before' | 'start' | 'end';
 ```
 
-### StructureWritingMode
+### StructureWritingMode (local to StructureLayoutAttributes)
 
 ```text
 type StructureWritingMode = 'lr-tb' | 'rl-tb' | 'tb-rl';
 ```
 
-### StructureTextAlign
+### StructureTextAlign (local to StructureLayoutAttributes)
 
 ```text
 type StructureTextAlign = 'start' | 'center' | 'end' | 'justify';
 ```
 
-### StructureBlockAlign
+### StructureBlockAlign (local to StructureLayoutAttributes)
 
 ```text
 type StructureBlockAlign = 'before' | 'middle' | 'after' | 'justify';
 ```
 
-### StructureInlineAlign
+### StructureInlineAlign (local to StructureLayoutAttributes)
 
 ```text
 type StructureInlineAlign = 'start' | 'center' | 'end';

@@ -2,12 +2,12 @@
 type: recipe
 title: "Break pages and columns"
 description: "Choose a split policy, force a break and keep following content below growing text."
-package_version: "1.0.3"
+package_version: "1.0.4"
 ---
 
 # Break pages and columns
 
-For a variable-length note use this detail band. Test the longest note with only part of a page left.
+Insert this `BandDef` in `bands.details[]`. Supply `rows: [{ note: 'Long text' }]` and a [font map](../fonts/setup.md). With a wrapping note the line should move below the expanded text. Test a partial page.
 
 ```json
 {

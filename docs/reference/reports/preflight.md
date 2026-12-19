@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Check the finished layout"
-description: "Run preflight on a RenderDocument before delivery."
-package_version: "1.0.3"
+description: "preflight, LayoutIssueCode, node paths and expectedText."
+package_version: "1.0.4"
 ---
 
 # Check the finished layout
 
-Run preflight on a RenderDocument before delivery. Supply a font map to check glyph coverage and measurements. An empty list means no issues were found by the enabled checks.
+Pass a RenderDocument and its fontMap. Supply one expected string per physical page. An empty array means no enabled check reported a finding.
 
-[Usage guide](../../development/preflight.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Diagnose final placement with preflight](../../development/preflight.md)
 
 ## Runtime exports
 
@@ -46,8 +46,7 @@ type LayoutIssueCode = 'outside-page' | 'clipped' | 'overlap' | 'missing-glyph' 
 interface PreflightOptions {
   fontMap?: FontMap;
   minFontSize?: number;
-  /** Expected concatenated text per page, in render order. */
-  expectedText?: readonly string[];
+  expectedText?: readonly string[]; // Expected concatenated text per page, in render order.
 }
 ```
 

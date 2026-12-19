@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Media references, timing and placement"
-description: "Validate the media definition, resolve URLs with the supplied bases, then resolve the temporal selection against the playback context."
-package_version: "1.0.3"
+description: "Media URL resolution, temporal selection and computePdfMediaPlacement."
+package_version: "1.0.4"
 ---
 
 # Media references, timing and placement
 
-Validate the media definition, resolve URLs with the supplied bases, then resolve the temporal selection against the playback context. Compute the display rectangle using both intrinsic and target dimensions.
+Validate the definition and base URL before resolving a reference. Supply playback context for temporal selection. Pass intrinsic dimensions before target dimensions for placement.
 
-[Usage guide](../../advanced/spatial.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Measure PDF pages and inspect media or 3D scenes](../../advanced/spatial.md)
 
 ## Runtime exports
 
@@ -87,8 +87,7 @@ type PdfMediaOffset = {
 interface PdfMediaClipSection {
   begin?: PdfMediaOffset;
   end?: PdfMediaOffset;
-  /** Entries in an MH dictionary are mandatory for viability. */
-  mustHonorBegin?: boolean;
+  mustHonorBegin?: boolean; // Entries in an MH dictionary are mandatory for viability.
   mustHonorEnd?: boolean;
 }
 ```
@@ -123,8 +122,7 @@ interface PdfMediaPlayParameters {
   duration?: PdfMediaDuration;
   autoPlay?: boolean;
   repeatCount?: number;
-  /** Places supplied play parameters in MH rather than BE. */
-  mustHonor?: boolean;
+  mustHonor?: boolean; // Places supplied play parameters in MH rather than BE.
 }
 ```
 
@@ -153,8 +151,7 @@ interface PdfMediaScreenParameters {
   opacity?: number;
   monitor?: number;
   floatingWindow?: PdfMediaFloatingWindow;
-  /** Places supplied screen parameters in MH rather than BE. */
-  mustHonor?: boolean;
+  mustHonor?: boolean; // Places supplied screen parameters in MH rather than BE.
 }
 ```
 
@@ -162,16 +159,14 @@ interface PdfMediaScreenParameters {
 
 ```text
 interface PdfMediaDefinition {
-  /** Absolute base URL for relative references contained by the media. */
-  baseUrl?: string;
+  baseUrl?: string; // Absolute base URL for relative references contained by the media.
   baseUrlMustBeHonored?: boolean;
   temporaryFilePermission?: PdfMediaTemporaryFilePermission;
   alternateText?: Array<{
-      language: string;
-      text: string;
+    language: string;
+    text: string;
   }>;
-  /** Ordered from the media data outward through nested MCS dictionaries. */
-  sections?: PdfMediaClipSection[];
+  sections?: PdfMediaClipSection[]; // Ordered from the media data outward through nested MCS dictionaries.
   playParameters?: PdfMediaPlayParameters;
   screenParameters?: PdfMediaScreenParameters;
 }

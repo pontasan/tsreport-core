@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Parse objects, resolve page trees and merge files"
-description: "Use parsePdf for a complete file and parsePdfObject for one serialized value."
-package_version: "1.0.3"
+description: "parsePdf, parsePdfObject, PdfDocument, page trees and mergePdfFiles."
+package_version: "1.0.4"
 ---
 
 # Parse objects, resolve page trees and merge files
 
-Use parsePdf for a complete file and parsePdfObject for one serialized value. Resolve indirect references through the owning document. Keep PDF names distinct from encoded strings.
+Use parsePdf for file bytes and parsePdfObject for one direct value. Resolve references and decode streams through the owning PdfDocument. PdfName and PdfString encode different PDF objects.
 
-[Usage guide](../../advanced/objects.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Inspect and rewrite existing PDF files](../../advanced/objects.md)
 
 ## Runtime exports
 
@@ -31,41 +31,26 @@ function parsePdfObject(bytes: Uint8Array): PdfValue;
 
 ```text
 class PdfDocument {
-  /** Version declared by the file header before any catalog /Version override. */
-  readonly headerVersion: string;
-  /** Trailer dictionary of the newest (first) xref section */
-  readonly trailer: PdfDict;
-  /** Parse a PDF binary */
-  static parse(bytes: Uint8Array, options?: PdfParseOptions): PdfDocument;
-  /** Resolve an indirect reference (any other value is returned as-is) */
-  resolve(value: PdfValue): PdfValue;
-  /** Get an object by object number (free/undefined yields null) */
-  getObject(num: number, generation?: number): PdfValue;
-  /** Return the active cross-reference generation, including a free entry's next generation. */
-  getObjectGeneration(num: number): number | null;
-  /** Return every active in-use indirect object reference in object-number order. */
-  getObjectReferences(): PdfRef[];
-  /** Return physical-file lexical deviations that PDF/A makes non-conforming. */
-  getPdfALexicalViolations(): readonly string[];
-  /** Return physical-file lexical deviations specific to ISO 19005-1. */
-  getPdfA1LexicalViolations(): readonly string[];
+  readonly headerVersion: string; // Version declared by the file header before any catalog /Version override.
+  readonly trailer: PdfDict; // Trailer dictionary of the newest (first) xref section
+  static parse(bytes: Uint8Array, options?: PdfParseOptions): PdfDocument; // Parse a PDF binary
+  resolve(value: PdfValue): PdfValue; // Resolve an indirect reference (any other value is returned as-is)
+  getObject(num: number, generation?: number): PdfValue; // Get an object by object number (free/undefined yields null)
+  getObjectGeneration(num: number): number | null; // Return the active cross-reference generation, including a free entry's next generation.
+  getObjectReferences(): PdfRef[]; // Return every active in-use indirect object reference in object-number order.
+  getPdfALexicalViolations(): readonly string[]; // Return physical-file lexical deviations that PDF/A makes non-conforming.
+  getPdfA1LexicalViolations(): readonly string[]; // Return physical-file lexical deviations specific to ISO 19005-1.
   /** Return the parsed xref-section trailers in newest-to-oldest chain order. */
   getXrefSections(): ReadonlyArray<{
-      offset: number;
-      trailer: PdfDict;
+    offset: number;
+    trailer: PdfDict;
   }>;
-  /** Whether any primary or hybrid cross-reference section is a stream. */
-  hasXrefStreams(): boolean;
-  /** Whether the active cross-reference map addresses any compressed object. */
-  hasObjectStreams(): boolean;
-  /** Whether the active cross-reference entry marks this object number free. */
-  isObjectFree(num: number): boolean;
-  /** Return the next object number stored in a free cross-reference entry. */
-  getFreeObjectNext(num: number): number | null;
-  /** Get the catalog (Document Catalog) */
-  getCatalog(): PdfDict;
-  /** Apply the stream's filters and return the decoded data */
-  decodeStream(stream: PdfStream): Uint8Array;
+  hasXrefStreams(): boolean; // Whether any primary or hybrid cross-reference section is a stream.
+  hasObjectStreams(): boolean; // Whether the active cross-reference map addresses any compressed object.
+  isObjectFree(num: number): boolean; // Whether the active cross-reference entry marks this object number free.
+  getFreeObjectNext(num: number): number | null; // Return the next object number stored in a free cross-reference entry.
+  getCatalog(): PdfDict; // Get the catalog (Document Catalog)
+  decodeStream(stream: PdfStream): Uint8Array; // Apply the stream's filters and return the decoded data
   decryptStringBytes(objNum: number, genNum: number, data: Uint8Array, decrypt: boolean): Uint8Array;
 }
 ```
@@ -86,10 +71,8 @@ class PdfName {
 // PDF string object (both literal and hex are held as raw byte sequences)
 class PdfString {
   readonly bytes: Uint8Array;
-  /** Whether the source token used hexadecimal-string syntax. */
-  readonly isHex: boolean;
-  /** Number of hexadecimal digits in the source token, excluding whitespace. */
-  readonly hexDigitCount: number;
+  readonly isHex: boolean; // Whether the source token used hexadecimal-string syntax.
+  readonly hexDigitCount: number; // Number of hexadecimal digits in the source token, excluding whitespace.
   constructor(bytes: Uint8Array, isHex?: boolean, hexDigitCount?: number);
 }
 ```
@@ -165,35 +148,28 @@ type PdfValue = null | boolean | number | PdfName | PdfString | PdfRef | PdfValu
 ```text
 // Info for one page collected from the Pages tree
 interface CollectedPage {
-  /** Indirect reference to the Page object */
-  ref: PdfRef;
-  /** Page dictionary */
-  dict: PdfDict;
-  /** Inheritance-resolved /Resources (the page's own or an ancestor's) */
-  resources: PdfValue;
-  /** Inheritance-resolved /MediaBox */
-  mediaBox: PdfValue;
-  /** Inheritance-resolved /CropBox */
-  cropBox: PdfValue;
-  /** Inheritance-resolved /Rotate */
-  rotate: PdfValue;
+  ref: PdfRef; // Indirect reference to the Page object
+  dict: PdfDict; // Page dictionary
+  resources: PdfValue; // Inheritance-resolved /Resources (the page's own or an ancestor's)
+  mediaBox: PdfValue; // Inheritance-resolved /MediaBox
+  cropBox: PdfValue; // Inheritance-resolved /CropBox
+  rotate: PdfValue; // Inheritance-resolved /Rotate
 }
 ```
 
 ## Referenced definitions (no direct import)
 
-### PdfParseOptions
+### PdfParseOptions (local to parsePdf)
 
 ```text
 interface PdfParseOptions {
   password?: string;
   recipient?: PubSecCredential;
-  /** Resolves a file specification used by an external-file stream dictionary. */
-  externalFileResolver?: (fileSpecification: PdfValue) => Uint8Array;
+  externalFileResolver?: (fileSpecification: PdfValue) => Uint8Array; // Resolves a file specification used by an external-file stream dictionary.
 }
 ```
 
-### PdfMergeOptions
+### PdfMergeOptions (local to mergePdfFiles)
 
 ```text
 interface PdfMergeOptions {

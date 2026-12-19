@@ -1,30 +1,30 @@
 ---
 type: reference
 title: "Build and edit reports"
-description: "Choose createReport for parsed objects and createReportFromFile for Node paths."
-package_version: "1.0.3"
+description: "createReport, createReportFromFile, FontMap, ReportResources and element lookup."
+package_version: "1.0.4"
 ---
 
 # Build and edit reports
 
-Choose createReport for parsed objects and createReportFromFile for Node paths. Pass all layout options in argument three. To change an element, edit the selected object before layout and regenerate the document.
+Use createReport for parsed objects or createReportFromFile for Node paths. Combine fontMap and resources in argument three. Edit the template before layout and regenerate after changes.
 
-[Usage guide](../../start/program.md) · [Import rules](../lookup.md)
+[`tsreport-core` or `tsreport-core/node`](../lookup.md) · [Build an invoice in TypeScript](../../start/program.md)
 
 ## Runtime exports
 
 ### createReport
 
 ```text
-function createReport(template: ReportTemplate, dataSource: DataSource & Record<string, unknown>, fontMap?: FontMap): RenderDocument;
-function createReport(template: ReportTemplate, dataSource: DataSource & Record<string, unknown>, options?: CreateReportOptions): RenderDocument;
+function createReport<T extends DataSource>(template: ReportTemplate, dataSource: T, fontMap?: FontMap): RenderDocument;
+function createReport<T extends DataSource>(template: ReportTemplate, dataSource: T, options?: CreateReportOptions): RenderDocument;
 ```
 
-### createReportFromFile
+### createReportFromFile (Node filesystem)
 
 ```text
-function createReportFromFile(templateFilePath: string, dataSource: DataSource & Record<string, unknown>, fontMap?: FontMap): RenderDocument;
-function createReportFromFile(templateFilePath: string, dataSource: DataSource & Record<string, unknown>, options?: CreateReportOptions): RenderDocument;
+function createReportFromFile<T extends DataSource>(templateFilePath: string, dataSource: T, fontMap?: FontMap): RenderDocument;
+function createReportFromFile<T extends DataSource>(templateFilePath: string, dataSource: T, options?: CreateReportOptions): RenderDocument;
 ```
 
 ### findElementById
@@ -80,21 +80,18 @@ type SubreportTemplateResolver = (ref: string, context: {
 
 ```text
 interface ReportResources {
-  /** Root directory authorized for built-in local-file image resolution. */
-  fileRoot?: string;
-  /** Static image resource map. Keys are the reference IDs returned by source / sourceExpression on the template side. */
-  images?: Record<string, string | Uint8Array>;
+  fileRoot?: string; // Root for built-in file reads, including templates loaded by createReportFromFile.
+  images?: Record<string, string | Uint8Array>; // Static image resource map. Keys are the reference IDs returned by source / sourceExpression on the template side.
   /** Hints for original image sizes (in pt equivalent). Speeds up retainShape / clip / realSize calculations. */
   imageSizes?: Record<string, {
-      width: number;
-      height: number;
+    width: number;
+    height: number;
   }>;
-  /** Callback that resolves an image reference ID to actual data. Return value: Uint8Array / data URI / base64 string / blob/http URL / null */
-  resolveImage?: (ref: string) => string | Uint8Array | null;
+  resolveImage?: (ref: string) => string | Uint8Array | null; // Callback that resolves an image reference ID to actual data. Return value: Uint8Array / data URI / base64 string / blob/http URL / null
   /** Callback that resolves the original size from an image reference ID. Same purpose as imageSizes, but supports dynamic resolution. */
   resolveImageSize?: (ref: string) => {
-      width: number;
-      height: number;
+    width: number;
+    height: number;
   } | null;
 }
 ```

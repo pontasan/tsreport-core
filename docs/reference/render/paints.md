@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Backend paint values"
-description: "Consume resolved paint geometry through drawing callbacks."
-package_version: "1.0.3"
+description: "PaintValue, gradient stops, mesh, shading and tiling paint variants."
+package_version: "1.0.4"
 ---
 
 # Backend paint values
 
-Consume resolved paint geometry through drawing callbacks. Preserve the shading function, stops, transform and tile extents when forwarding a paint value.
+Backend callbacks receive resolved geometry. Preserve shading functions, stops, transforms and tile extents when forwarding paint.
 
-[Usage guide](../../advanced/paint.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Check print colors, compositing and output profiles](../../advanced/paint.md)
 
 ## Type-only exports
 
@@ -69,7 +69,7 @@ type PaintValue = string | PdfSpecialColorDef | GradientPaint | MeshGradientPain
 
 ## Referenced definitions (no direct import)
 
-### MeshGradientPaint
+### MeshGradientPaint (local to PaintValue)
 
 ```text
 interface MeshGradientPaint {
@@ -77,29 +77,26 @@ interface MeshGradientPaint {
   patches: MeshPatch[];
   triangles: MeshTriangle[];
   packedPatches?: {
-      points: Float32Array;
-      colors: Uint32Array;
+    points: Float32Array;
+    colors: Uint32Array;
   };
   packedTriangles?: {
-      points: Float32Array;
-      colors: Uint32Array;
+    points: Float32Array;
+    colors: Uint32Array;
   };
-  /** Lattice-form mesh (PDF ShadingType 5) */
-  lattice?: MeshLattice;
+  lattice?: MeshLattice; // Lattice-form mesh (PDF ShadingType 5)
   pdfShading?: PdfMeshShadingDef;
 }
 ```
 
-### TilingPatternPaint
+### TilingPatternPaint (local to PaintValue)
 
 ```text
 interface TilingPatternPaint {
   type: 'tiling-pattern';
   tilingType?: 1 | 2 | 3;
-  /** PDF PaintType: colored patterns own their colors; uncolored patterns take `color` at use-site. */
-  paintType?: 'colored' | 'uncolored';
-  /** Use-site color for uncolored tiling patterns. */
-  color?: string;
+  paintType?: 'colored' | 'uncolored'; // PDF PaintType: colored patterns own their colors; uncolored patterns take `color` at use-site.
+  color?: string; // Use-site color for uncolored tiling patterns.
   bbox: [number, number, number, number];
   xStep: number;
   yStep: number;
@@ -108,13 +105,13 @@ interface TilingPatternPaint {
 }
 ```
 
-### FunctionShadingPaint
+### FunctionShadingPaint (local to PaintValue)
 
 ```text
 type FunctionShadingPaint = CalculatorFunctionShadingPaint | SampledFunctionShadingPaint;
 ```
 
-### MeshPatch
+### MeshPatch (local to MeshGradientPaint)
 
 ```text
 // Tensor-product patch in page coordinates: 4x4 control net as 32 numbers (x,y row-major p00..p33), corner colors at (u,v)=(0,0),(0,1),(1,1),(1,0).
@@ -124,7 +121,7 @@ interface MeshPatch {
 }
 ```
 
-### MeshTriangle
+### MeshTriangle (local to MeshGradientPaint)
 
 ```text
 // Gouraud triangle in page coordinates (x0,y0,x1,y1,x2,y2).
@@ -134,7 +131,7 @@ interface MeshTriangle {
 }
 ```
 
-### MeshLattice
+### MeshLattice (local to MeshGradientPaint)
 
 ```text
 // Mesh gradient paint (PDF shading types 4/5/6/7). Lattice-form Gouraud mesh (rows x columns vertex grid).
@@ -145,59 +142,45 @@ interface MeshLattice {
 }
 ```
 
-### TileGraphic
+### TileGraphic (local to TilingPatternPaint)
 
 ```text
 type TileGraphic = TilePathGraphic | TileImageGraphic | TileTextGraphic | TileGroupGraphic;
 ```
 
-### CalculatorFunctionShadingPaint
+### CalculatorFunctionShadingPaint (local to FunctionShadingPaint)
 
 ```text
 // Function-based shading paint (PDF ShadingType 1, FunctionType 4).
 interface CalculatorFunctionShadingPaint {
   type: 'function-shading';
-  /** [x0, x1, y0, y1] input domain */
-  domain: [number, number, number, number];
-  /** Domain -> page/element space mapping */
-  matrix: [number, number, number, number, number, number];
-  /** Optional Shading dictionary /Background color in DeviceRGB components. */
-  background?: [number, number, number];
-  /** Optional Shading dictionary /BBox in shading coordinate space. */
-  bbox?: [number, number, number, number];
-  /** Optional Shading dictionary /AntiAlias hint. */
-  antiAlias?: boolean;
-  /** PDF painting operator: PatternType 2 by default, or direct `sh` under the current clip. */
-  paintOperator?: 'pattern' | 'sh';
-  /** PostScript calculator body: consumes x y, leaves r g b (0..1) */
-  expression: string;
+  domain: [number, number, number, number]; // [x0, x1, y0, y1] input domain
+  matrix: [number, number, number, number, number, number]; // Domain -> page/element space mapping
+  background?: [number, number, number]; // Optional Shading dictionary /Background color in DeviceRGB components.
+  bbox?: [number, number, number, number]; // Optional Shading dictionary /BBox in shading coordinate space.
+  antiAlias?: boolean; // Optional Shading dictionary /AntiAlias hint.
+  paintOperator?: 'pattern' | 'sh'; // PDF painting operator: PatternType 2 by default, or direct `sh` under the current clip.
+  expression: string; // PostScript calculator body: consumes x y, leaves r g b (0..1)
 }
 ```
 
-### SampledFunctionShadingPaint
+### SampledFunctionShadingPaint (local to FunctionShadingPaint)
 
 ```text
 // Function-based shading paint (PDF ShadingType 1, FunctionType 0).
 interface SampledFunctionShadingPaint {
   type: 'function-shading';
-  /** [x0, x1, y0, y1] input domain */
-  domain: [number, number, number, number];
-  /** Domain -> page/element space mapping */
-  matrix: [number, number, number, number, number, number];
-  /** Optional Shading dictionary /Background color in DeviceRGB components. */
-  background?: [number, number, number];
-  /** Optional Shading dictionary /BBox in shading coordinate space. */
-  bbox?: [number, number, number, number];
-  /** Optional Shading dictionary /AntiAlias hint. */
-  antiAlias?: boolean;
-  /** PDF painting operator: PatternType 2 by default, or direct `sh` under the current clip. */
-  paintOperator?: 'pattern' | 'sh';
-  /** Sampled function table. */
-  sampled: SampledFunctionPaint;
+  domain: [number, number, number, number]; // [x0, x1, y0, y1] input domain
+  matrix: [number, number, number, number, number, number]; // Domain -> page/element space mapping
+  background?: [number, number, number]; // Optional Shading dictionary /Background color in DeviceRGB components.
+  bbox?: [number, number, number, number]; // Optional Shading dictionary /BBox in shading coordinate space.
+  antiAlias?: boolean; // Optional Shading dictionary /AntiAlias hint.
+  paintOperator?: 'pattern' | 'sh'; // PDF painting operator: PatternType 2 by default, or direct `sh` under the current clip.
+  sampled: SampledFunctionPaint; // Sampled function table.
 }
 ```
 
-### TilePathGraphic
+### TilePathGraphic (local to TileGraphic)
 
 ```text
 // Vector path of a tiling pattern cell (pattern space, cubic path data).
@@ -212,7 +195,7 @@ interface TilePathGraphic {
 }
 ```
 
-### TileImageGraphic
+### TileImageGraphic (local to TileGraphic)
 
 ```text
 // Raster image of a tiling pattern cell (pattern space).
@@ -226,7 +209,7 @@ interface TileImageGraphic {
 }
 ```
 
-### TileTextGraphic
+### TileTextGraphic (local to TileGraphic)
 
 ```text
 interface TileTextGraphic {
@@ -240,7 +223,7 @@ interface TileTextGraphic {
 }
 ```
 
-### TileGroupGraphic
+### TileGroupGraphic (local to TileGraphic)
 
 ```text
 interface TileGroupGraphic {
@@ -251,9 +234,9 @@ interface TileGroupGraphic {
   height: number;
   affineTransform?: [number, number, number, number, number, number];
   clipPath?: {
-      commands: Uint8Array;
-      coords: Float32Array;
-      fillRule?: 'nonzero' | 'evenodd';
+    commands: Uint8Array;
+    coords: Float32Array;
+    fillRule?: 'nonzero' | 'evenodd';
   };
   opacity?: number;
   blendMode?: BlendMode;
@@ -270,19 +253,19 @@ interface TileGroupGraphic {
   deviceParams?: RenderDeviceParams;
   pdfForm?: PdfFormXObjectDef;
   softMask?: {
-      type: 'luminosity' | 'alpha';
-      colorSpace?: PdfProcessColorSpaceDef;
-      isolated?: boolean;
-      knockout?: boolean;
-      backdrop?: [number, number, number];
-      transferFunction?: 'Identity' | RenderTransferFunction;
-      graphics: TileGraphic[];
+    type: 'luminosity' | 'alpha';
+    colorSpace?: PdfProcessColorSpaceDef;
+    isolated?: boolean;
+    knockout?: boolean;
+    backdrop?: [number, number, number];
+    transferFunction?: 'Identity' | RenderTransferFunction;
+    graphics: TileGraphic[];
   };
   graphics: TileGraphic[];
 }
 ```
 
-### SampledFunctionPaint
+### SampledFunctionPaint (local to SampledFunctionShadingPaint)
 
 ```text
 interface SampledFunctionPaint {

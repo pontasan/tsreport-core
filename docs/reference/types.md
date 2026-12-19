@@ -2,12 +2,12 @@
 type: catalog
 title: "Type exports by subject"
 description: "Search all type-only exports by exact spelling."
-package_version: "1.0.3"
+package_version: "1.0.4"
 ---
 
 # Type exports by subject
 
-Use type-only imports. Import `BrowserPdfImageResources` and `BrowserPdfImagePreparationOptions` from `tsreport-core/browser`. For classes and values see the [runtime index](runtime.md). Nested declarations are documented with their owning contracts.
+Use `import type` from `tsreport-core` for shared types. Import `BrowserPdfImageResources` and `BrowserPdfImagePreparationOptions` from `tsreport-core/browser`. For classes and values see the [runtime index](runtime.md). Names marked local in the reference cannot be imported from that declaration. Derive them [through the owner](lookup.md).
 
 ## Report creation and layout
 

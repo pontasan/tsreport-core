@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Parse, evaluate and format expressions"
-description: "Check syntax with validateExpressionSource."
-package_version: "1.0.3"
+description: "Expression validation, parsing, evaluation, formatting and caching."
+package_version: "1.0.4"
 ---
 
 # Parse, evaluate and format expressions
 
-Check syntax with validateExpressionSource. Evaluate with the intended references to check values. A parsed expression can be reused for different rows. Use clearParsedExpressionCache to release cached syntax.
+validateExpressionSource returns null for valid syntax. Evaluate against real references to check values. Reuse parsed expressions across rows. clearParsedExpressionCache releases cached syntax.
 
-[Usage guide](../../data/expressions.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Expression syntax and formatting](../../data/expressions.md)
 
 ## Runtime exports
 

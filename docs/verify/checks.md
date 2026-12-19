@@ -1,13 +1,13 @@
 ---
 type: recipe
 title: "Inspect rendered text and output"
-description: "Traverse nested groups, assert visible values and compare page counts across outputs."
-package_version: "1.0.3"
+description: "Traverse nested groups, assert values in drawing order and compare page counts across outputs."
+package_version: "1.0.4"
 ---
 
 # Inspect rendered text and output
 
-Run this before exporting ordinary text. Use the [invoice](../start/program.md) as a fixture.
+Run before export with the [invoice](../start/program.md). Return text runs grouped by physical page, using the same replacement text rule as [preflight](../development/preflight.md).
 
 ```ts
 import { checkGlyphCoverage, type Font, type RenderDocument, type RenderNode } from 'tsreport-core'
@@ -18,7 +18,7 @@ export function inspect(doc: RenderDocument, fonts: Record<string, Font>) {
       if (node.type === 'group') collect(node.children, text)
       if (node.type === 'text') {
         if (!fonts[node.fontId]) throw new Error('Unknown font: ' + node.fontId)
-        text.push(node.text)
+        text.push(node.actualText ?? node.text)
       }
     }
   }

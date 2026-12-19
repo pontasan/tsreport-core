@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Drawable geometry, resources and interactive nodes"
-description: "Keep geometry in parent coordinates."
-package_version: "1.0.3"
+description: "RenderLine, RenderRect, RenderPath, RenderImage, SVG and form nodes."
+package_version: "1.0.4"
 ---
 
 # Drawable geometry, resources and interactive nodes
 
-Keep geometry in parent coordinates. Resolve imageId from document images. A form field and its appearance occupy the same page rectangle.
+Keep geometry relative to the parent. Resolve imageId against the document images. A form field and its appearance share the page rectangle.
 
-[Usage guide](../../advanced/nodes.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Draw without a template](../../advanced/nodes.md)
 
 ## Type-only exports
 
@@ -17,33 +17,20 @@ Keep geometry in parent coordinates. Resolve imageId from document images. A for
 
 ```text
 interface RenderLine extends RenderTransparencyState {
-  /** Tagged PDF structure tag for this graphic */
-  tag?: StructureTag;
+  tag?: StructureTag; // Tagged PDF structure tag for this graphic
   type: 'line';
-  /** Start X (pt, relative to parent) */
-  x1: number;
-  /** Start Y (pt, relative to parent) */
-  y1: number;
-  /** End X (pt, relative to parent) */
-  x2: number;
-  /** End Y (pt, relative to parent) */
-  y2: number;
-  /** Line width (pt) */
-  lineWidth: number;
-  /** Line color ("#RRGGBB") */
-  color: string;
-  /** Dash pattern (pt) [dash length, gap, ...] */
-  dash?: number[];
-  /** Blend mode applied while drawing this line */
-  blendMode?: BlendMode;
-  /** Nonstroking overprint flag applied while drawing this line */
-  overprintFill?: boolean;
-  /** Stroking overprint flag applied while drawing this line */
-  overprintStroke?: boolean;
-  /** PDF overprint mode */
-  overprintMode?: OverprintMode;
-  /** PDF color rendering intent (ExtGState /RI). */
-  renderingIntent?: RenderingIntent;
+  x1: number; // Start X (pt, relative to parent)
+  y1: number; // Start Y (pt, relative to parent)
+  x2: number; // End X (pt, relative to parent)
+  y2: number; // End Y (pt, relative to parent)
+  lineWidth: number; // Line width (pt)
+  color: string; // Line color ("#RRGGBB")
+  dash?: number[]; // Dash pattern (pt) [dash length, gap, ...]
+  blendMode?: BlendMode; // Blend mode applied while drawing this line
+  overprintFill?: boolean; // Nonstroking overprint flag applied while drawing this line
+  overprintStroke?: boolean; // Stroking overprint flag applied while drawing this line
+  overprintMode?: OverprintMode; // PDF overprint mode
+  renderingIntent?: RenderingIntent; // PDF color rendering intent (ExtGState /RI).
 }
 ```
 
@@ -52,42 +39,28 @@ interface RenderLine extends RenderTransparencyState {
 ```text
 // Rectangle drawing
 interface RenderRect extends RenderTransparencyState {
-  /** Tagged PDF structure tag for this graphic */
-  tag?: StructureTag;
+  tag?: StructureTag; // Tagged PDF structure tag for this graphic
   type: 'rect';
-  /** X coordinate relative to parent (pt) */
-  x: number;
-  /** Y coordinate relative to parent (pt) */
-  y: number;
-  /** Width (pt) */
-  width: number;
-  /** Height (pt) */
-  height: number;
-  /** Corner radius (pt) */
-  radius?: number;
+  x: number; // X coordinate relative to parent (pt)
+  y: number; // Y coordinate relative to parent (pt)
+  width: number; // Width (pt)
+  height: number; // Height (pt)
+  radius?: number; // Corner radius (pt)
   /** Per-corner radii (pt) */
   cornerRadii?: {
-      topLeft?: number;
-      topRight?: number;
-      bottomRight?: number;
-      bottomLeft?: number;
+    topLeft?: number;
+    topRight?: number;
+    bottomRight?: number;
+    bottomLeft?: number;
   };
-  /** Fill paint */
-  fill?: PaintValue;
-  /** Stroke color ("#RRGGBB") */
-  stroke?: string;
-  /** Stroke width (pt) */
-  strokeWidth?: number;
-  /** Blend mode applied while drawing this rectangle */
-  blendMode?: BlendMode;
-  /** Nonstroking overprint flag applied while drawing this rectangle */
-  overprintFill?: boolean;
-  /** Stroking overprint flag applied while drawing this rectangle */
-  overprintStroke?: boolean;
-  /** PDF overprint mode */
-  overprintMode?: OverprintMode;
-  /** PDF color rendering intent (ExtGState /RI). */
-  renderingIntent?: RenderingIntent;
+  fill?: PaintValue; // Fill paint
+  stroke?: string; // Stroke color ("#RRGGBB")
+  strokeWidth?: number; // Stroke width (pt)
+  blendMode?: BlendMode; // Blend mode applied while drawing this rectangle
+  overprintFill?: boolean; // Nonstroking overprint flag applied while drawing this rectangle
+  overprintStroke?: boolean; // Stroking overprint flag applied while drawing this rectangle
+  overprintMode?: OverprintMode; // PDF overprint mode
+  renderingIntent?: RenderingIntent; // PDF color rendering intent (ExtGState /RI).
 }
 ```
 
@@ -96,33 +69,20 @@ interface RenderRect extends RenderTransparencyState {
 ```text
 // Ellipse drawing
 interface RenderEllipse extends RenderTransparencyState {
-  /** Tagged PDF structure tag for this graphic */
-  tag?: StructureTag;
+  tag?: StructureTag; // Tagged PDF structure tag for this graphic
   type: 'ellipse';
-  /** Center X (pt, relative to parent) */
-  cx: number;
-  /** Center Y (pt, relative to parent) */
-  cy: number;
-  /** X radius (pt) */
-  rx: number;
-  /** Y radius (pt) */
-  ry: number;
-  /** Fill paint */
-  fill?: PaintValue;
-  /** Stroke color ("#RRGGBB") */
-  stroke?: string;
-  /** Stroke width (pt) */
-  strokeWidth?: number;
-  /** Blend mode applied while drawing this ellipse */
-  blendMode?: BlendMode;
-  /** Nonstroking overprint flag applied while drawing this ellipse */
-  overprintFill?: boolean;
-  /** Stroking overprint flag applied while drawing this ellipse */
-  overprintStroke?: boolean;
-  /** PDF overprint mode */
-  overprintMode?: OverprintMode;
-  /** PDF color rendering intent (ExtGState /RI). */
-  renderingIntent?: RenderingIntent;
+  cx: number; // Center X (pt, relative to parent)
+  cy: number; // Center Y (pt, relative to parent)
+  rx: number; // X radius (pt)
+  ry: number; // Y radius (pt)
+  fill?: PaintValue; // Fill paint
+  stroke?: string; // Stroke color ("#RRGGBB")
+  strokeWidth?: number; // Stroke width (pt)
+  blendMode?: BlendMode; // Blend mode applied while drawing this ellipse
+  overprintFill?: boolean; // Nonstroking overprint flag applied while drawing this ellipse
+  overprintStroke?: boolean; // Stroking overprint flag applied while drawing this ellipse
+  overprintMode?: OverprintMode; // PDF overprint mode
+  renderingIntent?: RenderingIntent; // PDF color rendering intent (ExtGState /RI).
 }
 ```
 
@@ -132,40 +92,27 @@ interface RenderEllipse extends RenderTransparencyState {
 // Arbitrary path drawing (SVG elements and vector shapes)
 interface RenderPath extends RenderTransparencyState {
   type: 'path';
-  /** Path commands (Uint8Array: MoveTo, LineTo, CubicTo, Close) */
-  commands: Uint8Array;
-  /** Coordinate values (Float32Array, pt) */
-  coords: Float32Array;
-  /** Shared immutable source vectors and their page-space placements. */
-  pdfSourceVector?: RenderPdfSourceVector;
-  /** Affine transform applied to geometry and stroke parameters during painting. */
-  affineTransform?: [number, number, number, number, number, number];
-  /** Fill paint */
-  fill?: PaintValue;
+  commands: Uint8Array; // Path commands (Uint8Array: MoveTo, LineTo, CubicTo, Close)
+  coords: Float32Array; // Coordinate values (Float32Array, pt)
+  pdfSourceVector?: RenderPdfSourceVector; // Shared immutable source vectors and their page-space placements.
+  affineTransform?: [number, number, number, number, number, number]; // Affine transform applied to geometry and stroke parameters during painting.
+  fill?: PaintValue; // Fill paint
   fillRule?: 'nonzero' | 'evenodd';
   fillOpacity?: number;
-  /** Stroke paint */
-  stroke?: PaintValue;
-  /** Stroke width (pt) */
-  strokeWidth?: number;
+  stroke?: PaintValue; // Stroke paint
+  strokeWidth?: number; // Stroke width (pt)
   strokeOpacity?: number;
   strokeLinecap?: 'butt' | 'round' | 'square';
   strokeLinejoin?: 'miter' | 'round' | 'bevel';
   strokeMiterLimit?: number;
   strokeDasharray?: number[];
   strokeDashoffset?: number;
-  /** Blend mode applied while drawing this path */
-  blendMode?: BlendMode;
-  /** Nonstroking overprint flag applied while drawing this path */
-  overprintFill?: boolean;
-  /** Stroking overprint flag applied while drawing this path */
-  overprintStroke?: boolean;
-  /** PDF overprint mode */
-  overprintMode?: OverprintMode;
-  /** PDF color rendering intent (ExtGState /RI). */
-  renderingIntent?: RenderingIntent;
-  /** Structure tag (for Tagged PDF) */
-  tag?: StructureTag;
+  blendMode?: BlendMode; // Blend mode applied while drawing this path
+  overprintFill?: boolean; // Nonstroking overprint flag applied while drawing this path
+  overprintStroke?: boolean; // Stroking overprint flag applied while drawing this path
+  overprintMode?: OverprintMode; // PDF overprint mode
+  renderingIntent?: RenderingIntent; // PDF color rendering intent (ExtGState /RI).
+  tag?: StructureTag; // Structure tag (for Tagged PDF)
 }
 ```
 
@@ -177,47 +124,30 @@ interface RenderImage extends RenderTransparencyState {
   pdfCmykJpeg?: PdfCmykJpegDef;
   pdfSourceImage?: PdfSourceImageDef;
   type: 'image';
-  /** X coordinate relative to parent (pt) */
-  x: number;
-  /** Y coordinate relative to parent (pt) */
-  y: number;
-  /** Width (pt) */
-  width: number;
-  /** Height (pt) */
-  height: number;
-  /** Image resource key */
-  imageId: string;
+  x: number; // X coordinate relative to parent (pt)
+  y: number; // Y coordinate relative to parent (pt)
+  width: number; // Width (pt)
+  height: number; // Height (pt)
+  imageId: string; // Image resource key
   rotation?: 0 | 90 | 180 | 270;
-  /** Unit-square image affine matrix in renderer coordinates */
-  affineTransform?: [number, number, number, number, number, number];
+  affineTransform?: [number, number, number, number, number, number]; // Unit-square image affine matrix in renderer coordinates
   opacity?: number;
-  /** Image resampling preference carried from PDF /Interpolate. */
-  interpolate?: boolean;
+  interpolate?: boolean; // Image resampling preference carried from PDF /Interpolate.
   /** Alternate image resources carried from PDF /Alternates. */
   alternates?: Array<{
-      imageId: string;
-      defaultForPrinting?: boolean;
+    imageId: string;
+    defaultForPrinting?: boolean;
   }>;
-  /** Open Prepress Interface proxy metadata. */
-  opi?: PdfOpiMetadataDef;
-  /** Image XObject measurement semantics. */
-  measure?: PdfMeasurement;
-  /** Image XObject point-data semantics. */
-  pointData?: PdfPointData[];
-  /** Blend mode applied while drawing this image */
-  blendMode?: BlendMode;
-  /** Nonstroking overprint flag applied while drawing this image */
-  overprintFill?: boolean;
-  /** Stroking overprint flag applied while drawing this image */
-  overprintStroke?: boolean;
-  /** PDF overprint mode */
-  overprintMode?: OverprintMode;
-  /** PDF color rendering intent (ExtGState /RI). */
-  renderingIntent?: RenderingIntent;
-  /** Hyperlink info */
-  link?: RenderLink;
-  /** Structure tag (for Tagged PDF) */
-  tag?: StructureTag;
+  opi?: PdfOpiMetadataDef; // Open Prepress Interface proxy metadata.
+  measure?: PdfMeasurement; // Image XObject measurement semantics.
+  pointData?: PdfPointData[]; // Image XObject point-data semantics.
+  blendMode?: BlendMode; // Blend mode applied while drawing this image
+  overprintFill?: boolean; // Nonstroking overprint flag applied while drawing this image
+  overprintStroke?: boolean; // Stroking overprint flag applied while drawing this image
+  overprintMode?: OverprintMode; // PDF overprint mode
+  renderingIntent?: RenderingIntent; // PDF color rendering intent (ExtGState /RI).
+  link?: RenderLink; // Hyperlink info
+  tag?: StructureTag; // Structure tag (for Tagged PDF)
 }
 ```
 
@@ -227,34 +157,23 @@ interface RenderImage extends RenderTransparencyState {
 // SVG drawing
 interface RenderSvg extends RenderTransparencyState {
   type: 'svg';
-  /** X coordinate relative to parent (pt) */
-  x: number;
-  /** Y coordinate relative to parent (pt) */
-  y: number;
-  /** Width (pt) */
-  width: number;
-  /** Height (pt) */
-  height: number;
-  /** SVG content string */
-  svgData: string;
-  /** Blend mode applied while drawing this SVG */
-  blendMode?: BlendMode;
-  /** Nonstroking overprint flag applied while drawing this SVG */
-  overprintFill?: boolean;
-  /** Stroking overprint flag applied while drawing this SVG */
-  overprintStroke?: boolean;
-  /** PDF overprint mode */
-  overprintMode?: OverprintMode;
-  /** PDF color rendering intent (ExtGState /RI). */
-  renderingIntent?: RenderingIntent;
-  /** Structure tag (for Tagged PDF) */
-  tag?: StructureTag;
+  x: number; // X coordinate relative to parent (pt)
+  y: number; // Y coordinate relative to parent (pt)
+  width: number; // Width (pt)
+  height: number; // Height (pt)
+  svgData: string; // SVG content string
+  blendMode?: BlendMode; // Blend mode applied while drawing this SVG
+  overprintFill?: boolean; // Nonstroking overprint flag applied while drawing this SVG
+  overprintStroke?: boolean; // Stroking overprint flag applied while drawing this SVG
+  overprintMode?: OverprintMode; // PDF overprint mode
+  renderingIntent?: RenderingIntent; // PDF color rendering intent (ExtGState /RI).
+  tag?: StructureTag; // Structure tag (for Tagged PDF)
 }
 ```
 
 ## Referenced definitions (no direct import)
 
-### RenderFormField
+### RenderFormField (local to RenderNode)
 
 ```text
 interface RenderFormField extends RenderTransparencyState {
@@ -265,20 +184,14 @@ interface RenderFormField extends RenderTransparencyState {
   height: number;
   fieldType: 'text' | 'checkbox' | 'radio' | 'pushbutton' | 'dropdown' | 'listbox' | 'signature';
   name: string;
-  /** text/dropdown/listbox: selected value */
-  value?: string;
-  /** checkbox/radio: on state */
-  checked?: boolean;
-  /** checkbox/radio on-state export value (default 'Yes') */
-  exportValue?: string;
-  /** dropdown/listbox choices */
-  options?: RenderFormFieldOption[];
+  value?: string; // text/dropdown/listbox: selected value
+  checked?: boolean; // checkbox/radio: on state
+  exportValue?: string; // checkbox/radio on-state export value (default 'Yes')
+  options?: RenderFormFieldOption[]; // dropdown/listbox choices
   editable?: boolean;
   multiSelect?: boolean;
-  /** pushbutton caption */
-  caption?: string;
-  /** pushbutton URI action */
-  action?: string;
+  caption?: string; // pushbutton caption
+  action?: string; // pushbutton URI action
   fontId: string;
   fontSize: number;
   color: string;
@@ -299,8 +212,7 @@ interface RenderFormField extends RenderTransparencyState {
   sort?: boolean;
   commitOnSelectionChange?: boolean;
   radiosInUnison?: boolean;
-  /** Field /AA actions (K/F/V/C), retained as non-executable action models. */
-  additionalActions?: Partial<Record<'K' | 'F' | 'V' | 'C', PdfActionDef>>;
+  additionalActions?: Partial<Record<'K' | 'F' | 'V' | 'C', PdfActionDef>>; // Field /AA actions (K/F/V/C), retained as non-executable action models.
   calculationOrder?: number;
   maxLength?: number;
   borderColor?: string;
@@ -308,36 +220,33 @@ interface RenderFormField extends RenderTransparencyState {
 }
 ```
 
-### RenderLink
+### RenderLink (local to RenderGroup)
 
 ```text
 interface RenderLink {
-  /** Link type */
-  type: 'uri' | 'localAnchor' | 'localPage' | 'remoteAnchor' | 'remotePage';
-  /** Link target (URL, anchor name, page number) */
-  target: string;
-  /** Remote PDF file path (for remotePage/remoteAnchor) */
-  remoteDocument?: string;
+  type: 'uri' | 'localAnchor' | 'localPage' | 'remoteAnchor' | 'remotePage'; // Link type
+  target: string; // Link target (URL, anchor name, page number)
+  remoteDocument?: string; // Remote PDF file path (for remotePage/remoteAnchor)
 }
 ```
 
-### RenderPdfSourceVector
+### RenderPdfSourceVector (local to RenderPath)
 
 ```text
 interface RenderPdfSourceVector {
   textRun?: PdfSourceTextRunDef;
   definitions: Array<{
-      commands: Uint8Array;
-      coords: Float32Array;
+    commands: Uint8Array;
+    coords: Float32Array;
   }>;
   instances: Array<{
-      definitionIndex: number;
-      matrix: [number, number, number, number, number, number];
+    definitionIndex: number;
+    matrix: [number, number, number, number, number, number];
   }>;
 }
 ```
 
-### RenderFormFieldOption
+### RenderFormFieldOption (local to RenderFormField)
 
 ```text
 // Line segment drawing Interactive form field (AcroForm widget + preview appearance). One choice in a dropdown/listbox render field.

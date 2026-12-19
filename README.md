@@ -1,6 +1,6 @@
 # tsreport-core
 
-[AI manual](./docs/index.md) (English, OKF) · [1.0.3 API reference](./docs/reference/index.md) · [Flow layout and preflight](./docs/development/index.md) · [Browser PDF viewer](./docs/output/preview.md)
+[AI manual](./docs/index.md) (English, OKF) · [1.0.4 API reference](./docs/reference/index.md) · [Flow layout and preflight](./docs/development/index.md) · [Browser PDF viewer](./docs/output/preview.md)
 
 English | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | [한국어](./README.ko.md) | [Tiếng Việt](./README.vi.md) | [ไทย](./README.th.md) | [Bahasa Indonesia](./README.id.md) | [Deutsch](./README.de.md) | [Français](./README.fr.md) | [Español](./README.es.md) | [Português](./README.pt.md) | [العربية](./README.ar.md) | [עברית](./README.he.md)
 
@@ -1247,7 +1247,7 @@ Sample data:
 | `hAlign` | `'left'` \| `'center'` \| `'right'` | | Horizontal placement of the image within the frame (affects the margin placement with `retainShape` and the crop position with `clip`/`realSize`). Default: `'left'` |
 | `vAlign` | `'top'` \| `'middle'` \| `'bottom'` | | Vertical placement of the image within the frame. Default: `'top'` |
 | `onError` | `'error'` \| `'blank'` \| `'icon'` | | Behavior when the image source is undefined or fails to resolve. `'error'` = throw an exception / `'blank'` = draw nothing / `'icon'` = draw a gray placeholder box with an × mark. Default: `'icon'` |
-| `lazy` | boolean | | Exists in the type definition only; not referenced by the current layout engine or renderer implementations (not covered by the specification) |
+| `lazy` | boolean | | Resolve the image when document images or page content are first read. |
 | `rotation` | `0` \| `90` \| `180` \| `270` | | Image rotation angle (degrees) |
 | `affineTransform` | [number, number, number, number, number, number] | | Alternative way to specify placement directly as a matrix. `[a, b, c, d, e, f]` is a transform mapping the unit-square (0–1) image through `x' = a·x + c·y + e`, `y' = b·x + d·y + f`; when set, the placement computation from `scaleMode`/`hAlign`/`vAlign`/`rotation` is skipped. Used mainly by PDF import to preserve the original placement |
 | `opacity` | number | | Opacity (0.0–1.0) |
@@ -1928,7 +1928,7 @@ Elements normally paint over whatever has been drawn beneath them (`'normal'`). 
 | Form | Description |
 | --- | --- |
 | string | Expression mini-language. Examples: `'field.customer.name'`, `'field.price * field.quantity'`, `` '`Page ${PAGE_NUMBER} / ${TOTAL_PAGES}`' ``, `'field.amount > 0 ? "OK" : "NG"'` |
-| ExpressionCallback | A TypeScript function `(field, vars, param, report) => unknown`. `report` (ReportContext) provides `PAGE_NUMBER` (current page number, 1-based), `COLUMN_NUMBER` (current column number, 1-based), `REPORT_COUNT` (number of records processed), `TOTAL_PAGES` (total page count; finalized with evaluationTime=report), `RETURN_VALUE` (present in the type definition but always undefined in the current implementation — subreport return values are received via `vars.*`), `format` (built-in formatting functions), and `formatters` (custom formatters registered on the template) |
+| ExpressionCallback | A TypeScript function `(field, vars, param, report) => unknown`. `report` (ReportContext) provides `PAGE_NUMBER` (current page number, 1-based), `COLUMN_NUMBER` (current column number, 1-based), `REPORT_COUNT` (number of records processed), `TOTAL_PAGES` (total page count; finalized with evaluationTime=report), `RETURN_VALUE` (supplied by the caller of `evaluateExpression`. Read subreport results through `vars.*`), `format` (built-in formatting functions), and `formatters` (custom formatters registered on the template) |
 
 **`BorderDef`**
 | Property | Type / allowed values | Required | Description |
@@ -2182,8 +2182,7 @@ Styles are defined in the template's `styles` array and referenced by `name` fro
 | Property | Type / allowed values | Required | Description |
 | --- | --- | --- | --- |
 | `condition` | Expression | ✓ | Condition for applying. When truthy, the properties below override the style |
-| `fontFamily` / `fontSize` / `bold` / `italic` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | Same types as the identically named StyleDef properties |  | Values overridden when the condition holds (the meanings are the same as the corresponding StyleDef properties) |
-| `underline` / `strikethrough` / `vAlign` / `opacity` | Same types as the identically named StyleDef properties |  | Declared in the type definition, but the current implementation does not apply their overrides when the condition holds |
+| `fontFamily` / `fontSize` / `bold` / `italic` / `underline` / `strikethrough` / `vAlign` / `opacity` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | Same types as the identically named StyleDef properties |  | Values overridden when the condition holds (the meanings are the same as the corresponding StyleDef properties) |
 
 ### Types for PDF import and advanced PDF features
 

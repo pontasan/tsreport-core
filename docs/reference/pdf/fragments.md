@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "PDF fragment identifiers"
-description: "Parse and serialize a fragment to preserve parameters."
-package_version: "1.0.3"
+description: "parsePdfFragmentIdentifier, serialization and target resolution."
+package_version: "1.0.4"
 ---
 
 # PDF fragment identifiers
 
-Parse and serialize a fragment to preserve parameters. Resolve its targets using the actual document context or PdfImporter.resolveFragmentIdentifier.
+Use PdfImporter.resolveFragmentIdentifier for a string and an open file. The standalone resolver takes the parsed fragment and a context. Serialization omits the leading hash.
 
-[Usage guide](../../advanced/catalog.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Build document navigation, metadata and logical structure](../../advanced/catalog.md)
 
 ## Runtime exports
 
@@ -42,8 +42,7 @@ function resolvePdfFragmentIdentifier(fragment: PdfFragmentIdentifier, context: 
 // Ordered ISO 32000-2 Annex O fragment parameters.
 interface PdfFragmentIdentifier {
   parameters: PdfFragmentParameter[];
-  /** Media-type-specific fragment following ef; it is not interpreted as PDF. */
-  embeddedFragment?: string;
+  embeddedFragment?: string; // Media-type-specific fragment following ef; it is not interpreted as PDF.
 }
 ```
 
@@ -113,22 +112,22 @@ type PdfFragmentOpenParameter = {
 interface PdfFragmentResolutionContext {
   pageCount: number;
   namedDestinations?: readonly {
-      name: string;
-      destination: PdfDestinationDef;
+    name: string;
+    destination: PdfDestinationDef;
   }[];
   structureElements?: readonly {
-      id: Uint8Array;
-      index: number;
-      pageIndex?: number;
+    id: Uint8Array;
+    index: number;
+    pageIndex?: number;
   }[];
   annotations?: readonly {
-      name: string;
-      index: number;
-      pageIndex: number;
+    name: string;
+    index: number;
+    pageIndex: number;
   }[];
   embeddedFiles?: readonly {
-      name: string;
-      index: number;
+    name: string;
+    index: number;
   }[];
 }
 ```
@@ -143,16 +142,16 @@ interface PdfResolvedFragmentIdentifier {
   annotationIndex?: number;
   embeddedFileIndex?: number;
   zoom?: Extract<PdfFragmentOpenParameter, {
-      name: 'zoom';
+    name: 'zoom';
   }>;
   view?: Extract<PdfFragmentOpenParameter, {
-      name: 'view';
+    name: 'view';
   }>;
   viewRectangle?: Extract<PdfFragmentOpenParameter, {
-      name: 'viewrect';
+    name: 'viewrect';
   }>;
   highlight?: Extract<PdfFragmentOpenParameter, {
-      name: 'highlight';
+    name: 'highlight';
   }>;
   searchWords?: string[];
   fdfUri?: string;

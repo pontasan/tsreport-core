@@ -1,13 +1,23 @@
 ---
 type: reference
 title: "Version guide"
-description: "Check which entry points and options are available when moving from 1.0.1 to 1.0.3."
-package_version: "1.0.3"
+description: "Check which features and fixes are available in 1.0.2 through 1.0.4."
+package_version: "1.0.4"
 ---
 
 # Version guide
 
-Use the [current reference](../reference/index.md) for exact signatures. Match examples to the package installed by the application.
+Run `npm ls tsreport-core` in the consumer. The [contracts](../reference/index.md) include the fixes below.
+
+## Fixes in 1.0.4
+
+* [DataSource](../data/binding.md) - Pass a typed data object directly. Omitted parameters use their template defaults.
+* [Tables](../elements/table.md) - Detail expressions, callbacks and nested elements use the item row. In 1.0.3 only direct `field.key` expressions read the item reliably.
+* [Subreports](../elements/subreports.md) - Malformed resolver results throw with the child reference. Return `null` for an unresolved child.
+* [Layout](../layout/placement.md) - Nested visibility and overrides apply inside frames and cells. Repeated values are tracked per field. Overlapping blank strips collapse once before pagination.
+* [Styles](../elements/text.md) - Conditional underline, strikethrough, vAlign and opacity apply when the condition holds.
+* [Images](../elements/images.md) - `lazy` delays image resolution until the first access to drawing data.
+* [ImportedCollection](../reference/pdf/import-catalog.md) - Inherits `view` from `PdfCollection`. Version 1.0.3 may report TS2430 with `exactOptionalPropertyTypes` and library checking enabled.
 
 ## PDF changes in 1.0.3
 
@@ -18,7 +28,7 @@ Use the [current reference](../reference/index.md) for exact signatures. Match e
 
 ## Layout changes in 1.0.2
 
-These features remain available in 1.0.3. Omit `layoutMode` to retain the default band layout. The [preflight API](../reference/reports/preflight.md) works with either layout mode.
+Omit `layoutMode` for default band layout. [preflight](../reference/reports/preflight.md) supports both modes.
 
 ### Runtime export
 
@@ -39,7 +49,7 @@ These features remain available in 1.0.3. Omit `layoutMode` to retain the defaul
 | [BandDef](../reference/template/structure.md) | `paragraph?: ParagraphDef`, `keepWithNext?: boolean` | Inherit paragraph settings or link consecutive detail bands. |
 | [TextProperties](../reference/template/text.md) | `paragraph?: ParagraphDef` | The layout path consumes this on staticText and immediately evaluated textField. Form controls share the type but do not compose paragraphs. |
 | [TableElementDef](../reference/template/elements.md) | `autoWidth?: boolean` | Measure [plain text columns](composition.md) in the report engine. |
-| [TableColumnElementDef](../reference/template/elements.md) and [TableColumnDef](../reference/reports/tables.md) | `minWidth?: number`, `maxWidth?: number` | Constrain automatic widths in points. Keep width positive. |
+| [TableColumnElementDef (nested)](../reference/template/elements.md) and [TableColumnDef](../reference/reports/tables.md) | `minWidth?: number`, `maxWidth?: number` | The template engine reads these bounds for autoWidth. Standalone layoutTable uses fixed widths. |
 | [TableLayoutContext](../reference/reports/tables.md) | `reuseMeasurements?: boolean` | Reuse eligible cell measurements within layoutTable. The flow engine enables this internally. |
 
 The standalone [flowLayout](../reference/reports/blocks.md) predates 1.0.2. Its block API does not take a ReportTemplate. Use [createReport](../reference/reports/create.md) with the root option for data-driven flow.

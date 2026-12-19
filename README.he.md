@@ -1245,7 +1245,7 @@ const template = {
 | `hAlign` | `'left'` \| `'center'` \| `'right'` | | מיקום אופקי של התמונה בתוך המסגרת (משפיע על מיקום השוליים עם `retainShape` ועל מיקום החיתוך עם `clip`/`realSize`). ברירת מחדל: ‏`'left'` |
 | `vAlign` | `'top'` \| `'middle'` \| `'bottom'` | | מיקום אנכי של התמונה בתוך המסגרת. ברירת מחדל: ‏`'top'` |
 | `onError` | `'error'` \| `'blank'` \| `'icon'` | | התנהגות כשמקור התמונה אינו מוגדר או נכשל בפתרון. ‏`'error'` = זריקת חריגה / `'blank'` = לא לצייר דבר / `'icon'` = ציור תיבת placeholder אפורה עם סימן ×. ברירת מחדל: ‏`'icon'` |
-| `lazy` | boolean | | קיים בהגדרת הטיפוס בלבד; אינו מופנה על ידי מימושי מנוע הפריסה או הרנדרר הנוכחיים (אינו מכוסה במפרט) |
+| `lazy` | boolean | | התמונה נטענת בקריאה הראשונה של תמונות המסמך או תוכן העמוד. |
 | `rotation` | `0` \| `90` \| `180` \| `270` | | זווית סיבוב התמונה (מעלות) |
 | `affineTransform` | [number, number, number, number, number, number] | | דרך חלופית לציין מיקום ישירות כמטריצה. ‏`[a, b, c, d, e, f]` היא טרנספורמציה הממפה את תמונת ריבוע-היחידה (0–1) דרך `x' = a·x + c·y + e`, ‏`y' = b·x + d·y + f`; כשמוגדרת, חישוב המיקום מ-`scaleMode`/`hAlign`/`vAlign`/`rotation` מדולג. משמש בעיקר את ייבוא ה-PDF לשימור המיקום המקורי |
 | `opacity` | number | | אטימות (0.0–1.0) |
@@ -1926,7 +1926,7 @@ fonts.math = math
 | צורה | תיאור |
 | --- | --- |
 | string | שפת-מיני של ביטויים. דוגמאות: ‏`'field.customer.name'`, `'field.price * field.quantity'`, `` '`Page ${PAGE_NUMBER} / ${TOTAL_PAGES}`' ``, `'field.amount > 0 ? "OK" : "NG"'` |
-| ExpressionCallback | פונקציית TypeScript ‏`(field, vars, param, report) => unknown`. ‏`report` (ReportContext) מספק את `PAGE_NUMBER` (מספר העמוד הנוכחי, מבוסס 1), ‏`COLUMN_NUMBER` (מספר הטור הנוכחי, מבוסס 1), ‏`REPORT_COUNT` (מספר הרשומות שעובדו), ‏`TOTAL_PAGES` (מספר העמודים הכולל; מקובע עם evaluationTime=report), ‏`RETURN_VALUE` (קיים בהגדרת הטיפוס אך תמיד undefined במימוש הנוכחי — ערכי החזרה של תת-דוחות מתקבלים דרך `vars.*`), ‏`format` (פונקציות עיצוב מובנות) ו-`formatters` (מעצבים מותאמים אישית הרשומים על התבנית) |
+| ExpressionCallback | פונקציית TypeScript ‏`(field, vars, param, report) => unknown`. ‏`report` (ReportContext) מספק את `PAGE_NUMBER` (מספר העמוד הנוכחי, מבוסס 1), ‏`COLUMN_NUMBER` (מספר הטור הנוכחי, מבוסס 1), ‏`REPORT_COUNT` (מספר הרשומות שעובדו), ‏`TOTAL_PAGES` (מספר העמודים הכולל; מקובע עם evaluationTime=report), ‏`RETURN_VALUE` (מועבר על ידי מי שקורא ל־`evaluateExpression`. תוצאות של דוחות משנה נקראות דרך `vars.*`), ‏`format` (פונקציות עיצוב מובנות) ו-`formatters` (מעצבים מותאמים אישית הרשומים על התבנית) |
 
 **‏`BorderDef`**
 | פרופרטי | טיפוס / ערכים מותרים | חובה | תיאור |
@@ -2180,8 +2180,7 @@ fonts.math = math
 | פרופרטי | טיפוס / ערכים מותרים | חובה | תיאור |
 | --- | --- | --- | --- |
 | `condition` | Expression | ✓ | התנאי להחלה. כשהוא אמיתי, הפרופרטי שלהלן דורסים את הסגנון |
-| `fontFamily` / `fontSize` / `bold` / `italic` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | טיפוסים זהים לפרופרטי StyleDef בעלי אותם שמות |  | ערכים הנדרסים כשהתנאי מתקיים (המשמעויות זהות לפרופרטי StyleDef המתאימים) |
-| `underline` / `strikethrough` / `vAlign` / `opacity` | טיפוסים זהים לפרופרטי StyleDef בעלי אותם שמות |  | מוצהרים בהגדרת הטיפוס, אך המימוש הנוכחי אינו מחיל את הדריסות שלהם כשהתנאי מתקיים |
+| `fontFamily` / `fontSize` / `bold` / `italic` / `underline` / `strikethrough` / `vAlign` / `opacity` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | טיפוסים זהים לפרופרטי StyleDef בעלי אותם שמות |  | ערכים הנדרסים כשהתנאי מתקיים (המשמעויות זהות לפרופרטי StyleDef המתאימים) |
 
 ### טיפוסים לייבוא PDF ולתכונות PDF מתקדמות
 

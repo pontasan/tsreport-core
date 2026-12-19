@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Measurement viewports, units and point data"
-description: "Validate the viewport, select by page point and convert coordinates before measuring."
-package_version: "1.0.3"
+description: "PdfMeasurementViewport, page coordinates, measurement formatting and point data."
+package_version: "1.0.4"
 ---
 
 # Measurement viewports, units and point data
 
-Validate the viewport, select by page point and convert coordinates before measuring. Keep formatted results and numerical quantities separate. Use the Raw conversion pairs when preserving dictionaries.
+Select by a point in default user space. Validate the viewport before converting. Keep numeric results separate from formatted labels. Use the Raw conversion pairs for dictionaries.
 
-[Usage guide](../../advanced/spatial.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Measure PDF pages and inspect media or 3D scenes](../../advanced/spatial.md)
 
 ## Runtime exports
 
@@ -252,8 +252,7 @@ interface PdfGeospatialMeasure {
   preferredDisplayUnits?: PdfPreferredDisplayUnits;
   geographicPoints: PdfMeasurementPoint[];
   localPoints: PdfMeasurementPoint[];
-  /** Row-order 4x4 affine matrix with the constant fourth column omitted. */
-  projectedCoordinateSystemMatrix?: [number, number, number, number, number, number, number, number, number, number, number, number];
+  projectedCoordinateSystemMatrix?: [number, number, number, number, number, number, number, number, number, number, number, number]; // Row-order 4x4 affine matrix with the constant fourth column omitted.
 }
 ```
 

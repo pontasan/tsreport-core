@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "XMP, language, extensions and output intent"
-description: "Build and parse XMP from synchronized metadata."
-package_version: "1.0.3"
+description: "XMP synchronization, pronunciation lexicons, names and developer extensions."
+package_version: "1.0.4"
 ---
 
 # XMP, language, extensions and output intent
 
-Build and parse XMP from synchronized metadata. Verify agreement with document fields. Validate language tags, profile references and extension names with the matching helpers.
+Build XMP from document fields, parse the packet and validate synchronization. Validate language tags and extension prefixes. Check the required PDF version for extensions.
 
-[Usage guide](../../advanced/catalog.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Build document navigation, metadata and logical structure](../../advanced/catalog.md)
 
 ## Runtime exports
 
@@ -160,16 +160,11 @@ type PdfSpecificationVersion = '1.0' | '1.1' | '1.2' | '1.3' | '1.4' | '1.5' | '
 ```text
 // One entry in a Catalog /Extensions developer-prefix dictionary.
 interface PdfDeveloperExtension {
-  /** PDF specification version extended by this entry. */
-  baseVersion: PdfSpecificationVersion;
-  /** Developer-defined, monotonically increasing level for a given base version. */
-  extensionLevel: number;
-  /** Revision identifier used by ISO extension specifications. */
-  extensionRevision?: string;
-  /** Public documentation URL for the extension. */
-  url?: string;
-  /** Extension-specific entries not owned by the standard dictionary model. */
-  entries?: Record<string, PdfRawValueDef>;
+  baseVersion: PdfSpecificationVersion; // PDF specification version extended by this entry.
+  extensionLevel: number; // Developer-defined, monotonically increasing level for a given base version.
+  extensionRevision?: string; // Revision identifier used by ISO extension specifications.
+  url?: string; // Public documentation URL for the extension.
+  entries?: Record<string, PdfRawValueDef>; // Extension-specific entries not owned by the standard dictionary model.
 }
 ```
 
@@ -258,12 +253,9 @@ interface PdfXmpExtensionSchema {
 
 ```text
 interface PdfXmpMetadata {
-  /** Additional typed XMP properties outside the synchronized Info fields. */
-  properties?: PdfXmpProperty[];
-  /** PDF/A extension-schema declarations for custom properties. */
-  extensionSchemas?: PdfXmpExtensionSchema[];
-  /** Exact UTF-8 XMP packet retained by import. Mutually exclusive with structured additions. */
-  rawPacket?: Uint8Array;
+  properties?: PdfXmpProperty[]; // Additional typed XMP properties outside the synchronized Info fields.
+  extensionSchemas?: PdfXmpExtensionSchema[]; // PDF/A extension-schema declarations for custom properties.
+  rawPacket?: Uint8Array; // Exact UTF-8 XMP packet retained by import. Mutually exclusive with structured additions.
 }
 ```
 
@@ -274,8 +266,7 @@ interface ParsedPdfXmpMetadata {
   rawPacket: Uint8Array;
   title?: string;
   author?: string;
-  /** Number of rdf:li entries in dc:creator. */
-  authorEntryCount: number;
+  authorEntryCount: number; // Number of rdf:li entries in dc:creator.
   subject?: string;
   keywords?: string;
   creator?: string;

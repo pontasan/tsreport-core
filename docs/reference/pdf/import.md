@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Importer, pages and font resources"
-description: "Use PdfImporter.open for reusable parsing and importPage for a zero-based page."
-package_version: "1.0.3"
+description: "PdfImporter.open, importPage, rebuildPageDrawing, ImportedPage and PdfImportOptions."
+package_version: "1.0.4"
 ---
 
 # Importer, pages and font resources
 
-Use PdfImporter.open for reusable parsing and importPage for a zero-based page. Inspect other document structures separately. Match each imported style to a usable font before editing.
+Open once with credentials, then use a zero-based page index. Pass editing and paint options to importPage. Use rebuildPageDrawing for a one-page PDF without annotations. Font info needs conversion before layout.
 
-[Usage guide](../../output/import.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Reuse an existing PDF page](../../output/import.md)
 
 ## Runtime exports
 
@@ -27,73 +27,48 @@ class PdfImporter {
   get pageCount(): number;
   /** Recompile the page's PDF drawing program without converting it to editable report elements. Excludes annotations, interactive features and document-level metadata. */
   rebuildPageDrawing(pageIndex: number): {
-      pdf: Uint8Array;
-      operations: number;
-      streams: number;
+    pdf: Uint8Array;
+    operations: number;
+    streams: number;
   };
   importPage(pageIndex: number, options?: PdfImportOptions): ImportedPage;
   importOutlines(): ImportedOutlineNode[];
-  /** Embedded files from the catalog /Names /EmbeddedFiles name tree, decoded and paired with their /AFRelationship (round-trips PdfBackend embeddedFiles). */
-  importEmbeddedFiles(): ImportedEmbeddedFile[];
-  /** Leaf page ranges from the catalog document-part hierarchy in depth-first order. */
-  importDocumentParts(): ImportedDocumentPart[];
-  /** Complete ISO 32000-2 document-part hierarchy, including grouping and root metadata. */
-  importDocumentPartHierarchy(): ImportedDocumentPartHierarchy | undefined;
-  /** The catalog /Threads article threads (round-trips PdfBackend articleThreads): thread info plus beads in /N-chain order, bead rectangles in report top-left coordinates. */
-  importArticleThreads(): ImportedArticleThread[];
-  /** The trailer /Info document metadata (round-trips PdfBackend metadata). Returns null when the document has no Info dictionary. */
-  importMetadata(): ImportedMetadata | null;
-  /** Validates and parses the Catalog document-level /Metadata XMP stream. */
-  importXmpMetadata(): ParsedPdfXmpMetadata | null;
+  importEmbeddedFiles(): ImportedEmbeddedFile[]; // Embedded files from the catalog /Names /EmbeddedFiles name tree, decoded and paired with their /AFRelationship (round-trips PdfBackend embeddedFiles).
+  importDocumentParts(): ImportedDocumentPart[]; // Leaf page ranges from the catalog document-part hierarchy in depth-first order.
+  importDocumentPartHierarchy(): ImportedDocumentPartHierarchy | undefined; // Complete ISO 32000-2 document-part hierarchy, including grouping and root metadata.
+  importArticleThreads(): ImportedArticleThread[]; // The catalog /Threads article threads (round-trips PdfBackend articleThreads): thread info plus beads in /N-chain order, bead rectangles in report top-left coordinates.
+  importMetadata(): ImportedMetadata | null; // The trailer /Info document metadata (round-trips PdfBackend metadata). Returns null when the document has no Info dictionary.
+  importXmpMetadata(): ParsedPdfXmpMetadata | null; // Validates and parses the Catalog document-level /Metadata XMP stream.
   /** The catalog /PageMode and /PageLayout display settings (round-trips PdfBackend pageMode/pageLayout). Absent entries stay undefined. */
   importPageDisplay(): {
-      pageMode?: string;
-      pageLayout?: string;
+    pageMode?: string;
+    pageLayout?: string;
   };
-  /** Imports Catalog URI/Lang/SpiderInfo/MarkInfo/Legal/Requirements/Perms/AA. */
-  importCatalogModel(): ImportedCatalogModel;
-  /** The catalog /ViewerPreferences dictionary (round-trips PdfBackend viewerPreferences). Returns null when the catalog has none. */
-  importViewerPreferences(): ImportedViewerPreferences | null;
+  importCatalogModel(): ImportedCatalogModel; // Imports Catalog URI/Lang/SpiderInfo/MarkInfo/Legal/Requirements/Perms/AA.
+  importViewerPreferences(): ImportedViewerPreferences | null; // The catalog /ViewerPreferences dictionary (round-trips PdfBackend viewerPreferences). Returns null when the catalog has none.
   importPageBoxes(pageIndex: number): ImportedPageBoxes;
-  /** Imports presentation and preservation entries from one page dictionary. Actions are retained as data and are never executed by the importer. */
-  importPageProperties(pageIndex: number): ImportedPageProperties;
-  /** Annotations on a page as typed data (subtype, rectangle in report top-left coordinates, and common entries), round-tripping PdfBackend annotations. */
-  importAnnotations(pageIndex: number, options?: Pick<PdfImportOptions, 'fontResolver'>): ImportedAnnotation[];
-  /** Imports the /RO Form XObject used after applying one Redact annotation. */
-  importRedactionAppearance(pageIndex: number, sourceIndex: number, options?: Pick<PdfImportOptions, 'fontResolver' | 'includeInvisibleText' | 'outlineText' | 'outlineDpi' | 'imageIdPrefix' | 'pdfxOutputProfileResolver'>): ImportedRedactionAppearance | null;
-  /** The catalog /Collection dictionary (round-trips PdfBackend collection): portable-collection schema fields, initial document, and view mode. */
-  importCollection(): ImportedCollection | null;
-  /** All legacy and name-tree destinations with page references normalized to page indices. */
-  importNamedDestinations(): ImportedNamedDestination[];
-  /** Parse and resolve all ISO 32000-2 Annex O parameters against this PDF. */
-  resolveFragmentIdentifier(value: string): PdfResolvedFragmentIdentifier;
-  /** Imports and flattens one Catalog /Names name tree in key order. */
-  importNameTree(name: string): ImportedNameTreeEntry[];
-  /** Imports and flattens a catalog number tree in numeric key order. */
-  importNumberTree(name: string): ImportedNumberTreeEntry[];
+  importPageProperties(pageIndex: number): ImportedPageProperties; // Imports presentation and preservation entries from one page dictionary. Actions are retained as data and are never executed by the importer.
+  importAnnotations(pageIndex: number, options?: Pick<PdfImportOptions, 'fontResolver'>): ImportedAnnotation[]; // Annotations on a page as typed data (subtype, rectangle in report top-left coordinates, and common entries), round-tripping PdfBackend annotations.
+  importRedactionAppearance(pageIndex: number, sourceIndex: number, options?: Pick<PdfImportOptions, 'fontResolver' | 'includeInvisibleText' | 'outlineText' | 'outlineDpi' | 'imageIdPrefix' | 'pdfxOutputProfileResolver'>): ImportedRedactionAppearance | null; // Imports the /RO Form XObject used after applying one Redact annotation.
+  importCollection(): ImportedCollection | null; // The catalog /Collection dictionary (round-trips PdfBackend collection): portable-collection schema fields, initial document, and view mode.
+  importNamedDestinations(): ImportedNamedDestination[]; // All legacy and name-tree destinations with page references normalized to page indices.
+  resolveFragmentIdentifier(value: string): PdfResolvedFragmentIdentifier; // Parse and resolve all ISO 32000-2 Annex O parameters against this PDF.
+  importNameTree(name: string): ImportedNameTreeEntry[]; // Imports and flattens one Catalog /Names name tree in key order.
+  importNumberTree(name: string): ImportedNumberTreeEntry[]; // Imports and flattens a catalog number tree in numeric key order.
   /** The catalog /OpenAction destination (round-trips PdfBackend openAction): the 0-based page and, when present, the destination y in report top-left coordinates. Returns null when absent or a non-GoTo action. */
   importOpenAction(): {
-      pageIndex: number;
-      y?: number;
+    pageIndex: number;
+    y?: number;
   } | null;
-  /** Catalog /OpenAction as a complete action tree; destination arrays return null. */
-  importOpenActionModel(): PdfActionDef | null;
-  /** Document-level JavaScript from the catalog /Names /JavaScript name tree (round-trips PdfBackend javaScript), sorted by name. */
-  importJavaScript(): ImportedJavaScript[];
-  /** Page labels from the catalog /PageLabels number tree (round-trips PdfBackend pageLabels), sorted by starting page index. */
-  importPageLabels(): ImportedPageLabel[];
-  /** Document-level associated files from the catalog /AF array (PDF 2.0 §7.11.4). Each entry is a file specification with an /AFRelationship; round-trips PdfBackend embedded files that carry a relationship. */
-  importAssociatedFiles(): ImportedEmbeddedFile[];
-  /** Imports the Tagged PDF logical structure tree: /StructTreeRoot with nested structure elements, marked-content references resolved to 0-based page indices and /RoleMap-mapped standard roles. */
-  importStructureTree(): ImportedStructureNode[];
-  /** Extracts marked-content Artifact property lists from page and Form streams. */
-  importMarkedContentArtifacts(pageIndex?: number): ImportedMarkedContentArtifact[];
-  /** Imports the complete document-level structure dictionaries and hierarchy. */
-  importStructureModel(): ImportedStructureModel | null;
-  /** Imports interactive form (AcroForm) field values: the /Fields tree with inherited /FT and /V per ISO 32000 12.7.3, values decoded to text. */
-  importFormFields(): ImportedFormField[];
-  /** Imports and validates the complete AcroForm /XFA XDP representation. */
-  importXfa(): PdfXfa | null;
+  importOpenActionModel(): PdfActionDef | null; // Catalog /OpenAction as a complete action tree; destination arrays return null.
+  importJavaScript(): ImportedJavaScript[]; // Document-level JavaScript from the catalog /Names /JavaScript name tree (round-trips PdfBackend javaScript), sorted by name.
+  importPageLabels(): ImportedPageLabel[]; // Page labels from the catalog /PageLabels number tree (round-trips PdfBackend pageLabels), sorted by starting page index.
+  importAssociatedFiles(): ImportedEmbeddedFile[]; // Document-level associated files from the catalog /AF array (PDF 2.0 §7.11.4). Each entry is a file specification with an /AFRelationship; round-trips PdfBackend embedded files that carry a relationship.
+  importStructureTree(): ImportedStructureNode[]; // Imports the Tagged PDF logical structure tree: /StructTreeRoot with nested structure elements, marked-content references resolved to 0-based page indices and /RoleMap-mapped standard roles.
+  importMarkedContentArtifacts(pageIndex?: number): ImportedMarkedContentArtifact[]; // Extracts marked-content Artifact property lists from page and Form streams.
+  importStructureModel(): ImportedStructureModel | null; // Imports the complete document-level structure dictionaries and hierarchy.
+  importFormFields(): ImportedFormField[]; // Imports interactive form (AcroForm) field values: the /Fields tree with inherited /FT and /V per ISO 32000 12.7.3, values decoded to text.
+  importXfa(): PdfXfa | null; // Imports and validates the complete AcroForm /XFA XDP representation.
 }
 ```
 
@@ -146,13 +121,11 @@ interface ImportedPageProperties {
   duration?: number;
   transition?: PdfPageTransitionDef;
   viewports?: Record<string, PdfRawValueDef>[];
-  /** Parsed coordinate and measurement semantics for /VP entries containing /Measure or /PtData. */
-  measurementViewports?: PdfMeasurementViewport[];
+  measurementViewports?: PdfMeasurementViewport[]; // Parsed coordinate and measurement semantics for /VP entries containing /Measure or /PtData.
   additionalActions?: Record<string, PdfRawValueDef>;
-  /** Page trigger actions as typed, non-executable action trees. */
-  additionalActionModels?: Record<string, PdfActionDef>;
+  additionalActionModels?: Record<string, PdfActionDef>; // Page trigger actions as typed, non-executable action trees.
   metadata?: Extract<PdfRawValueDef, {
-      kind: 'stream';
+    kind: 'stream';
   }>;
   pieceInfo?: Record<string, PdfRawValueDef>;
   lastModified?: PdfRawValueDef;
@@ -183,10 +156,8 @@ interface ImportedPage {
   elements: ElementDef[];
   images: Record<string, Uint8Array>;
   fonts: ImportedFontInfo[];
-  /** Named text styles referenced by staticText elements (font family / size / weight) */
-  styles: StyleDef[];
-  /** Page dictionary semantics that are not represented by rendered elements. */
-  pageProperties: ImportedPageProperties;
+  styles: StyleDef[]; // Named text styles referenced by staticText elements (font family / size / weight)
+  pageProperties: ImportedPageProperties; // Page dictionary semantics that are not represented by rendered elements.
   optionalContentProperties?: PdfOptionalContentPropertiesDef;
 }
 ```
@@ -213,35 +184,27 @@ interface ImportedFontInfo {
 ```text
 interface PdfImportOptions {
   annotationIntent?: 'screen' | 'print';
-  /** Whether annotation appearance streams are painted into imported page elements. Defaults to true. */
-  includeAnnotationAppearances?: boolean;
+  includeAnnotationAppearances?: boolean; // Whether annotation appearance streams are painted into imported page elements. Defaults to true.
   includeInvisibleText?: boolean;
-  /** Converts imported shown text to glyph-outline paths. */
-  outlineText?: boolean;
-  /** Keep painted embedded text as coded PDF runs, with glyph paths for preview. Exclusive with outlineText. */
-  preserveTextRuns?: boolean;
-  /** Keep original user-space paints on editable Form children. Implies preserveTextRuns. */
-  preserveFormPaints?: boolean;
-  /** Target raster resolution used to grid-fit Type 1 glyph outlines. */
-  outlineDpi?: number;
+  outlineText?: boolean; // Converts imported shown text to glyph-outline paths.
+  preserveTextRuns?: boolean; // Keep painted embedded text as coded PDF runs, with glyph paths for preview. Exclusive with outlineText.
+  preserveFormPaints?: boolean; // Keep original user-space paints on editable Form children. Implies preserveTextRuns.
+  outlineDpi?: number; // Target raster resolution used to grid-fit Type 1 glyph outlines.
   imageIdPrefix?: string;
   password?: string;
-  /** X.509 certificate and private key for an Adobe.PubSec encrypted PDF. */
-  recipient?: PubSecCredential;
+  recipient?: PubSecCredential; // X.509 certificate and private key for an Adobe.PubSec encrypted PDF.
   onProgress?: PdfImportProgressCallback;
-  /** Resolves a font program when the PDF references a non-embedded font. */
-  fontResolver?: PdfFontResolver;
-  /** Resolves a registered PDF/X output condition to its ICC profile bytes. */
-  pdfxOutputProfileResolver?: PdfXOutputProfileResolver;
+  fontResolver?: PdfFontResolver; // Resolves a font program when the PDF references a non-embedded font.
+  pdfxOutputProfileResolver?: PdfXOutputProfileResolver; // Resolves a registered PDF/X output condition to its ICC profile bytes.
   optionalContentContext?: {
-      event?: 'View' | 'Print' | 'Export';
-      zoom?: number;
-      language?: string;
-      user?: {
-          individual?: string;
-          title?: string;
-          organization?: string;
-      };
+    event?: 'View' | 'Print' | 'Export';
+    zoom?: number;
+    language?: string;
+    user?: {
+      individual?: string;
+      title?: string;
+      organization?: string;
+    };
   };
 }
 ```

@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Catalog, navigation, pages and output profiles"
-description: "Set document-wide preferences on PdfBackendOptions."
-package_version: "1.0.3"
+description: "PdfCatalogModel, PdfPageMode, destinations, metadata and document parts."
+package_version: "1.0.4"
 ---
 
 # Catalog, navigation, pages and output profiles
 
-Set document-wide preferences on PdfBackendOptions. Key pageOptions by final page index. Select compatible boxes, output intents and metadata before rendering.
+Put document settings on PdfBackendOptions. Set either openAction or documentOpenAction. Assign destinations and part ranges after fixing page order.
 
-[Usage guide](../../advanced/catalog.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Build document navigation, metadata and logical structure](../../advanced/catalog.md)
 
 ## Type-only exports
 
@@ -49,14 +49,10 @@ type PdfDocumentPartMetadataValue = string | number | boolean | Date | {
 
 ```text
 interface PdfDocumentPart {
-  /** First page index (0-based, inclusive). Required on a leaf node. */
-  startPage?: number;
-  /** Last page index (0-based, inclusive). Omitted when equal to startPage. */
-  endPage?: number;
-  /** Document-part metadata written as the /DPart /DPM dictionary. */
-  metadata?: Record<string, PdfDocumentPartMetadataValue>;
-  /** Immediate descendants, grouped exactly as the PDF /DParts array of arrays. */
-  children?: PdfDocumentPart[][];
+  startPage?: number; // First page index (0-based, inclusive). Required on a leaf node.
+  endPage?: number; // Last page index (0-based, inclusive). Omitted when equal to startPage.
+  metadata?: Record<string, PdfDocumentPartMetadataValue>; // Document-part metadata written as the /DPart /DPM dictionary.
+  children?: PdfDocumentPart[][]; // Immediate descendants, grouped exactly as the PDF /DParts array of arrays.
 }
 ```
 
@@ -66,10 +62,8 @@ interface PdfDocumentPart {
 // Complete PDF 2.0 document-part hierarchy rooted at DPartRootNode.
 interface PdfDocumentPartHierarchy {
   root: PdfDocumentPart;
-  /** DPM key names that identify nodes at successive hierarchy levels. */
-  nodeNameList?: string[];
-  /** Zero-based hierarchy level whose DPM is a document record. */
-  recordLevel?: number;
+  nodeNameList?: string[]; // DPM key names that identify nodes at successive hierarchy levels.
+  recordLevel?: number; // Zero-based hierarchy level whose DPM is a document record.
 }
 ```
 
@@ -83,10 +77,8 @@ type PdfDestinationFit = 'XYZ' | 'Fit' | 'FitH' | 'FitV' | 'FitR' | 'FitB' | 'Fi
 
 ```text
 interface PdfOpenAction {
-  /** Zero-based page index. */
-  pageIndex: number;
-  /** PDF destination fit mode. Coordinates use report top-left user space. */
-  fit: PdfDestinationFit;
+  pageIndex: number; // Zero-based page index.
+  fit: PdfDestinationFit; // PDF destination fit mode. Coordinates use report top-left user space.
   x?: number;
   y?: number;
   left?: number;
@@ -128,10 +120,8 @@ interface PdfNumberTreeEntry {
 
 ```text
 interface PdfJavaScriptAction {
-  /** Name used in the JavaScript name tree. */
-  name: string;
-  /** JavaScript source stored in the action dictionary /JS entry. */
-  script: string;
+  name: string; // Name used in the JavaScript name tree.
+  script: string; // JavaScript source stored in the action dictionary /JS entry.
 }
 ```
 
@@ -139,14 +129,10 @@ interface PdfJavaScriptAction {
 
 ```text
 interface PdfArticleInfo extends PdfMetadata {
-  /** Article title stored in the thread information dictionary. */
-  title?: string;
-  /** Article author stored in the thread information dictionary. */
-  author?: string;
-  /** Article subject stored in the thread information dictionary. */
-  subject?: string;
-  /** Article keywords stored in the thread information dictionary. */
-  keywords?: string;
+  title?: string; // Article title stored in the thread information dictionary.
+  author?: string; // Article author stored in the thread information dictionary.
+  subject?: string; // Article subject stored in the thread information dictionary.
+  keywords?: string; // Article keywords stored in the thread information dictionary.
 }
 ```
 
@@ -154,10 +140,8 @@ interface PdfArticleInfo extends PdfMetadata {
 
 ```text
 interface PdfArticleBead {
-  /** Zero-based page index containing this bead rectangle. */
-  pageIndex: number;
-  /** Bead rectangle in report top-left user coordinates. */
-  x: number;
+  pageIndex: number; // Zero-based page index containing this bead rectangle.
+  x: number; // Bead rectangle in report top-left user coordinates.
   y: number;
   width: number;
   height: number;
@@ -168,13 +152,11 @@ interface PdfArticleBead {
 
 ```text
 interface PdfArticleThread {
-  /** Optional PDF thread information dictionary. */
-  info?: PdfArticleInfo;
-  /** Ordered article beads. The generated /N and /V links form a closed chain. */
-  beads: PdfArticleBead[];
+  info?: PdfArticleInfo; // Optional PDF thread information dictionary.
+  beads: PdfArticleBead[]; // Ordered article beads. The generated /N and /V links form a closed chain.
   /** PDF 2.0 thread metadata stream. */
   metadata?: Extract<PdfRawValueDef, {
-      kind: 'stream';
+    kind: 'stream';
   }>;
 }
 ```
@@ -211,10 +193,8 @@ interface PdfDocumentRequirement {
   version?: PdfDocumentRequirementVersion;
   handlers?: PdfDocumentRequirementHandler | PdfDocumentRequirementHandler[];
   penalty?: number;
-  /** Required only for the Encryption requirement. */
-  encryption?: Record<string, PdfRawValueDef>;
-  /** Used only by DigSig, DigSigValidation, and DigSigMDP requirements. */
-  digitalSignature?: Record<string, PdfRawValueDef>;
+  encryption?: Record<string, PdfRawValueDef>; // Required only for the Encryption requirement.
+  digitalSignature?: Record<string, PdfRawValueDef>; // Used only by DigSig, DigSigValidation, and DigSigMDP requirements.
 }
 ```
 
@@ -225,10 +205,9 @@ interface PdfDocumentRequirement {
 interface PdfStructureObjectReference {
   structureElementId: string;
   object: Extract<PdfRawValueDef, {
-      kind: 'dictionary' | 'stream';
+    kind: 'dictionary' | 'stream';
   }>;
-  /** Page context written on the OBJR when the object belongs to one page. */
-  pageIndex?: number;
+  pageIndex?: number; // Page context written on the OBJR when the object belongs to one page.
 }
 ```
 
@@ -263,31 +242,23 @@ interface PdfViewerPreferences {
 interface PdfCatalogModel {
   /** Catalog /URI dictionary. Base is kept as bytes; further entries are lossless. */
   uri?: {
-      base?: Uint8Array;
-      entries?: Record<string, PdfRawValueDef>;
+    base?: Uint8Array;
+    entries?: Record<string, PdfRawValueDef>;
   };
-  /** Catalog /Lang, independent of whether the document is tagged. */
-  language?: string;
-  /** Catalog /SpiderInfo plus /Names /URLS and /IDS Web Capture database. */
-  spiderInfo?: PdfWebCapture;
-  /** Catalog /Extensions developer-extension declarations. */
-  extensions?: PdfDeveloperExtensions;
-  /** Catalog /MarkInfo dictionary. Tagged output forces /Marked true. */
-  markInfo?: Record<string, PdfRawValueDef>;
-  /** Catalog /Legal dictionary. */
-  legal?: Record<string, PdfRawValueDef>;
-  /** Catalog /Requirements array. */
-  requirements?: PdfDocumentRequirement[];
-  /** Catalog /Perms dictionary. */
-  permissions?: Record<string, PdfRawValueDef>;
-  /** Catalog trigger actions /AA. Actions are retained but never executed. */
-  additionalActions?: Record<string, PdfActionDef>;
+  language?: string; // Catalog /Lang, independent of whether the document is tagged.
+  spiderInfo?: PdfWebCapture; // Catalog /SpiderInfo plus /Names /URLS and /IDS Web Capture database.
+  extensions?: PdfDeveloperExtensions; // Catalog /Extensions developer-extension declarations.
+  markInfo?: Record<string, PdfRawValueDef>; // Catalog /MarkInfo dictionary. Tagged output forces /Marked true.
+  legal?: Record<string, PdfRawValueDef>; // Catalog /Legal dictionary.
+  requirements?: PdfDocumentRequirement[]; // Catalog /Requirements array.
+  permissions?: Record<string, PdfRawValueDef>; // Catalog /Perms dictionary.
+  additionalActions?: Record<string, PdfActionDef>; // Catalog trigger actions /AA. Actions are retained but never executed.
 }
 ```
 
 ## Referenced definitions (no direct import)
 
-### PdfMetadata
+### PdfMetadata (local to PdfBackendOptions)
 
 ```text
 interface PdfMetadata {
@@ -299,16 +270,13 @@ interface PdfMetadata {
   producer?: string;
   creationDate?: Date;
   modDate?: Date;
-  /** PDF Info /Trapped entry: true, false, or unknown trapping state. */
-  trapped?: PdfTrappedState;
-  /** Additional PDF Info dictionary entries. */
-  custom?: Record<string, PdfInfoCustomValue>;
-  /** Typed additions or an exact imported XMP packet. */
-  xmp?: PdfXmpMetadata;
+  trapped?: PdfTrappedState; // PDF Info /Trapped entry: true, false, or unknown trapping state.
+  custom?: Record<string, PdfInfoCustomValue>; // Additional PDF Info dictionary entries.
+  xmp?: PdfXmpMetadata; // Typed additions or an exact imported XMP packet.
 }
 ```
 
-### PdfTrappedState
+### PdfTrappedState (local to PdfMetadata)
 
 ```text
 // Document metadata (Info dict + XMP)

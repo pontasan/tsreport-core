@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Unicode boundaries, direction and coverage"
-description: "Keep source strings in logical order."
-package_version: "1.0.3"
+description: "Grapheme boundaries, normalization, resolveBidi and checkGlyphCoverage."
+package_version: "1.0.4"
 ---
 
 # Unicode boundaries, direction and coverage
 
-Keep source strings in logical order. Segment user-visible characters before cutting text. Check coverage after layout with the renderer font record.
+Keep input in logical order. graphemeBreaks indexes code points. Check coverage after layout with the renderer font record. Check unregistered IDs separately.
 
-[Usage guide](../../fonts/setup.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Load and register fonts](../../fonts/setup.md)
 
 ## Runtime exports
 
@@ -78,12 +78,9 @@ type UnicodeNormalizationForm = 'NFC' | 'NFD' | 'NFKC' | 'NFKD';
 
 ```text
 interface BidiResult {
-  /** Code point index array in visual order */
-  visualOrder: number[];
-  /** Embedding level of each character */
-  levels: Uint8Array;
-  /** Base direction of the paragraph */
-  paragraphLevel: number;
+  visualOrder: number[]; // Code point index array in visual order
+  levels: Uint8Array; // Embedding level of each character
+  paragraphLevel: number; // Base direction of the paragraph
 }
 ```
 
@@ -92,8 +89,7 @@ interface BidiResult {
 ```text
 // Options for BiDi processing
 interface BidiOptions {
-  /** Base direction of the paragraph (auto-detected if not specified) */
-  direction?: 'ltr' | 'rtl' | 'auto';
+  direction?: 'ltr' | 'rtl' | 'auto'; // Base direction of the paragraph (auto-detected if not specified)
 }
 ```
 
@@ -102,16 +98,11 @@ interface BidiOptions {
 ```text
 // Missing-glyph report
 interface GlyphCoverageIssue {
-  /** Full text */
-  text: string;
-  /** Font ID */
+  text: string; // Full text
   fontId: string;
-  /** Array of missing characters (for display) */
-  missingChars: string[];
-  /** Array of missing code points */
-  missingCodePoints: number[];
-  /** Page number (1-based) */
-  page: number;
+  missingChars: string[]; // Array of missing characters (for display)
+  missingCodePoints: number[]; // Array of missing code points
+  page: number; // Page number (1-based)
 }
 ```
 

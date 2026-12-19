@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "WebP, AVIF and raster decoders"
-description: "The metadata parsers operate independently of pixel decoding."
-package_version: "1.0.3"
+description: "parseWebpInfo, parseAvifInfo, decodeWebp, decodeAvif and RasterImageDecoder."
+package_version: "1.0.4"
 ---
 
 # WebP, AVIF and raster decoders
 
-The metadata parsers operate independently of pixel decoding. The direct WebP and AVIF decoders use the external Node decoder. extractPrimaryAv1Payload always throws in this release.
+Metadata parsing needs no external decoder. Pixel decoding requires Node with sharp. The default PDF raster decoder handles PNG. Inject a decoder per export for WebP or AVIF. extractPrimaryAv1Payload always throws.
 
-[Usage guide](../../advanced/codecs.md) · [Import rules](../lookup.md)
+[`tsreport-core/node`](../lookup.md) · [Choose a decoder or compression wrapper](../../advanced/codecs.md)
 
 ## Runtime exports
 
@@ -44,7 +44,7 @@ function decodeAvif(data: Uint8Array, options?: AvifDecodeOptions): DecodedAvifI
 ### extractPrimaryAv1Payload
 
 ```text
-// Legacy API compatibility: extracting the primary AV1 payload from an AVIF container is not provided in tsreport
+// Always throws in this build.
 function extractPrimaryAv1Payload(_data: Uint8Array): Uint8Array;
 ```
 
@@ -207,13 +207,13 @@ interface DecodedRgbaImage {
 
 ## Referenced definitions (no direct import)
 
-### DecodableRasterImageFormat
+### DecodableRasterImageFormat (local to RasterDecodableFormat)
 
 ```text
 type DecodableRasterImageFormat = Exclude<RasterImageFormat, 'jpeg'>;
 ```
 
-### RasterImageFormat
+### RasterImageFormat (local to DecodableRasterImageFormat)
 
 ```text
 type RasterImageFormat = 'jpeg' | 'png' | 'webp' | 'avif';

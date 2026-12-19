@@ -1245,7 +1245,7 @@ Dados de exemplo:
 | `hAlign` | `'left'` \| `'center'` \| `'right'` | | Posicionamento horizontal da imagem dentro da moldura (afeta a colocação das margens com `retainShape` e a posição do recorte com `clip`/`realSize`). Padrão: `'left'` |
 | `vAlign` | `'top'` \| `'middle'` \| `'bottom'` | | Posicionamento vertical da imagem dentro da moldura. Padrão: `'top'` |
 | `onError` | `'error'` \| `'blank'` \| `'icon'` | | Comportamento quando a origem da imagem é indefinida ou falha ao resolver. `'error'` = lança exceção / `'blank'` = não desenha nada / `'icon'` = desenha uma caixa cinza de espaço reservado com uma marca ×. Padrão: `'icon'` |
-| `lazy` | boolean | | Existe apenas na definição de tipos; não é referenciado pelas implementações atuais do motor de layout nem dos renderizadores (fora do escopo da especificação) |
+| `lazy` | boolean | | Carrega a imagem no primeiro acesso às imagens do documento ou ao conteúdo da página. |
 | `rotation` | `0` \| `90` \| `180` \| `270` | | Ângulo de rotação da imagem (graus) |
 | `affineTransform` | [number, number, number, number, number, number] | | Forma alternativa de especificar o posicionamento diretamente como matriz. `[a, b, c, d, e, f]` é uma transformação que mapeia a imagem no quadrado unitário (0–1) por `x' = a·x + c·y + e`, `y' = b·x + d·y + f`; quando definida, o cálculo de posicionamento de `scaleMode`/`hAlign`/`vAlign`/`rotation` é pulado. Usada principalmente pela importação de PDF para preservar o posicionamento original |
 | `opacity` | number | | Opacidade (0.0–1.0) |
@@ -1926,7 +1926,7 @@ Os elementos normalmente pintam por cima do que foi desenhado abaixo deles (`'no
 | Forma | Descrição |
 | --- | --- |
 | string | Minilinguagem de expressões. Exemplos: `'field.customer.name'`, `'field.price * field.quantity'`, `` '`Page ${PAGE_NUMBER} / ${TOTAL_PAGES}`' ``, `'field.amount > 0 ? "OK" : "NG"'` |
-| ExpressionCallback | Uma função TypeScript `(field, vars, param, report) => unknown`. `report` (ReportContext) fornece `PAGE_NUMBER` (número da página atual, a partir de 1), `COLUMN_NUMBER` (número da coluna atual, a partir de 1), `REPORT_COUNT` (número de registros processados), `TOTAL_PAGES` (total de páginas; finalizado com evaluationTime=report), `RETURN_VALUE` (presente na definição de tipos, mas sempre undefined na implementação atual — valores de retorno de sub-relatórios são recebidos via `vars.*`), `format` (funções de formatação embutidas) e `formatters` (formatadores personalizados registrados no template) |
+| ExpressionCallback | Uma função TypeScript `(field, vars, param, report) => unknown`. `report` (ReportContext) fornece `PAGE_NUMBER` (número da página atual, a partir de 1), `COLUMN_NUMBER` (número da coluna atual, a partir de 1), `REPORT_COUNT` (número de registros processados), `TOTAL_PAGES` (total de páginas; finalizado com evaluationTime=report), `RETURN_VALUE` (fornecido por quem chama `evaluateExpression`. Leia os resultados dos sub-relatórios em `vars.*`), `format` (funções de formatação embutidas) e `formatters` (formatadores personalizados registrados no template) |
 
 **`BorderDef`**
 | Propriedade | Tipo / valores permitidos | Obrigatória | Descrição |
@@ -2180,8 +2180,7 @@ Os estilos são definidos no array `styles` do template e referenciados por `nam
 | Propriedade | Tipo / valores permitidos | Obrigatória | Descrição |
 | --- | --- | --- | --- |
 | `condition` | Expression | ✓ | Condição de aplicação. Quando truthy, as propriedades abaixo sobrescrevem o estilo |
-| `fontFamily` / `fontSize` / `bold` / `italic` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | Mesmos tipos das propriedades homônimas de StyleDef |  | Valores sobrescritos quando a condição é válida (os significados são os mesmos das propriedades correspondentes de StyleDef) |
-| `underline` / `strikethrough` / `vAlign` / `opacity` | Mesmos tipos das propriedades homônimas de StyleDef |  | Declaradas na definição de tipo, mas a implementação atual não aplica suas sobrescritas quando a condição é válida |
+| `fontFamily` / `fontSize` / `bold` / `italic` / `underline` / `strikethrough` / `vAlign` / `opacity` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | Mesmos tipos das propriedades homônimas de StyleDef |  | Valores sobrescritos quando a condição é válida (os significados são os mesmos das propriedades correspondentes de StyleDef) |
 
 ### Tipos para importação de PDF e recursos avançados de PDF
 

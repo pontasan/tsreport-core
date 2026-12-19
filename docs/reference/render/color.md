@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "ICC conversion and overprint"
-description: "Inspect the profile before creating the process transform."
-package_version: "1.0.3"
+description: "parseTemplateColor, ICC transforms, overprint plates and transparency analysis."
+package_version: "1.0.4"
 ---
 
 # ICC conversion and overprint
 
-Inspect the profile before creating the process transform. Separate display conversion from plate composition. Analyze the original PDF for transparency before choosing a print path.
+Keep the original color string for print. Inspect the ICC profile before creating the transform. Use matching colorant order when updating plates. Analyze transparency on the source PDF.
 
-[Usage guide](../../advanced/paint.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Check print colors, compositing and output profiles](../../advanced/paint.md)
 
 ## Runtime exports
 
@@ -154,14 +154,10 @@ type IccRenderingIntent = 'AbsoluteColorimetric' | 'RelativeColorimetric' | 'Sat
 
 ```text
 interface IccTransform {
-  /** Number of device components the transform consumes */
-  components: number;
-  /** ICC data color-space signature without its padding byte. */
-  sourceColorSpace: string;
-  /** Transforms device components (0..1 each) to PCSXYZ (D50). */
-  toXyz(components: number[], intent?: IccRenderingIntent): [number, number, number];
-  /** Transforms device components (0..1 each) to sRGB (0..1 each). */
-  toRgb(components: number[], intent?: IccRenderingIntent, blackPointCompensation?: boolean): [number, number, number];
+  components: number; // Number of device components the transform consumes
+  sourceColorSpace: string; // ICC data color-space signature without its padding byte.
+  toXyz(components: number[], intent?: IccRenderingIntent): [number, number, number]; // Transforms device components (0..1 each) to PCSXYZ (D50).
+  toRgb(components: number[], intent?: IccRenderingIntent, blackPointCompensation?: boolean): [number, number, number]; // Transforms device components (0..1 each) to sRGB (0..1 each).
 }
 ```
 
@@ -201,20 +197,14 @@ interface DeviceNColor {
 
 ```text
 interface TemplateColor {
-  /** sRGB approximation, 0..1 */
-  r: number;
+  r: number; // sRGB approximation, 0..1
   g: number;
   b: number;
-  /** Native CMYK components 0..1 (null for RGB colors) */
-  cmyk: [number, number, number, number] | null;
-  /** Spot color name (null for process colors) */
-  spotName: string | null;
-  /** DeviceN process/spot colorants (null for non-DeviceN colors) */
-  deviceN: DeviceNColor | null;
-  /** Native calibrated PDF color space (null for RGB/CMYK/spot colors) */
-  calibrated: CalibratedColor | null;
-  /** Alpha 0..1 (from #RRGGBBAA; print colors are opaque) */
-  alpha: number;
+  cmyk: [number, number, number, number] | null; // Native CMYK components 0..1 (null for RGB colors)
+  spotName: string | null; // Spot color name (null for process colors)
+  deviceN: DeviceNColor | null; // DeviceN process/spot colorants (null for non-DeviceN colors)
+  calibrated: CalibratedColor | null; // Native calibrated PDF color space (null for RGB/CMYK/spot colors)
+  alpha: number; // Alpha 0..1 (from #RRGGBBAA; print colors are opaque)
 }
 ```
 

@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Node runtime integration"
-description: "The Node entry installs its runtime on import."
-package_version: "1.0.3"
+description: "NodeRuntimeBridge and installNodeRuntime."
+package_version: "1.0.4"
 ---
 
 # Node runtime integration
 
-The Node entry installs its runtime on import. Use installNodeRuntime only when the host supplies the bridge. Keep Node module access out of browser code.
+Import tsreport-core/node to install the Node bridge. Call installNodeRuntime only for a host-supplied bridge. Browser exports do not provide filesystem access.
 
-[Usage guide](../../start/file.md) · [Import rules](../lookup.md)
+[`tsreport-core/node`](../lookup.md) · [Load a .report file and JSON rows](../../start/file.md)
 
 ## Runtime exports
 
@@ -33,7 +33,7 @@ interface NodeRuntimeBridge {
 
 ## Referenced definitions (no direct import)
 
-### NodeRequire
+### NodeRequire (local to NodeRuntimeBridge)
 
 ```text
 type NodeRequire = (id: string) => unknown;

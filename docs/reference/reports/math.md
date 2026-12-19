@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Parse and lay out formulas"
-description: "Parse the formula string once."
-package_version: "1.0.3"
+description: "parseMathLaTeX, MathNode, layoutMathFormula and MathBox."
+package_version: "1.0.4"
 ---
 
 # Parse and lay out formulas
 
-Parse the formula string once. Supply the matching math font, registered font ID, point size and color when turning the AST into a box.
+Parse the formula string once. Supply the math face, registered font ID, point size and color when converting the AST to a box.
 
-[Usage guide](../../elements/special.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Barcodes, math and form fields](../../elements/special.md)
 
 ## Runtime exports
 
@@ -34,16 +34,11 @@ function layoutMathFormula(ast: MathNode, font: Font, fontId: string, fontSize: 
 ```text
 // Laid-out box
 interface MathBox {
-  /** Width (pt) */
-  width: number;
-  /** Baseline to top edge (pt) */
-  height: number;
-  /** Baseline to bottom edge (pt, positive value) */
-  depth: number;
-  /** Render nodes */
-  nodes: RenderNode[];
-  /** Edge glyphs used by ExtendedShapeCoverage script positioning. */
-  leftGlyphId?: number;
+  width: number; // Width (pt)
+  height: number; // Baseline to top edge (pt)
+  depth: number; // Baseline to bottom edge (pt, positive value)
+  nodes: RenderNode[]; // Render nodes
+  leftGlyphId?: number; // Edge glyphs used by ExtendedShapeCoverage script positioning.
   rightGlyphId?: number;
 }
 ```
@@ -53,20 +48,13 @@ interface MathBox {
 ```text
 // Layout context (passed via arguments)
 interface MathLayoutContext {
-  /** Math font */
-  font: Font;
-  /** MATH table */
-  math: MathTable;
-  /** Font ID (for RenderText) */
-  fontId: string;
-  /** Base font size (pt) */
-  baseFontSize: number;
-  /** Text color */
-  color: string;
-  /** Device pixels per em for MATH Device tables. */
-  devicePpem?: number;
-  /** Resolved font-instance inputs shared by all MATH value lookups. */
-  mathValueContext?: MathValueContext;
+  font: Font; // Math font
+  math: MathTable; // MATH table
+  fontId: string; // Font ID (for RenderText)
+  baseFontSize: number; // Base font size (pt)
+  color: string; // Text color
+  devicePpem?: number; // Device pixels per em for MATH Device tables.
+  mathValueContext?: MathValueContext; // Resolved font-instance inputs shared by all MATH value lookups.
 }
 ```
 
@@ -83,10 +71,8 @@ type MathNode = MathGlyph | MathRow | MathFraction | MathScript | MathRadical | 
 // Single character (variable, digit, operator)
 interface MathGlyph {
   readonly type: 'glyph';
-  /** Unicode code point */
-  readonly codePoint: number;
-  /** 'ord' | 'op' | 'bin' | 'rel' | 'open' | 'close' | 'punct' */
-  readonly atomType: AtomType;
+  readonly codePoint: number; // Unicode code point
+  readonly atomType: AtomType; // 'ord' | 'op' | 'bin' | 'rel' | 'open' | 'close' | 'punct'
 }
 ```
 
@@ -108,10 +94,8 @@ interface MathFraction {
   readonly type: 'frac';
   readonly numerator: MathNode;
   readonly denominator: MathNode;
-  /** Fraction bar thickness (null = font default) */
-  readonly ruleThickness: number | null;
-  /** OpenType MATH layout family used for this two-part construct. */
-  readonly kind: 'fraction' | 'stack' | 'skewed';
+  readonly ruleThickness: number | null; // Fraction bar thickness (null = font default)
+  readonly kind: 'fraction' | 'stack' | 'skewed'; // OpenType MATH layout family used for this two-part construct.
 }
 ```
 
@@ -134,8 +118,7 @@ interface MathScript {
 interface MathRadical {
   readonly type: 'radical';
   readonly radicand: MathNode;
-  /** Degree of the nth root (null = square root) */
-  readonly degree: MathNode | null;
+  readonly degree: MathNode | null; // Degree of the nth root (null = square root)
 }
 ```
 
@@ -145,16 +128,11 @@ interface MathRadical {
 // Large operator (∑, ∫, ∏, etc., with limits above/below)
 interface MathOperator {
   readonly type: 'operator';
-  /** Operator code point */
-  readonly codePoint: number;
-  /** Upper limit (e.g. ^{n}) */
-  readonly above: MathNode | null;
-  /** Lower limit (e.g. _{i=0}) */
-  readonly below: MathNode | null;
-  /** Render as a large operator (display style) */
-  readonly largeop: boolean;
-  /** Whether limits are placed above/below or to the side */
-  readonly limits: boolean;
+  readonly codePoint: number; // Operator code point
+  readonly above: MathNode | null; // Upper limit (e.g. ^{n})
+  readonly below: MathNode | null; // Lower limit (e.g. _{i=0})
+  readonly largeop: boolean; // Render as a large operator (display style)
+  readonly limits: boolean; // Whether limits are placed above/below or to the side
 }
 ```
 
@@ -177,10 +155,8 @@ interface MathDelimited {
 interface MathAccent {
   readonly type: 'accent';
   readonly base: MathNode;
-  /** Accent character code point */
-  readonly accentCodePoint: number;
-  /** Whether the accent goes above or below */
-  readonly position: 'over' | 'under';
+  readonly accentCodePoint: number; // Accent character code point
+  readonly position: 'over' | 'under'; // Whether the accent goes above or below
 }
 ```
 
@@ -191,10 +167,8 @@ interface MathAccent {
 interface MathMatrix {
   readonly type: 'matrix';
   readonly cells: readonly (readonly MathNode[])[];
-  /** Matrix bracket kind */
-  readonly delimiters: MatrixDelimiters;
-  /** Column alignment */
-  readonly colAlign: readonly ('l' | 'c' | 'r')[];
+  readonly delimiters: MatrixDelimiters; // Matrix bracket kind
+  readonly colAlign: readonly ('l' | 'c' | 'r')[]; // Column alignment
 }
 ```
 
@@ -204,8 +178,7 @@ interface MathMatrix {
 // Math space (thin/med/thick/quad)
 interface MathSpace {
   readonly type: 'space';
-  /** Space width in em units */
-  readonly width: number;
+  readonly width: number; // Space width in em units
 }
 ```
 
@@ -244,7 +217,7 @@ type AtomType = 'ord' | 'op' | 'bin' | 'rel' | 'open' | 'close' | 'punct';
 
 ## Referenced definitions (no direct import)
 
-### MatrixDelimiters
+### MatrixDelimiters (local to MathMatrix)
 
 ```text
 // Matrix delimiter kind

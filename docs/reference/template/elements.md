@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Element union, callbacks and nested data"
-description: "Select by the type discriminator."
-package_version: "1.0.3"
+description: "ElementDef, ElementBase, Expression, table cells, subreports and crosstabs."
+package_version: "1.0.4"
 ---
 
 # Element union, callbacks and nested data
 
-Select by the type discriminator. All element variants inherit the ElementBase box. Consult the linked definitions for text, forms and graphics. Nested table cells have their own style shape. Read subreport return values from vars. RETURN_VALUE is never populated.
+Narrow by type. All elements require x, y, width and height in pt. Template cells use their local style shape. Read subreport return values from vars.
 
-[Usage guide](../../layout/placement.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Element placement, conditions and edits](../../layout/placement.md)
 
 ## Type-only exports
 
@@ -24,51 +24,34 @@ type ElementDef = FormFieldDef | StaticTextDef | TextFieldDef | LineDef | Rectan
 ```text
 // Properties common to all elements. All coordinates and dimensions are in pt.
 interface ElementBase {
-  /** Native user-space operations for this imported paint within a Form. */
-  pdfPaint?: PdfFormPaintDef;
-  /** Stable identifier used to locate and modify this element before layout. */
-  id?: string;
-  /** X coordinate within the parent band/container (pt) */
-  x: number;
-  /** Y coordinate within the parent band/container (pt) */
-  y: number;
-  /** Width (pt) */
-  width: number;
-  /** Height (pt) */
-  height: number;
+  pdfPaint?: PdfFormPaintDef; // Native user-space operations for this imported paint within a Form.
+  id?: string; // Stable identifier used to locate and modify this element before layout.
+  x: number; // X coordinate within the parent band/container (pt)
+  y: number; // Y coordinate within the parent band/container (pt)
+  width: number; // Width (pt)
+  height: number; // Height (pt)
   style?: string;
   positionType?: 'float' | 'fixRelativeToTop' | 'fixRelativeToBottom';
   stretchType?: 'noStretch' | 'containerHeight' | 'containerBottom';
   printWhenExpression?: Expression | null;
-  /** Callback just before rendering. Return null to skip rendering, or an ElementDef to override attributes. */
-  onBeforeRender?: OnBeforeRenderCallback;
+  onBeforeRender?: OnBeforeRenderCallback; // Callback just before rendering. Return null to skip rendering, or an ElementDef to override attributes.
   isRemoveLineWhenBlank?: boolean;
   isPrintRepeatedValues?: boolean;
-  /** Reprints this element on each page/column the band overflows onto. */
-  isPrintWhenDetailOverflows?: boolean;
+  isPrintWhenDetailOverflows?: boolean; // Reprints this element on each page/column the band overflows onto.
   mode?: 'opaque' | 'transparent';
   forecolor?: string;
   backcolor?: string;
   border?: BorderDef;
   padding?: Padding;
-  /** Blend mode used while drawing this element */
-  blendMode?: BlendModeDef;
-  /** Nonstroking overprint flag used while drawing this element */
-  overprintFill?: boolean;
-  /** Stroking overprint flag used while drawing this element */
-  overprintStroke?: boolean;
-  /** PDF overprint mode */
-  overprintMode?: OverprintModeDef;
-  /** PDF color rendering intent (ExtGState /RI). */
-  renderingIntent?: RenderingIntentDef;
-  /** Interpret alpha constants and soft masks as shape values (PDF /AIS). */
-  alphaIsShape?: boolean;
-  /** Treat glyphs in a text object as a knockout unit (PDF /TK). Default true. */
-  textKnockout?: boolean;
-  /** PDF optional content group (layer) for this element and its decoration. */
-  optionalContent?: OptionalContentDef;
-  /** Element opacity (0.0-1.0), applied as a group when the element has children. */
-  opacity?: number;
+  blendMode?: BlendModeDef; // Blend mode used while drawing this element
+  overprintFill?: boolean; // Nonstroking overprint flag used while drawing this element
+  overprintStroke?: boolean; // Stroking overprint flag used while drawing this element
+  overprintMode?: OverprintModeDef; // PDF overprint mode
+  renderingIntent?: RenderingIntentDef; // PDF color rendering intent (ExtGState /RI).
+  alphaIsShape?: boolean; // Interpret alpha constants and soft masks as shape values (PDF /AIS).
+  textKnockout?: boolean; // Treat glyphs in a text object as a knockout unit (PDF /TK). Default true.
+  optionalContent?: OptionalContentDef; // PDF optional content group (layer) for this element and its decoration.
+  opacity?: number; // Element opacity (0.0-1.0), applied as a group when the element has children.
 }
 ```
 
@@ -80,13 +63,10 @@ interface SubreportDef extends ElementBase {
   templateExpression: Expression;
   dataSourceExpression?: Expression;
   parameters?: SubreportParamDef[];
-  /** Expression yielding an object whose entries are merged into the child parameters (individual `parameters` win). */
-  parametersMapExpression?: Expression;
+  parametersMapExpression?: Expression; // Expression yielding an object whose entries are merged into the child parameters (individual `parameters` win).
   returnValues?: ReturnValueDef[];
-  /** Caches the resolved child template per template name within the parent report run. */
-  usingCache?: boolean;
-  /** Consumes the remaining space of the page/column after the subreport content. */
-  runToBottom?: boolean;
+  usingCache?: boolean; // Caches the resolved child template per template name within the parent report run.
+  runToBottom?: boolean; // Consumes the remaining space of the page/column after the subreport content.
 }
 ```
 
@@ -129,20 +109,13 @@ type ExpressionCallback = (field: Record<string, unknown>, vars: Record<string, 
 ```text
 // Report execution context. Passed as the 4th argument to expression callbacks.
 interface ReportContext {
-  /** Current page number (1-based) */
-  PAGE_NUMBER: number;
-  /** Current column number (1-based) */
-  COLUMN_NUMBER: number;
-  /** Number of records processed */
-  REPORT_COUNT: number;
-  /** Total page count (finalized with evaluationTime=report) */
-  TOTAL_PAGES: number;
-  /** Subreport return value */
-  RETURN_VALUE?: unknown;
-  /** Built-in format function */
-  format: (value: unknown, pattern: string) => string;
-  /** Custom formatters (registered in the template) */
-  formatters: Record<string, (value: unknown) => string>;
+  PAGE_NUMBER: number; // Current page number (1-based)
+  COLUMN_NUMBER: number; // Current column number (1-based)
+  REPORT_COUNT: number; // Number of records processed
+  TOTAL_PAGES: number; // Total page count (finalized with evaluationTime=report)
+  RETURN_VALUE?: unknown; // Caller-supplied in evaluateExpression. Read child values through vars in report layout.
+  format: (value: unknown, pattern: string) => string; // Built-in format function
+  formatters: Record<string, (value: unknown) => string>; // Custom formatters (registered in the template)
 }
 ```
 
@@ -157,11 +130,9 @@ type OnBeforeRenderCallback = (elem: ElementDef, field: Record<string, unknown>,
 ```text
 interface MathDef extends ElementBase {
   type: 'math';
-  /** LaTeX expression string, or an expression that resolves it dynamically. */
-  formula: Expression;
+  formula: Expression; // Expression yielding a formula string. Quote literals in the expression.
   mathFontFamily?: string;
-  /** Font size (pt) */
-  fontSize?: number;
+  fontSize?: number; // Font size (pt)
   color?: string;
 }
 ```
@@ -179,12 +150,9 @@ interface SvgElementDef extends ElementBase {
 
 ```text
 interface HyperlinkDef {
-  /** Link type */
-  type: 'reference' | 'localAnchor' | 'localPage' | 'remoteAnchor' | 'remotePage';
-  /** Link target (URL, anchor name, or page number expression) */
-  target: Expression;
-  /** Remote PDF file path (for remotePage/remoteAnchor) */
-  remoteDocument?: Expression;
+  type: 'reference' | 'localAnchor' | 'localPage' | 'remoteAnchor' | 'remotePage'; // Link type
+  target: Expression; // Link target (URL, anchor name, or page number expression)
+  remoteDocument?: Expression; // Remote PDF file path (for remotePage/remoteAnchor)
 }
 ```
 
@@ -192,8 +160,7 @@ interface HyperlinkDef {
 
 ```text
 interface TableElementDef extends ElementBase {
-  /** Fit text columns to their content under the per-column min/max constraints. */
-  autoWidth?: boolean;
+  autoWidth?: boolean; // Fit text columns to their content under the per-column min/max constraints.
   type: 'table';
   columns: TableColumnElementDef[];
   headerRows?: TableRowElementDef[];
@@ -209,25 +176,25 @@ interface TableElementDef extends ElementBase {
 interface CrosstabElementDef extends ElementBase {
   type: 'crosstab';
   rowGroups: {
-      field: string;
-      headerFormat?: string;
+    field: string;
+    headerFormat?: string;
   }[];
   columnGroups: {
-      field: string;
-      headerFormat?: string;
+    field: string;
+    headerFormat?: string;
   }[];
   measures: {
-      field: string;
-      calculation: 'sum' | 'count' | 'average' | 'min' | 'max';
-      format?: string;
+    field: string;
+    calculation: 'sum' | 'count' | 'average' | 'min' | 'max';
+    format?: string;
   }[];
   rowHeaderWidth?: number;
   columnHeaderHeight?: number;
   cellWidth?: number;
   cellHeight?: number;
   border?: {
-      color?: string;
-      width?: number;
+    color?: string;
+    width?: number;
   };
   showSubtotals?: boolean;
   showGrandTotal?: boolean;
@@ -237,7 +204,7 @@ interface CrosstabElementDef extends ElementBase {
 
 ## Referenced definitions (no direct import)
 
-### SubreportParamDef
+### SubreportParamDef (local to SubreportDef)
 
 ```text
 interface SubreportParamDef {
@@ -246,7 +213,7 @@ interface SubreportParamDef {
 }
 ```
 
-### ReturnValueDef
+### ReturnValueDef (local to SubreportDef)
 
 ```text
 interface ReturnValueDef {
@@ -256,7 +223,7 @@ interface ReturnValueDef {
 }
 ```
 
-### TableColumnElementDef
+### TableColumnElementDef (local to TableElementDef)
 
 ```text
 interface TableColumnElementDef {
@@ -267,7 +234,7 @@ interface TableColumnElementDef {
 }
 ```
 
-### TableRowElementDef
+### TableRowElementDef (local to TableElementDef)
 
 ```text
 interface TableRowElementDef {
@@ -276,7 +243,7 @@ interface TableRowElementDef {
 }
 ```
 
-### TableCellStyleDef (local shape)
+### TableCellStyleDef (local to TableColumnElementDef)
 
 This is the template cell shape. For standalone layout use [the exported TableCellStyleDef](../reports/tables.md).
 
@@ -310,7 +277,9 @@ interface TableCellStyleDef {
 }
 ```
 
-### TableCellElementDef
+### TableCellElementDef (local to TableRowElementDef)
+
+Detail [cell expressions](../../elements/table.md) use the item row. Header and footer cells use the enclosing row.
 
 ```text
 interface TableCellElementDef extends TableCellStyleDef {

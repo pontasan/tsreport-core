@@ -1,6 +1,10 @@
-import type { TableDef, TableColumnDef, TableRowDef } from './table-layout.js'
+import { resolveMemberReference } from '../expression-language.js'
+import type { TableElementDef, TableColumnElementDef, TableRowElementDef } from '../types/template.js'
 import type { RenderGroup, RenderNode } from '../types/render.js'
 import type { FontMap } from './engine.js'
+
+// An unresolved image occupies its entire fixed box, even before it has children.
+export const pendingImageBoxes = new WeakSet<RenderNode[]>()
 
 // All cells crossing a cut must permit that cut. Runs and images stay atomic.
 // The window clips fills and strokes, while excluded text is removed entirely
@@ -8,7 +12,7 @@ import type { FontMap } from './engine.js'
 export function tableCut(nodes: RenderNode[], origin: number, start: number, end: number, fonts?: FontMap): number {
   let cut = end
   for (const n of nodes) {
-    if (n.type === 'group' && !n.rotation && !n.affineTransform) {
+    if (n.type === 'group' && !n.rotation && !n.affineTransform && !pendingImageBoxes.has(n.children)) {
       cut = tableCut(n.children, origin + n.y, start, cut, fonts)
     } else if (
       n.type === 'text' ||
@@ -33,7 +37,7 @@ export function tableCut(nodes: RenderNode[], origin: number, start: number, end
 function content(nodes: RenderNode[], origin: number, start: number, end: number): RenderNode[] {
   const result: RenderNode[] = []
   for (const n of nodes) {
-    if (n.type === 'group' && !n.rotation && !n.affineTransform) {
+    if (n.type === 'group' && !n.rotation && !n.affineTransform && !pendingImageBoxes.has(n.children)) {
       result.push({ ...n, children: content(n.children, origin + n.y, start, end) })
     } else if (
       n.type === 'text' ||
@@ -66,11 +70,11 @@ export function tableWindow(
 // Intrinsic widths from the unwrapped content. Distribute spare width by
 // column weight and shrink toward minima proportionally when space is tight.
 export function fitColumns(
-  table: TableDef,
+  table: TableElementDef,
   rows: Record<string, unknown>[],
   width: number,
   fonts: FontMap,
-): TableColumnDef[] {
+): TableColumnElementDef[] {
   const columns = table.columns
   for (const c of columns) {
     if (!(c.width > 0) || (c.minWidth ?? 0) < 0 || (c.minWidth ?? 0) > (c.maxWidth ?? width)) {
@@ -80,7 +84,7 @@ export function fitColumns(
   const sizes = columns.map((c) => c.minWidth ?? 0)
   const occupied = new Uint32Array(columns.length)
   let rowIndex = 0
-  function measure(defs: TableRowDef[], data?: Record<string, unknown>): void {
+  function measure(defs: TableRowElementDef[], data?: Record<string, unknown>): void {
     for (const row of defs) {
       let i = 0
       for (const cell of row.cells) {
@@ -91,9 +95,9 @@ export function fitColumns(
         if (cell.elements?.length) throw new Error('Automatic width requires text cells')
         let value = cell.text ?? ''
         if (cell.expression) {
-          const key = /^field\.(\w+)$/.exec(cell.expression)
+          const key = typeof cell.expression === 'string' && /^field\.(\w+)$/.exec(cell.expression)
           if (!key || !data) throw new Error('Automatic column sizing requires plain text or a detail field')
-          value = String(data[key[1]!] ?? '')
+          value = String(resolveMemberReference(data, key[1]!) ?? '')
         }
         const fontId = cell.fontId ?? col.style?.fontId ?? 'default'
         const size = cell.fontSize ?? col.style?.fontSize ?? 10

@@ -2,12 +2,12 @@
 type: recipe
 title: "Build document navigation, metadata and logical structure"
 description: "Connect catalog options, attachments, layers, tagged content and imported metadata."
-package_version: "1.0.3"
+package_version: "1.0.4"
 ---
 
 # Build document navigation, metadata and logical structure
 
-Use [PdfBackendOptions](../reference/render/pdf.md) for document settings. Keep final page order stable before assigning destinations, page labels, article beads and document parts.
+Pass [PdfBackendOptions](../reference/render/pdf.md) to `renderToPdf`. The example embeds JSON bytes and checks that the reopened PDF contains one attachment. Keep final page order stable before assigning destinations, page labels, article beads and document parts.
 
 ```ts
 import { PdfImporter, renderToPdf, type Font, type RenderDocument } from 'tsreport-core'
@@ -23,7 +23,7 @@ export function attach(doc: RenderDocument, fonts: Record<string, Font>, data: U
 }
 ```
 
-* [Catalog](../reference/pdf/catalog.md) navigation includes page mode, layout, viewer preferences, open action and destination trees. Check with `importCatalogModel`, `importNamedDestinations` and `importOutlines`. For URL parameters use [parsePdfFragmentIdentifier](../reference/pdf/fragments.md), then `reader.resolveFragmentIdentifier(value)` against the real file. Serialization omits the leading hash.
+* [Catalog](../reference/pdf/catalog.md) navigation includes page mode, layout, viewer preferences, open action and destination trees. Call `reader.importCatalogModel()`, `reader.importNamedDestinations()` and `reader.importOutlines()`. For URL parameters use [parsePdfFragmentIdentifier](../reference/pdf/fragments.md), then `reader.resolveFragmentIdentifier(value)` against the real file. Serialization omits the leading hash.
 * Match [collection](../reference/pdf/attachments.md) field keys, folder relationships and embedded file names. Check `importCollection` and `importAssociatedFiles` separately. Preserve Web Capture resource relationships and document part hierarchy when required. Never execute imported [actions](../reference/template/actions.md).
 * For [XMP](../reference/pdf/metadata.md) call `buildPdfXmpPacket(fields)`, `parsePdfXmpPacket(bytes)` and `validatePdfXmpSynchronization(fields, parsed)`. Use matching dates, title and author. For developer extensions validate names, required version and the extension dictionary.
 * For a simple [layer](../reference/template/layers.md) set `optionalContent: { name: 'Notes', visible: true, print: false }` on an element. Preserve imported configurations and membership expressions for complex layers. Test both view and print states.

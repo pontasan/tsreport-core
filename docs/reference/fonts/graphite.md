@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Graphite features, glyphs and compression"
-description: "Select IDs from the face feature table and pass graphiteFeatures during shaping."
-package_version: "1.0.3"
+description: "GraphiteFeatTable, shaping options, glyph metadata and LZ4 blocks."
+package_version: "1.0.4"
 ---
 
 # Graphite features, glyphs and compression
 
-Select IDs from the face feature table and pass graphiteFeatures during shaping. Preserve slot associations when mapping results to input. Use the Graphite-specific wrapper only for matching table structures.
+Select IDs from font.graphiteFeatures before setting ShapeOptions.graphiteFeatures. Preserve slot associations when mapping results to input. Use compressGraphiteTable only for matching table structures.
 
-[Usage guide](../../advanced/font-files.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Inspect and convert font resources](../../advanced/font-files.md)
 
 ## Runtime exports
 
@@ -41,8 +41,7 @@ function compressGraphiteTable(data: Uint8Array, table: 'Glat' | 'Silf'): Uint8A
 interface GraphiteGlyphMetadata {
   original: number;
   sourceStart: number;
-  /** Exclusive input code-point boundary. */
-  sourceEnd: number;
+  sourceEnd: number; // Exclusive input code-point boundary.
   associationBefore: number;
   associationAfter: number;
   breakWeight: number;
@@ -62,14 +61,10 @@ interface GraphiteGlyphMetadata {
 // Graphite line-justification parameters, expressed in font design units.
 interface GraphiteJustificationOptions {
   width: number;
-  /** The shaped range starts inside an existing line. */
-  startInline?: boolean;
-  /** The shaped range ends inside an existing line. */
-  endInline?: boolean;
-  /** First input code-point index included in width distribution. */
-  firstCodePoint?: number;
-  /** Last input code-point index included in width distribution. */
-  lastCodePoint?: number;
+  startInline?: boolean; // The shaped range starts inside an existing line.
+  endInline?: boolean; // The shaped range ends inside an existing line.
+  firstCodePoint?: number; // First input code-point index included in width distribution.
+  lastCodePoint?: number; // Last input code-point index included in width distribution.
 }
 ```
 
@@ -77,10 +72,8 @@ interface GraphiteJustificationOptions {
 
 ```text
 interface SilfTable {
-  /** Raw 16.16 table version (0x00020000 .. 0x00050000) */
-  version: number;
-  /** Compiler version that generated this font (version 3.0+; 0 otherwise) */
-  compilerVersion: number;
+  version: number; // Raw 16.16 table version (0x00020000 .. 0x00050000)
+  compilerVersion: number; // Compiler version that generated this font (version 3.0+; 0 otherwise)
   subtables: SilfSubtable[];
 }
 ```
@@ -89,21 +82,15 @@ interface SilfTable {
 
 ```text
 class GlocTable {
-  /** Raw 16.16 table version (0x00010000 or 0x00010001) */
-  readonly version: number;
-  /** bit 0 = long (32-bit) locations, bit 1 = attribIds array present */
-  readonly flags: number;
-  /** Number of attributes */
-  readonly numAttribs: number;
-  /** Byte offsets into the Glat table, one per glyph plus a final terminator */
-  readonly locations: Uint32Array;
-  /** Debug name-table IDs for each attribute (null when stripped) */
-  readonly attribIds: Uint16Array | null;
+  readonly version: number; // Raw 16.16 table version (0x00010000 or 0x00010001)
+  readonly flags: number; // bit 0 = long (32-bit) locations, bit 1 = attribIds array present
+  readonly numAttribs: number; // Number of attributes
+  readonly locations: Uint32Array; // Byte offsets into the Glat table, one per glyph plus a final terminator
+  readonly attribIds: Uint16Array | null; // Debug name-table IDs for each attribute (null when stripped)
   constructor(version: number, flags: number, numAttribs: number, locations: Uint32Array, attribIds: Uint16Array | null);
   get isLongFormat(): boolean;
   get hasAttribIds(): boolean;
-  /** Number of glyphs covered by the locations array */
-  get numGlyphs(): number;
+  get numGlyphs(): number; // Number of glyphs covered by the locations array
 }
 ```
 
@@ -111,15 +98,11 @@ class GlocTable {
 
 ```text
 class GlatTable {
-  /** Raw 16.16 table version (0x00010000, 0x00020000 or 0x00030000) */
-  readonly version: number;
-  /** Whether per-glyph octabox metrics precede the attribute runs (version 3) */
-  readonly hasOctaboxes: boolean;
+  readonly version: number; // Raw 16.16 table version (0x00010000, 0x00020000 or 0x00030000)
+  readonly hasOctaboxes: boolean; // Whether per-glyph octabox metrics precede the attribute runs (version 3)
   constructor(version: number, hasOctaboxes: boolean, reader: BinaryReader, gloc: GlocTable);
-  /** Parses the attribute block of one glyph (Gloc gives the byte range) */
-  getGlyphAttrs(glyphId: number): GlatGlyphAttrs;
-  /** Returns the value of one glyph attribute. Glyph attributes form a sparse array; attributes not stored in any run have the value 0 per the Graphite engine semantics. */
-  getAttr(glyphId: number, attrNum: number): number;
+  getGlyphAttrs(glyphId: number): GlatGlyphAttrs; // Parses the attribute block of one glyph (Gloc gives the byte range)
+  getAttr(glyphId: number, attrNum: number): number; // Returns the value of one glyph attribute. Glyph attributes form a sparse array; attributes not stored in any run have the value 0 per the Graphite engine semantics.
 }
 ```
 
@@ -127,12 +110,10 @@ class GlatTable {
 
 ```text
 class SillTable {
-  /** Raw 16.16 table version (0x00010000) */
-  readonly version: number;
+  readonly version: number; // Raw 16.16 table version (0x00010000)
   readonly languages: SillLanguage[];
   constructor(version: number, languages: SillLanguage[]);
-  /** Returns the default feature settings for a language code, or null */
-  getFeatures(langCode: string): SillFeatureSetting[] | null;
+  getFeatures(langCode: string): SillFeatureSetting[] | null; // Returns the default feature settings for a language code, or null
 }
 ```
 
@@ -140,8 +121,7 @@ class SillTable {
 
 ```text
 class GraphiteFeatTable {
-  /** Raw 16.16 table version (0x00010000, 0x00020000 or 0x00020001) */
-  readonly version: number;
+  readonly version: number; // Raw 16.16 table version (0x00010000, 0x00020000 or 0x00020001)
   readonly features: GraphiteFeature[];
   constructor(version: number, features: GraphiteFeature[]);
   getFeature(id: number): GraphiteFeature | null;
@@ -150,55 +130,40 @@ class GraphiteFeatTable {
 
 ## Referenced definitions (no direct import)
 
-### SilfSubtable
+### SilfSubtable (local to SilfTable)
 
 ```text
 // One independent rendering description
 interface SilfSubtable {
-  /** Stack-machine language version (raw 16.16, version 3.0+; 0 otherwise) */
-  ruleVersion: number;
-  /** Offset of oPasses[0] relative to the subtable start (version 3.0+; 0 otherwise) */
-  passOffset: number;
-  /** Offset of pseudo maps relative to the subtable start (version 3.0+; 0 otherwise) */
-  pseudosOffset: number;
-  /** Maximum valid glyph ID including line-break and pseudo glyphs */
-  maxGlyphId: number;
+  ruleVersion: number; // Stack-machine language version (raw 16.16, version 3.0+; 0 otherwise)
+  passOffset: number; // Offset of oPasses[0] relative to the subtable start (version 3.0+; 0 otherwise)
+  pseudosOffset: number; // Offset of pseudo maps relative to the subtable start (version 3.0+; 0 otherwise)
+  maxGlyphId: number; // Maximum valid glyph ID including line-break and pseudo glyphs
   extraAscent: number;
   extraDescent: number;
   numPasses: number;
-  /** Index of the first substitution pass */
-  iSubst: number;
-  /** Index of the first positioning pass */
-  iPos: number;
-  /** Index of the first justification pass */
-  iJust: number;
-  /** Index of the first pass after the bidi pass; 0xFF = no bidi pass */
-  iBidi: number;
-  /** bit 0 line-end contextuals, bit 1 contextuals, bits 2-4 space contextuals, bit 5 collision pass */
-  flags: number;
+  iSubst: number; // Index of the first substitution pass
+  iPos: number; // Index of the first positioning pass
+  iJust: number; // Index of the first justification pass
+  iBidi: number; // Index of the first pass after the bidi pass; 0xFF = no bidi pass
+  flags: number; // bit 0 line-end contextuals, bit 1 contextuals, bits 2-4 space contextuals, bit 5 collision pass
   maxPreContext: number;
   maxPostContext: number;
-  /** Glyph attribute number holding the real glyph ID of a pseudo-glyph */
-  attrPseudo: number;
+  attrPseudo: number; // Glyph attribute number holding the real glyph ID of a pseudo-glyph
   attrBreakWeight: number;
   attrDirectionality: number;
   attrMirroring: number;
   attrSkipPasses: number;
   jLevels: SilfJustificationLevel[];
-  /** Number of initial glyph attributes representing ligature components */
-  numLigComp: number;
+  numLigComp: number; // Number of initial glyph attributes representing ligature components
   numUserDefn: number;
   maxCompPerLig: number;
   direction: number;
-  /** First attribute holding collision flags and constraint box */
-  attCollisions: number;
+  attCollisions: number; // First attribute holding collision flags and constraint box
   critFeatures: Uint16Array;
-  /** Script tags as 4-character strings */
-  scriptTags: string[];
-  /** Glyph ID of the line-break pseudo-glyph */
-  lbGID: number;
-  /** numPasses + 1 offsets to passes relative to the subtable start */
-  oPasses: Uint32Array;
+  scriptTags: string[]; // Script tags as 4-character strings
+  lbGID: number; // Glyph ID of the line-break pseudo-glyph
+  oPasses: Uint32Array; // numPasses + 1 offsets to passes relative to the subtable start
   searchPseudo: number;
   pseudoSelector: number;
   pseudoShift: number;
@@ -208,7 +173,7 @@ interface SilfSubtable {
 }
 ```
 
-### GlatGlyphAttrs
+### GlatGlyphAttrs (local to GlatTable)
 
 ```text
 // Parsed attribute data for one glyph
@@ -218,42 +183,36 @@ interface GlatGlyphAttrs {
 }
 ```
 
-### SillLanguage
+### SillLanguage (local to SillTable)
 
 ```text
 interface SillLanguage {
-  /** ISO-639 language code with trailing NUL padding stripped */
-  langCode: string;
+  langCode: string; // ISO-639 language code with trailing NUL padding stripped
   settings: SillFeatureSetting[];
 }
 ```
 
-### SillFeatureSetting
+### SillFeatureSetting (local to SillTable)
 
 ```text
 interface SillFeatureSetting {
-  /** Feature ID number (matches an ID in the Graphite Feat table) */
-  featureId: number;
-  /** Default feature value for this language */
-  value: number;
+  featureId: number; // Feature ID number (matches an ID in the Graphite Feat table)
+  value: number; // Default feature value for this language
 }
 ```
 
-### GraphiteFeature
+### GraphiteFeature (local to GraphiteFeatTable)
 
 ```text
 interface GraphiteFeature {
-  /** Feature ID number (USHORT in version 1.0, ULONG in 2.0+) */
-  id: number;
-  /** Bit 0 = this feature is an alias of the previous one (version 2.1) */
-  flags: number;
-  /** Name table ID for the feature's UI label */
-  label: number;
+  id: number; // Feature ID number (USHORT in version 1.0, ULONG in 2.0+)
+  flags: number; // Bit 0 = this feature is an alias of the previous one (version 2.1)
+  label: number; // Name table ID for the feature's UI label
   settings: GraphiteFeatureSetting[];
 }
 ```
 
-### SilfJustificationLevel
+### SilfJustificationLevel (local to SilfSubtable)
 
 ```text
 // Glyph attribute numbers for one justification level
@@ -262,12 +221,11 @@ interface SilfJustificationLevel {
   attrShrink: number;
   attrStep: number;
   attrWeight: number;
-  /** Which level starts the next stage */
-  runto: number;
+  runto: number; // Which level starts the next stage
 }
 ```
 
-### SilfPseudoMap
+### SilfPseudoMap (local to SilfSubtable)
 
 ```text
 // Unicode codepoint -> pseudo-glyph mapping
@@ -277,127 +235,94 @@ interface SilfPseudoMap {
 }
 ```
 
-### SilfClassMap
+### SilfClassMap (local to SilfSubtable)
 
 ```text
 // Replacement classes used by substitution actions
 interface SilfClassMap {
   numClass: number;
   numLinear: number;
-  /** numClass + 1 byte offsets from the start of the class map */
-  offsets: Uint32Array;
-  /** Glyph arrays for the first numLinear classes */
-  linearClasses: Uint16Array[];
-  /** Lookup structures for classes numLinear .. numClass-1 */
-  lookupClasses: SilfLookupClass[];
+  offsets: Uint32Array; // numClass + 1 byte offsets from the start of the class map
+  linearClasses: Uint16Array[]; // Glyph arrays for the first numLinear classes
+  lookupClasses: SilfLookupClass[]; // Lookup structures for classes numLinear .. numClass-1
 }
 ```
 
-### SilfPass
+### SilfPass (local to SilfSubtable)
 
 ```text
 interface SilfPass {
-  /** bits 0-2 collision runs, 3-4 kerning collisions, 5 reverse direction */
-  flags: number;
+  flags: number; // bits 0-2 collision runs, 3-4 kerning collisions, 5 reverse direction
   maxRuleLoop: number;
   maxRuleContext: number;
   maxBackup: number;
   numRules: number;
-  /** Offset of the FSM (numRows) relative to the start of this pass */
-  fsmOffset: number;
-  /** Offset to pass constraint code relative to the subtable start (0 = none) */
-  pcCode: number;
-  /** Offset to rule constraint code relative to the subtable start */
-  rcCode: number;
-  /** Offset to action code relative to the subtable start */
-  aCode: number;
-  /** Offset to debug arrays relative to the subtable start (0 = stripped) */
-  oDebug: number;
-  /** Number of FSM states */
-  numRows: number;
-  /** Number of transitional states (rows of the transition matrix) */
-  numTransitional: number;
-  /** Number of success states */
-  numSuccess: number;
-  /** Number of FSM columns */
-  numColumns: number;
+  fsmOffset: number; // Offset of the FSM (numRows) relative to the start of this pass
+  pcCode: number; // Offset to pass constraint code relative to the subtable start (0 = none)
+  rcCode: number; // Offset to rule constraint code relative to the subtable start
+  aCode: number; // Offset to action code relative to the subtable start
+  oDebug: number; // Offset to debug arrays relative to the subtable start (0 = stripped)
+  numRows: number; // Number of FSM states
+  numTransitional: number; // Number of transitional states (rows of the transition matrix)
+  numSuccess: number; // Number of success states
+  numColumns: number; // Number of FSM columns
   searchRange: number;
   entrySelector: number;
   rangeShift: number;
-  /** Glyph ID ranges mapping to FSM columns */
-  ranges: SilfPassRange[];
-  /** numSuccess + 1 offsets into ruleMap; entry i corresponds to state numRows - numSuccess + i */
-  oRuleMap: Uint16Array;
-  /** Rule numbers for each success state */
-  ruleMap: Uint16Array;
+  ranges: SilfPassRange[]; // Glyph ID ranges mapping to FSM columns
+  oRuleMap: Uint16Array; // numSuccess + 1 offsets into ruleMap; entry i corresponds to state numRows - numSuccess + i
+  ruleMap: Uint16Array; // Rule numbers for each success state
   minRulePreContext: number;
   maxRulePreContext: number;
-  /** Start states indexed by available pre-context (maxRulePreContext - minRulePreContext + 1 entries) */
-  startStates: Uint16Array;
-  /** Precedence sort key for each rule (length numRules) */
-  ruleSortKeys: Uint16Array;
-  /** Number of pre-context items for each rule (length numRules) */
-  rulePreContext: Uint8Array;
+  startStates: Uint16Array; // Start states indexed by available pre-context (maxRulePreContext - minRulePreContext + 1 entries)
+  ruleSortKeys: Uint16Array; // Precedence sort key for each rule (length numRules)
+  rulePreContext: Uint8Array; // Number of pre-context items for each rule (length numRules)
   collisionThreshold: number;
-  /** Length of the pass constraint code block in bytes */
-  passConstraintLength: number;
-  /** numRules + 1 offsets into ruleConstraints for per-rule constraint code */
-  oConstraints: Uint16Array;
-  /** numRules + 1 offsets into actions for per-rule action code */
-  oActions: Uint16Array;
-  /** FSM transition matrix, numTransitional rows * numColumns, flattened row-major */
-  stateTransitions: Uint16Array;
-  /** Pass-level constraint bytecode */
-  passConstraints: Uint8Array;
-  /** Rule constraint bytecode (sliced per rule via oConstraints) */
-  ruleConstraints: Uint8Array;
-  /** Action bytecode (sliced per rule via oActions) */
-  actions: Uint8Array;
-  /** Debug arrays, null when stripped (oDebug = 0) */
-  debug: SilfPassDebug | null;
+  passConstraintLength: number; // Length of the pass constraint code block in bytes
+  oConstraints: Uint16Array; // numRules + 1 offsets into ruleConstraints for per-rule constraint code
+  oActions: Uint16Array; // numRules + 1 offsets into actions for per-rule action code
+  stateTransitions: Uint16Array; // FSM transition matrix, numTransitional rows * numColumns, flattened row-major
+  passConstraints: Uint8Array; // Pass-level constraint bytecode
+  ruleConstraints: Uint8Array; // Rule constraint bytecode (sliced per rule via oConstraints)
+  actions: Uint8Array; // Action bytecode (sliced per rule via oActions)
+  debug: SilfPassDebug | null; // Debug arrays, null when stripped (oDebug = 0)
 }
 ```
 
-### GlatOctabox
+### GlatOctabox (local to GlatGlyphAttrs)
 
 ```text
 // Octabox metrics for a whole glyph (Glat version 3 with octaboxes flag)
 interface GlatOctabox {
-  /** Bit set of existing subboxes; bit index = (y * 4) + x */
-  subboxBitmap: number;
+  subboxBitmap: number; // Bit set of existing subboxes; bit index = (y * 4) + x
   diagNegMin: number;
   diagNegMax: number;
   diagPosMin: number;
   diagPosMax: number;
-  /** One entry per set bit in subboxBitmap, in ascending bit order */
-  subboxes: GlatSubbox[];
+  subboxes: GlatSubbox[]; // One entry per set bit in subboxBitmap, in ascending bit order
 }
 ```
 
-### GlatAttrRun
+### GlatAttrRun (local to GlatGlyphAttrs)
 
 ```text
 // One run of contiguous glyph attributes
 interface GlatAttrRun {
-  /** Attribute number of the first attribute in the run */
-  firstAttr: number;
-  /** Attribute values for firstAttr, firstAttr+1, ... */
-  values: Int16Array;
+  firstAttr: number; // Attribute number of the first attribute in the run
+  values: Int16Array; // Attribute values for firstAttr, firstAttr+1, ...
 }
 ```
 
-### GraphiteFeatureSetting
+### GraphiteFeatureSetting (local to GraphiteFeature)
 
 ```text
 interface GraphiteFeatureSetting {
-  /** Feature setting value */
-  value: number;
-  /** Name table ID for the setting's UI label */
-  label: number;
+  value: number; // Feature setting value
+  label: number; // Name table ID for the setting's UI label
 }
 ```
 
-### SilfLookupClass
+### SilfLookupClass (local to SilfClassMap)
 
 ```text
 // Fast binary-search lookup class (glyph ID -> index)
@@ -406,14 +331,12 @@ interface SilfLookupClass {
   searchRange: number;
   entrySelector: number;
   rangeShift: number;
-  /** Glyph IDs in ascending order */
-  glyphIds: Uint16Array;
-  /** Index in the original ordered list for each glyph ID */
-  indices: Uint16Array;
+  glyphIds: Uint16Array; // Glyph IDs in ascending order
+  indices: Uint16Array; // Index in the original ordered list for each glyph ID
 }
 ```
 
-### SilfPassRange
+### SilfPassRange (local to SilfPass)
 
 ```text
 // Contiguous glyph ID range mapping to an FSM column
@@ -424,21 +347,18 @@ interface SilfPassRange {
 }
 ```
 
-### SilfPassDebug
+### SilfPassDebug (local to SilfPass)
 
 ```text
 // Debug name-table indices (present only when oDebug is non-zero)
 interface SilfPassDebug {
-  /** Name index for each action (length numRules) */
-  dActions: Uint16Array;
-  /** Name index for each intermediate FSM state (length numRows - numRules) */
-  dStates: Uint16Array;
-  /** Name index for each state (length numRows) */
-  dCols: Uint16Array;
+  dActions: Uint16Array; // Name index for each action (length numRules)
+  dStates: Uint16Array; // Name index for each intermediate FSM state (length numRows - numRules)
+  dCols: Uint16Array; // Name index for each state (length numRows)
 }
 ```
 
-### GlatSubbox
+### GlatSubbox (local to GlatOctabox)
 
 ```text
 // Octabox approximation for one cell of the 4x4 subbox grid

@@ -1244,7 +1244,7 @@ const template = {
 | `hAlign` | `'left'` \| `'center'` \| `'right'` | | 枠内での画像の水平配置（`retainShape` の余白配置、`clip`/`realSize` の切り出し位置に作用）。既定: `'left'` |
 | `vAlign` | `'top'` \| `'middle'` \| `'bottom'` | | 枠内での画像の垂直配置。既定: `'top'` |
 | `onError` | `'error'` \| `'blank'` \| `'icon'` | | 画像ソース未定義・解決失敗時の挙動。`'error'`＝例外をスロー／`'blank'`＝何も描画しない／`'icon'`＝灰色の枠と×印のプレースホルダを描画。既定: `'icon'` |
-| `lazy` | boolean | | 型定義のみ存在し、現行のレイアウトエンジン・レンダラー実装では参照されない（仕様未記載） |
+| `lazy` | boolean | | 帳票の画像一覧またはページ内容を初めて参照した時点で画像を解決する。 |
 | `rotation` | `0` \| `90` \| `180` \| `270` | | 画像の回転角（度） |
 | `affineTransform` | [number, number, number, number, number, number] | | 配置を行列で直接指定する代替手段。`[a, b, c, d, e, f]`は単位正方形（0〜1）の画像を`x' = a·x + c·y + e、y' = b·x + d·y + f`で写す変換で、指定時は`scaleMode`/`hAlign`/`vAlign`/`rotation`による配置計算を行わない。主にPDF取込みが元の配置を保全するために使う |
 | `opacity` | number | | 不透明度（0.0〜1.0） |
@@ -1926,7 +1926,7 @@ PDFを開いた人が入力できるフォームフィールドを配置しま�
 | 形式 | 説明 |
 | --- | --- |
 | string | 式ミニ言語。例: `'field.customer.name'`、`'field.price * field.quantity'`、`` '`Page ${PAGE_NUMBER} / ${TOTAL_PAGES}`' ``、`'field.amount > 0 ? "OK" : "NG"'` |
-| ExpressionCallback | TypeScript関数 `(field, vars, param, report) => unknown`。`report`（ReportContext）は `PAGE_NUMBER`（現在ページ番号・1始まり）、`COLUMN_NUMBER`（現在カラム番号・1始まり）、`REPORT_COUNT`（処理済みレコード数）、`TOTAL_PAGES`（総ページ数。evaluationTime=reportで確定）、`RETURN_VALUE`（型定義上は存在するが現行実装では常にundefined——サブレポートの戻り値は`vars.*`で受け取る）、`format`（組み込みフォーマット関数）、`formatters`（テンプレート登録のカスタムフォーマッタ）を持つ |
+| ExpressionCallback | TypeScript関数 `(field, vars, param, report) => unknown`。`report`（ReportContext）は `PAGE_NUMBER`（現在ページ番号・1始まり）、`COLUMN_NUMBER`（現在カラム番号・1始まり）、`REPORT_COUNT`（処理済みレコード数）、`TOTAL_PAGES`（総ページ数。evaluationTime=reportで確定）、`RETURN_VALUE`（`evaluateExpression` の呼び出し側が指定する値。帳票内の子からの戻り値は `vars.*`）、`format`（組み込みフォーマット関数）、`formatters`（テンプレート登録のカスタムフォーマッタ）を持つ |
 
 **`BorderDef`**
 | プロパティ | 型・設定可能な値 | 必須 | 説明 |
@@ -2180,8 +2180,7 @@ PDFを開いた人が入力できるフォームフィールドを配置しま�
 | プロパティ | 型・設定可能な値 | 必須 | 説明 |
 | --- | --- | --- | --- |
 | `condition` | Expression | ✓ | 適用条件。真のとき以下のプロパティで上書きする |
-| `fontFamily` / `fontSize` / `bold` / `italic` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | StyleDefの同名プロパティと同型 |  | 条件成立時に上書きされる値（意味はStyleDefの各プロパティと同じ） |
-| `underline` / `strikethrough` / `vAlign` / `opacity` | StyleDefの同名プロパティと同型 |  | 型定義上は宣言されているが、現行実装では条件成立時の上書きが適用されない |
+| `fontFamily` / `fontSize` / `bold` / `italic` / `underline` / `strikethrough` / `vAlign` / `opacity` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | StyleDefの同名プロパティと同型 |  | 条件成立時に上書きされる値（意味はStyleDefの各プロパティと同じ） |
 
 ### PDF取込み・高度なPDF機能の型
 

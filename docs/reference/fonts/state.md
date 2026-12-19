@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "AAT state and justification structures"
-description: "Select AAT features through ShapeOptions and let shapeText apply the font programs."
-package_version: "1.0.3"
+description: "MorxTable, MortTable and AAT justification state."
+package_version: "1.0.4"
 ---
 
 # AAT state and justification structures
 
-Select AAT features through ShapeOptions and let shapeText apply the font programs. Treat the state structures as parsed data. Helper signatures referenced by table types are internal.
+Select AAT features via ShapeOptions and call font.shapeText. Treat state records as parsed data. The parser functions referenced by table types are internal.
 
-[Usage guide](../../advanced/font-files.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Inspect and convert font resources](../../advanced/font-files.md)
 
 ## Type-only exports
 
@@ -19,11 +19,9 @@ Select AAT features through ShapeOptions and let shapeText apply the font progra
 interface MorxTable {
   readonly version: number;
   readonly chains: MorxChain[];
-  /** Glyphs stored as substitution, ligature, or insertion results. */
-  readonly referencedGlyphIds: readonly number[];
+  readonly referencedGlyphIds: readonly number[]; // Glyphs stored as substitution, ligature, or insertion results.
   applySubstitutions(glyphIds: number[], features?: readonly MorxFeatureSelector[], rightToLeft?: boolean, context?: AatProcessContext): number[];
-  /** Like applySubstitutions but tracks source clusters through the pipeline. */
-  applySubstitutionsTracked(run: MorxRun, features?: readonly MorxFeatureSelector[], rightToLeft?: boolean, context?: AatProcessContext): MorxRun;
+  applySubstitutionsTracked(run: MorxRun, features?: readonly MorxFeatureSelector[], rightToLeft?: boolean, context?: AatProcessContext): MorxRun; // Like applySubstitutions but tracks source clusters through the pipeline.
 }
 ```
 
@@ -34,10 +32,10 @@ interface MorxTable {
 interface MorxChain {
   defaultFlags: number;
   features: {
-      featureType: number;
-      featureSetting: number;
-      enableFlags: number;
-      disableFlags: number;
+    featureType: number;
+    featureSetting: number;
+    enableFlags: number;
+    disableFlags: number;
   }[];
   subtables: MorxSubtable[];
 }
@@ -49,8 +47,7 @@ interface MorxChain {
 interface MortTable {
   readonly version: number;
   readonly chains: MortChain[];
-  /** Glyphs stored as substitution, ligature, or insertion results. */
-  readonly referencedGlyphIds: readonly number[];
+  readonly referencedGlyphIds: readonly number[]; // Glyphs stored as substitution, ligature, or insertion results.
   applySubstitutions(glyphIds: number[], features?: readonly MortFeatureSelector[], context?: AatProcessContext): number[];
   applySubstitutionsTracked(run: MorxRun, features?: readonly MortFeatureSelector[], context?: AatProcessContext): MorxRun;
 }
@@ -63,10 +60,10 @@ interface MortTable {
 interface MortChain {
   defaultFlags: number;
   features: {
-      featureType: number;
-      featureSetting: number;
-      enableFlags: number;
-      disableFlags: number;
+    featureType: number;
+    featureSetting: number;
+    enableFlags: number;
+    disableFlags: number;
   }[];
   subtables: MortSubtable[];
 }
@@ -74,7 +71,7 @@ interface MortChain {
 
 ## Referenced definitions (no direct import)
 
-### JustTable
+### JustTable (local to Font)
 
 ```text
 interface JustTable {
@@ -85,7 +82,7 @@ interface JustTable {
 }
 ```
 
-### MorxFeatureSelector
+### MorxFeatureSelector (local to ShapeOptions)
 
 ```text
 interface MorxFeatureSelector {
@@ -94,7 +91,7 @@ interface MorxFeatureSelector {
 }
 ```
 
-### AatProcessContext
+### AatProcessContext (local to MorxTable)
 
 ```text
 interface AatProcessContext {
@@ -104,50 +101,42 @@ interface AatProcessContext {
 }
 ```
 
-### MorxRun
+### MorxRun (local to MorxTable)
 
 ```text
 interface MorxRun {
   glyphs: number[];
-  /** CoreText-style source association for each glyph. */
-  clusters: number[];
-  /** Opaque per-glyph properties carried through every AAT action. */
-  flags?: number[];
-  /** HarfBuzz-style merged cluster used to prohibit breaks inside an AAT action. */
-  breakClusters?: number[];
+  clusters: number[]; // CoreText-style source association for each glyph.
+  flags?: number[]; // Opaque per-glyph properties carried through every AAT action.
+  breakClusters?: number[]; // HarfBuzz-style merged cluster used to prohibit breaks inside an AAT action.
   glyphsWithDeletions?: number[];
   clustersWithDeletions?: number[];
 }
 ```
 
-### MorxSubtable
+### MorxSubtable (local to MorxChain)
 
 ```text
 interface MorxSubtable {
   type: number;
   subFeatureFlags: number;
-  /** Coverage: subtable applies only to vertical text (0x80000000). */
-  vertical: boolean;
-  /** Coverage: state machine processes the run last-to-first (0x40000000). */
-  descending: boolean;
-  /** Coverage: applies regardless of text direction (0x20000000). */
-  allDirections: boolean;
-  /** Coverage: process in logical (input) order, ignoring text direction (0x10000000). */
-  logical: boolean;
-  /** morx v3 run-level subtable filter; null means no coverage bitfield. */
-  glyphCoverage: Uint8Array | null;
+  vertical: boolean; // Coverage: subtable applies only to vertical text (0x80000000).
+  descending: boolean; // Coverage: state machine processes the run last-to-first (0x40000000).
+  allDirections: boolean; // Coverage: applies regardless of text direction (0x20000000).
+  logical: boolean; // Coverage: process in logical (input) order, ignoring text direction (0x10000000).
+  glyphCoverage: Uint8Array | null; // morx v3 run-level subtable filter; null means no coverage bitfield.
   readonly subsetData: MorxSubsetSubtableData;
   apply(run: MorxRun, boundary: AatStateBoundary): MorxRun;
 }
 ```
 
-### MortFeatureSelector
+### MortFeatureSelector (local to MortTable)
 
 ```text
 type MortFeatureSelector = MorxFeatureSelector;
 ```
 
-### MortSubtable
+### MortSubtable (local to MortChain)
 
 ```text
 interface MortSubtable {
@@ -161,26 +150,24 @@ interface MortSubtable {
 }
 ```
 
-### JustDirectionData
+### JustDirectionData (local to JustTable)
 
 ```text
 interface JustDirectionData {
-  /** Justification category state table (null if the font has none) */
-  readonly classTable: JustClassTable | null;
-  /** Resolves contextual justification categories for a complete glyph run. */
-  getCategories(glyphIds: readonly number[], boundary?: AatStateBoundary): Uint8Array;
+  readonly classTable: JustClassTable | null; // Justification category state table (null if the font has none)
+  getCategories(glyphIds: readonly number[], boundary?: AatStateBoundary): Uint8Array; // Resolves contextual justification categories for a complete glyph run.
   getWidthDeltaPairs(glyphId: number): readonly JustWidthDeltaPair[] | null;
   getPostcompActions(glyphId: number): readonly JustPostcompAction[] | null;
 }
 ```
 
-### AatStateBoundary
+### AatStateBoundary (local to AatProcessContext)
 
 ```text
 type AatStateBoundary = 'text' | 'line';
 ```
 
-### MorxSubsetSubtableData
+### MorxSubsetSubtableData (local to MorxSubtable)
 
 ```text
 type MorxSubsetSubtableData = {
@@ -211,7 +198,7 @@ type MorxSubsetSubtableData = {
 };
 ```
 
-### MortSubsetSubtableData
+### MortSubsetSubtableData (local to MortSubtable)
 
 ```text
 type MortSubsetSubtableData = {
@@ -239,7 +226,7 @@ type MortSubsetSubtableData = {
 };
 ```
 
-### JustClassTable
+### JustClassTable (local to JustDirectionData)
 
 ```text
 interface JustClassTable {
@@ -250,58 +237,52 @@ interface JustClassTable {
 }
 ```
 
-### JustWidthDeltaPair
+### JustWidthDeltaPair (local to JustDirectionData)
 
 ```text
 interface JustWidthDeltaPair {
-  /** Justification category (7 bits used) */
-  readonly justClass: number;
-  /** Ratio the glyph can grow on the left/top side (Fixed) */
-  readonly beforeGrowLimit: number;
-  /** Ratio the glyph can shrink on the left/top side (Fixed, negative) */
-  readonly beforeShrinkLimit: number;
-  /** Ratio the glyph can grow on the right/bottom side (Fixed) */
-  readonly afterGrowLimit: number;
-  /** Ratio the glyph can shrink on the right/bottom side (Fixed, negative) */
-  readonly afterShrinkLimit: number;
+  readonly justClass: number; // Justification category (7 bits used)
+  readonly beforeGrowLimit: number; // Ratio the glyph can grow on the left/top side (Fixed)
+  readonly beforeShrinkLimit: number; // Ratio the glyph can shrink on the left/top side (Fixed, negative)
+  readonly afterGrowLimit: number; // Ratio the glyph can grow on the right/bottom side (Fixed)
+  readonly afterShrinkLimit: number; // Ratio the glyph can shrink on the right/bottom side (Fixed, negative)
   readonly growFlags: number;
   readonly shrinkFlags: number;
 }
 ```
 
-### JustPostcompAction
+### JustPostcompAction (local to JustDirectionData)
 
 ```text
 type JustPostcompAction = JustDecompositionAction | JustUnconditionalAddAction | JustConditionalAddAction | JustStretchAction | JustDuctileAction | JustRepeatedAddAction;
 ```
 
-### parseExtendedStateTable
+### parseExtendedStateTable (local to MorxSubsetSubtableData)
 
 ```text
 // Extended State Table (32-bit, used by morx) Header: nClasses(4) + classTableOffset(4) + stateArrayOffset(4) + entryTableOffset(4)
 function parseExtendedStateTable(reader: BinaryReader, subtableStart: number, extraPerEntry: number, numGlyphs?: number, validateEntry?: (entry: AatStateEntry, index: number) => void): AatStateTable;
 ```
 
-### parseStateTable
+### parseStateTable (local to MortSubsetSubtableData)
 
 ```text
 // 16-bit State Table (used by mort and kern format 1) Header: nClasses(2) + classTableOffset(2) + stateArrayOffset(2) + entryTableOffset(2)
 function parseStateTable(reader: BinaryReader, subtableStart: number, extraPerEntry: number, validateEntry?: (entry: AatStateEntry, index: number) => void): AatStateTable;
 ```
 
-### AatStateTable
+### AatStateTable (local to JustClassTable)
 
 ```text
 interface AatStateTable {
   nClasses: number;
-  /** Reachable state numbers in ascending order, used by semantic rebuilding. */
-  readonly stateIndices?: readonly number[];
+  readonly stateIndices?: readonly number[]; // Reachable state numbers in ascending order, used by semantic rebuilding.
   getClass(glyphId: number): number;
   getEntry(stateIndex: number, classIndex: number): AatStateEntry;
 }
 ```
 
-### JustDecompositionAction
+### JustDecompositionAction (local to JustPostcompAction)
 
 ```text
 // Type 0: ligature decomposition
@@ -315,7 +296,7 @@ interface JustDecompositionAction {
 }
 ```
 
-### JustUnconditionalAddAction
+### JustUnconditionalAddAction (local to JustPostcompAction)
 
 ```text
 // Type 1: unconditional add glyph
@@ -326,7 +307,7 @@ interface JustUnconditionalAddAction {
 }
 ```
 
-### JustConditionalAddAction
+### JustConditionalAddAction (local to JustPostcompAction)
 
 ```text
 // Type 2: conditional add glyph
@@ -339,7 +320,7 @@ interface JustConditionalAddAction {
 }
 ```
 
-### JustStretchAction
+### JustStretchAction (local to JustPostcompAction)
 
 ```text
 // Type 3: stretch glyph (no action data)
@@ -349,22 +330,21 @@ interface JustStretchAction {
 }
 ```
 
-### JustDuctileAction
+### JustDuctileAction (local to JustPostcompAction)
 
 ```text
 // Type 4: ductile glyph (font variation based ductility)
 interface JustDuctileAction {
   readonly actionClass: number;
   readonly actionType: 4;
-  /** Variation axis tag (normally 'duct') */
-  readonly variationAxis: string;
+  readonly variationAxis: string; // Variation axis tag (normally 'duct')
   readonly minimumLimit: number;
   readonly noStretchValue: number;
   readonly maximumLimit: number;
 }
 ```
 
-### JustRepeatedAddAction
+### JustRepeatedAddAction (local to JustPostcompAction)
 
 ```text
 // Type 5: repeated add glyph
@@ -376,7 +356,7 @@ interface JustRepeatedAddAction {
 }
 ```
 
-### AatStateEntry
+### AatStateEntry (local to parseExtendedStateTable)
 
 ```text
 // AAT Common: shared infrastructure for Apple Advanced Typography - State machine parsers (16-bit / 32-bit extended) - AAT Lookup Table parser (Format 0/2/4/6/8/10)

@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Rewrite, append revisions, linearize and redact"
-description: "Use an incremental update to preserve the original byte prefix."
-package_version: "1.0.3"
+description: "appendIncrementalUpdate, rewritePdfToTraditional, linearizePdf and applyPdfRedactions."
+package_version: "1.0.4"
 ---
 
 # Rewrite, append revisions, linearize and redact
 
-Use an incremental update to preserve the original byte prefix. Redaction rebuilds a new file. Reopen the output and verify the intended content and retained features.
+Incremental updates retain prior bytes. Use applyPdfRedactions to apply Redact annotations and rebuild a file. Reopen and verify content after a rewrite.
 
-[Usage guide](../../advanced/objects.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Inspect and rewrite existing PDF files](../../advanced/objects.md)
 
 ## Runtime exports
 
@@ -44,12 +44,9 @@ function linearizePdf(bytes: Uint8Array, password?: string): Uint8Array;
 
 ```text
 interface PdfRedactionApplyOptions extends PdfImportOptions {
-  /** Apply only Redact annotations whose /NM value occurs in this list. Omit to apply every Redact annotation. */
-  annotationNames?: string[];
-  /** Fonts used when an input font is not embedded. Keys are font family names or /DA resource names without '/'. */
-  fonts?: Record<string, Font>;
-  /** Additional PDF output settings. Annotation, image, and font resources are owned by the redaction operation. */
-  output?: Omit<PdfBackendOptions, 'annotations' | 'images' | 'fonts'>;
+  annotationNames?: string[]; // Apply only Redact annotations whose /NM value occurs in this list. Omit to apply every Redact annotation.
+  fonts?: Record<string, Font>; // Fonts used when an input font is not embedded. Keys are font family names or /DA resource names without '/'.
+  output?: Omit<PdfBackendOptions, 'annotations' | 'images' | 'fonts'>; // Additional PDF output settings. Annotation, image, and font resources are owned by the redaction operation.
 }
 ```
 
@@ -57,12 +54,9 @@ interface PdfRedactionApplyOptions extends PdfImportOptions {
 
 ```text
 interface IncrementalObject {
-  /** Object number (reuse an existing number to replace that object). */
-  num: number;
-  /** Generation number (default 0). */
-  gen?: number;
-  /** Object body between "obj" and "endobj": a dictionary/value or stream bytes. */
-  body: string | Uint8Array;
+  num: number; // Object number (reuse an existing number to replace that object).
+  gen?: number; // Generation number (default 0).
+  body: string | Uint8Array; // Object body between "obj" and "endobj": a dictionary/value or stream bytes.
 }
 ```
 
@@ -70,8 +64,7 @@ interface IncrementalObject {
 
 ```text
 interface IncrementalUpdateOptions {
-  /** Cross-reference representation for the new revision. Defaults to a classic table. */
-  xrefFormat?: 'table' | 'stream';
+  xrefFormat?: 'table' | 'stream'; // Cross-reference representation for the new revision. Defaults to a classic table.
 }
 ```
 

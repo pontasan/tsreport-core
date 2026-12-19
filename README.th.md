@@ -1245,7 +1245,7 @@ const template = {
 | `hAlign` | `'left'` \| `'center'` \| `'right'` | | การวางรูปภาพในแนวนอนภายในกรอบ (มีผลต่อการจัดวางระยะขอบเมื่อใช้ `retainShape` และต่อตำแหน่งการครอปเมื่อใช้ `clip`/`realSize`) ค่าเริ่มต้น: `'left'` |
 | `vAlign` | `'top'` \| `'middle'` \| `'bottom'` | | การวางรูปภาพในแนวตั้งภายในกรอบ ค่าเริ่มต้น: `'top'` |
 | `onError` | `'error'` \| `'blank'` \| `'icon'` | | พฤติกรรมเมื่อแหล่งรูปภาพไม่ถูกกำหนดหรือแปลงค่าไม่สำเร็จ `'error'` = โยนข้อยกเว้น / `'blank'` = ไม่วาดอะไรเลย / `'icon'` = วาดกล่องตัวแทนสีเทาพร้อมเครื่องหมาย × ค่าเริ่มต้น: `'icon'` |
-| `lazy` | boolean | | มีอยู่เฉพาะในนิยามชนิดข้อมูล ไม่ถูกอ้างอิงโดยเอนจินเลย์เอาต์หรือตัวเรนเดอร์ในปัจจุบัน (ไม่อยู่ในขอบเขตของข้อกำหนด) |
+| `lazy` | boolean | | โหลดภาพเมื่อเข้าถึงภาพของเอกสารหรือเนื้อหาหน้าครั้งแรก |
 | `rotation` | `0` \| `90` \| `180` \| `270` | | มุมหมุนของรูปภาพ (องศา) |
 | `affineTransform` | [number, number, number, number, number, number] | | อีกวิธีหนึ่งในการระบุการวางโดยตรงในรูปเมทริกซ์ `[a, b, c, d, e, f]` คือการแปลงที่แมปรูปภาพในหน่วยสี่เหลี่ยมจัตุรัส (0–1) ผ่าน `x' = a·x + c·y + e`, `y' = b·x + d·y + f` เมื่อตั้งค่านี้ การคำนวณการวางจาก `scaleMode`/`hAlign`/`vAlign`/`rotation` จะถูกข้ามไป ใช้เป็นหลักโดยการนำเข้า PDF เพื่อรักษาการวางแบบดั้งเดิม |
 | `opacity` | number | | ความทึบ (0.0–1.0) |
@@ -1926,7 +1926,7 @@ fonts.math = math
 | รูปแบบ | คำอธิบาย |
 | --- | --- |
 | string | ภาษาย่อยสำหรับนิพจน์ ตัวอย่าง: `'field.customer.name'`, `'field.price * field.quantity'`, `` '`Page ${PAGE_NUMBER} / ${TOTAL_PAGES}`' ``, `'field.amount > 0 ? "OK" : "NG"'` |
-| ExpressionCallback | ฟังก์ชัน TypeScript `(field, vars, param, report) => unknown` โดย `report` (ReportContext) ให้ `PAGE_NUMBER` (เลขหน้าปัจจุบัน เริ่มนับที่ 1), `COLUMN_NUMBER` (เลขคอลัมน์ปัจจุบัน เริ่มนับที่ 1), `REPORT_COUNT` (จำนวนเรกคอร์ดที่ประมวลผลแล้ว), `TOTAL_PAGES` (จำนวนหน้าทั้งหมด สรุปค่าสุดท้ายด้วย evaluationTime=report), `RETURN_VALUE` (มีอยู่ในนิยามชนิดข้อมูลแต่เป็น undefined เสมอในการพัฒนาปัจจุบัน — ค่าที่คืนจากรายงานย่อยรับผ่าน `vars.*`), `format` (ฟังก์ชันจัดรูปแบบในตัว) และ `formatters` (ตัวจัดรูปแบบกำหนดเองที่ลงทะเบียนไว้กับเทมเพลต) |
+| ExpressionCallback | ฟังก์ชัน TypeScript `(field, vars, param, report) => unknown` โดย `report` (ReportContext) ให้ `PAGE_NUMBER` (เลขหน้าปัจจุบัน เริ่มนับที่ 1), `COLUMN_NUMBER` (เลขคอลัมน์ปัจจุบัน เริ่มนับที่ 1), `REPORT_COUNT` (จำนวนเรกคอร์ดที่ประมวลผลแล้ว), `TOTAL_PAGES` (จำนวนหน้าทั้งหมด สรุปค่าสุดท้ายด้วย evaluationTime=report), `RETURN_VALUE` (ผู้เรียก `evaluateExpression` กำหนดค่านี้ อ่านผลลัพธ์ของรายงานย่อยผ่าน `vars.*`), `format` (ฟังก์ชันจัดรูปแบบในตัว) และ `formatters` (ตัวจัดรูปแบบกำหนดเองที่ลงทะเบียนไว้กับเทมเพลต) |
 
 **`BorderDef`**
 | พร็อพเพอร์ตี้ | ชนิด / ค่าที่ใช้ได้ | จำเป็น | คำอธิบาย |
@@ -2180,8 +2180,7 @@ fonts.math = math
 | พร็อพเพอร์ตี้ | ชนิด / ค่าที่ใช้ได้ | จำเป็น | คำอธิบาย |
 | --- | --- | --- | --- |
 | `condition` | Expression | ✓ | เงื่อนไขของการนำมาใช้ เมื่อเป็นค่าจริง พร็อพเพอร์ตี้ด้านล่างจะเขียนทับสไตล์ |
-| `fontFamily` / `fontSize` / `bold` / `italic` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | ชนิดเดียวกับพร็อพเพอร์ตี้ชื่อเดียวกันของ StyleDef |  | ค่าที่ถูกเขียนทับเมื่อเงื่อนไขเป็นจริง (ความหมายเหมือนกับพร็อพเพอร์ตี้ที่สอดคล้องกันของ StyleDef) |
-| `underline` / `strikethrough` / `vAlign` / `opacity` | ชนิดเดียวกับพร็อพเพอร์ตี้ชื่อเดียวกันของ StyleDef |  | ประกาศไว้ในนิยามชนิดข้อมูล แต่การพัฒนาปัจจุบันยังไม่นำการเขียนทับเหล่านี้มาใช้เมื่อเงื่อนไขเป็นจริง |
+| `fontFamily` / `fontSize` / `bold` / `italic` / `underline` / `strikethrough` / `vAlign` / `opacity` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | ชนิดเดียวกับพร็อพเพอร์ตี้ชื่อเดียวกันของ StyleDef |  | ค่าที่ถูกเขียนทับเมื่อเงื่อนไขเป็นจริง (ความหมายเหมือนกับพร็อพเพอร์ตี้ที่สอดคล้องกันของ StyleDef) |
 
 ### ชนิดข้อมูลสำหรับการนำเข้า PDF และคุณลักษณะ PDF ขั้นสูง
 

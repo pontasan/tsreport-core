@@ -1245,7 +1245,7 @@ Données d'exemple :
 | `hAlign` | `'left'` \| `'center'` \| `'right'` | | Placement horizontal de l'image dans le cadre (affecte la répartition des marges avec `retainShape` et la position de rognage avec `clip`/`realSize`). Défaut : `'left'` |
 | `vAlign` | `'top'` \| `'middle'` \| `'bottom'` | | Placement vertical de l'image dans le cadre. Défaut : `'top'` |
 | `onError` | `'error'` \| `'blank'` \| `'icon'` | | Comportement lorsque la source d'image est indéfinie ou ne se résout pas. `'error'` = lever une exception / `'blank'` = ne rien dessiner / `'icon'` = dessiner un cadre gris de substitution marqué d'un × . Défaut : `'icon'` |
-| `lazy` | boolean | | Présent uniquement dans la définition de types ; non référencé par les implémentations actuelles du moteur de mise en page et des moteurs de rendu (hors spécification) |
+| `lazy` | boolean | | Charge l’image au premier accès aux images du document ou au contenu de la page. |
 | `rotation` | `0` \| `90` \| `180` \| `270` | | Angle de rotation de l'image (degrés) |
 | `affineTransform` | [number, number, number, number, number, number] | | Autre façon de spécifier directement le placement sous forme de matrice. `[a, b, c, d, e, f]` est une transformation projetant l'image du carré unité (0–1) via `x' = a·x + c·y + e`, `y' = b·x + d·y + f` ; lorsqu'elle est définie, le calcul de placement issu de `scaleMode`/`hAlign`/`vAlign`/`rotation` est ignoré. Utilisé principalement par l'import PDF pour préserver le placement d'origine |
 | `opacity` | number | | Opacité (0.0–1.0) |
@@ -1926,7 +1926,7 @@ Les éléments peignent normalement par-dessus ce qui a été dessiné en dessou
 | Forme | Description |
 | --- | --- |
 | string | Mini-langage d'expressions. Exemples : `'field.customer.name'`, `'field.price * field.quantity'`, `` '`Page ${PAGE_NUMBER} / ${TOTAL_PAGES}`' ``, `'field.amount > 0 ? "OK" : "NG"'` |
-| ExpressionCallback | Une fonction TypeScript `(field, vars, param, report) => unknown`. `report` (ReportContext) fournit `PAGE_NUMBER` (numéro de page courant, à partir de 1), `COLUMN_NUMBER` (numéro de colonne courant, à partir de 1), `REPORT_COUNT` (nombre d'enregistrements traités), `TOTAL_PAGES` (nombre total de pages ; finalisé avec evaluationTime=report), `RETURN_VALUE` (présent dans la définition de types mais toujours undefined dans l'implémentation actuelle — les valeurs de retour des sous-rapports sont reçues via `vars.*`), `format` (fonctions de formatage intégrées) et `formatters` (formateurs personnalisés enregistrés sur le modèle) |
+| ExpressionCallback | Une fonction TypeScript `(field, vars, param, report) => unknown`. `report` (ReportContext) fournit `PAGE_NUMBER` (numéro de page courant, à partir de 1), `COLUMN_NUMBER` (numéro de colonne courant, à partir de 1), `REPORT_COUNT` (nombre d'enregistrements traités), `TOTAL_PAGES` (nombre total de pages ; finalisé avec evaluationTime=report), `RETURN_VALUE` (fourni par l’appelant de `evaluateExpression`. Lire les résultats des sous-rapports via `vars.*`), `format` (fonctions de formatage intégrées) et `formatters` (formateurs personnalisés enregistrés sur le modèle) |
 
 **`BorderDef`**
 | Propriété | Type / valeurs admises | Requis | Description |
@@ -2180,8 +2180,7 @@ Les styles se définissent dans le tableau `styles` du modèle et se référence
 | Propriété | Type / valeurs admises | Requis | Description |
 | --- | --- | --- | --- |
 | `condition` | Expression | ✓ | Condition d'application. Lorsqu'elle est truthy, les propriétés ci-dessous remplacent celles du style |
-| `fontFamily` / `fontSize` / `bold` / `italic` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | Mêmes types que les propriétés StyleDef de même nom |  | Valeurs remplacées lorsque la condition est remplie (les significations sont identiques à celles des propriétés StyleDef correspondantes) |
-| `underline` / `strikethrough` / `vAlign` / `opacity` | Mêmes types que les propriétés StyleDef de même nom |  | Déclarées dans la définition de type, mais l'implémentation actuelle n'applique pas leur remplacement lorsque la condition est remplie |
+| `fontFamily` / `fontSize` / `bold` / `italic` / `underline` / `strikethrough` / `vAlign` / `opacity` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | Mêmes types que les propriétés StyleDef de même nom |  | Valeurs remplacées lorsque la condition est remplie (les significations sont identiques à celles des propriétés StyleDef correspondantes) |
 
 ### Types pour l'import PDF et les fonctionnalités PDF avancées
 

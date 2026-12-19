@@ -1,4 +1,5 @@
-# Load fonts and shape text
+# Fonts and shaping
 
-* [Load and register fonts](setup.md) - Build the FontMap and renderer font record from the same binary data and check coverage.
-* [Measure, shape and subset text](measurement.md) - Choose TextMeasurer, layoutText or Font methods for independent typography work.
+* [Registration](setup.md) - ArrayBuffer to Font, FontMap and renderer fonts. Verify glyph coverage.
+* [Measurement](measurement.md) - TextMeasurer, layoutText, direction, glyph clusters and subsetting.
+* [Font files](../advanced/font-files.md) - Face selection, variable fonts, color glyphs and WOFF2.

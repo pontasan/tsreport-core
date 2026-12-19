@@ -459,12 +459,6 @@ export interface ImportedCollectionField {
 export interface ImportedCollection extends PdfCollection {
   /** Schema fields, in schema iteration order. */
   schema: ImportedCollectionField[]
-  /** /D initial document name. */
-  initialDocument?: string
-  /** /View mode (D/T/H/C). */
-  view?: PdfCollection['view']
-  /** Collection sort keys and ascending order. */
-  sort?: { keys: string[], ascending?: boolean | boolean[] }
   /** Decoded folder thumbnail resources keyed by PdfCollectionFolder.thumbnailImageId. */
   images: Record<string, Uint8Array>
 }

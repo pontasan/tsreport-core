@@ -2,7 +2,7 @@
 type: reference
 title: "Element placement, conditions and edits"
 description: "Target a template element, apply row-level visibility and control stretching."
-package_version: "1.0.3"
+package_version: "1.0.4"
 ---
 
 # Element placement, conditions and edits
@@ -11,10 +11,11 @@ Every `ElementDef` needs a `type` discriminator and numeric `x`, `y`, `width`, `
 
 * `positionType` selects `fixRelativeToTop` (default), `float` to move down by the largest individual growth of elements entirely above it when the band stretches or `fixRelativeToBottom` to preserve the bottom gap.
 * `stretchType` selects `noStretch` (default), `containerHeight` for the effective band height or `containerBottom` to extend the lower edge. Use this for vertical separators.
-* Use `printWhenExpression: "field.urgent"` to show an element conditionally. `isRemoveLineWhenBlank: true` can collapse a skipped vertical strip if no printed element shares that strip. `isPrintRepeatedValues: false` suppresses repeated text field values.
+* Use `printWhenExpression: "field.urgent"` to show an element conditionally. This also applies to children in frames and table cells.
+* `isPrintRepeatedValues: false` suppresses consecutive equal values per field. For band elements, `isRemoveLineWhenBlank: true` collapses unoccupied strips left by skipped elements, empty immediate text or suppressed values. Overlapping strips count once. Deferred text reserves space until evaluation.
 * For row-specific TypeScript overrides, `onBeforeRender(elem, field, vars, param, report)` returns an `ElementDef` or `null` to skip. The resulting element is checked for visibility before styling. Keep callbacks free of side effects because measurement can also evaluate them.
 
-Assign unique `id` values. Apply persistent edits before `createReport`, then rebuild the document.
+Assign unique `id` values. Before `createReport`, call `renameTitle(template, 'Invoice')` for a `staticText` element with `id: 'heading'`. This mutates the template. Rebuild any existing document.
 
 ```ts
 import { findElementById, type ReportTemplate } from 'tsreport-core'

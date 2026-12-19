@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Actions, destinations and raw PDF values"
-description: "Use hyperlink for straightforward links."
-package_version: "1.0.3"
+description: "PdfRawValueDef, PdfActionDef, destinations and annotation targets."
+package_version: "1.0.4"
 ---
 
 # Actions, destinations and raw PDF values
 
-Use hyperlink for straightforward links. Preserve typed action trees as data. Review all external targets and executable content before forwarding imported actions.
+Use hyperlink for simple links. Preserve action trees as data. Inspect external targets and scripts before forwarding imported actions.
 
-[Usage guide](../../advanced/catalog.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Build document navigation, metadata and logical structure](../../advanced/catalog.md)
 
 ## Type-only exports
 
@@ -49,26 +49,16 @@ type PdfActionSubtypeDef = 'GoTo' | 'GoToR' | 'GoToE' | 'GoToDp' | 'Launch' | 'T
 interface PdfActionDef {
   subtype: PdfActionSubtypeDef;
   entries: Record<string, PdfRawValueDef>;
-  /** /D for GoTo, GoToR, and GoToE, with page references made semantic. */
-  destination?: PdfDestinationDef;
-  /** PDF 2.0 /SD, with a local StructElem or remote structure ID made semantic. */
-  structureDestination?: PdfStructureDestinationDef;
-  /** Annotation identity used by Rendition, GoTo3DView, and RichMediaExecute. */
-  annotationTarget?: PdfActionAnnotationTargetDef;
-  /** /State sequence for SetOCGState, with OCG identity made semantic. */
-  optionalContentState?: PdfOptionalContentStateDef[];
-  /** /Dp for GoToDp: documentParts index, or documentPartHierarchy depth-first descendant index. */
-  documentPartIndex?: number;
-  /** /T recursive embedded-file target for GoToE. */
-  embeddedTarget?: PdfEmbeddedTargetDef;
-  /** Platform dictionaries for Launch; retained but never executed. */
-  launchParameters?: PdfLaunchPlatformParametersDef;
-  /** Optional /TI RichMediaInstance index within the targeted annotation. */
-  richMediaInstanceIndex?: number;
-  /** Hide/SubmitForm/ResetForm field selection, canonicalized to field names. */
-  fieldTargets?: PdfActionFieldTargetsDef;
-  /** Thread/bead identity for Thread actions. */
-  articleTarget?: PdfArticleActionTargetDef;
+  destination?: PdfDestinationDef; // /D for GoTo, GoToR, and GoToE, with page references made semantic.
+  structureDestination?: PdfStructureDestinationDef; // PDF 2.0 /SD, with a local StructElem or remote structure ID made semantic.
+  annotationTarget?: PdfActionAnnotationTargetDef; // Annotation identity used by Rendition, GoTo3DView, and RichMediaExecute.
+  optionalContentState?: PdfOptionalContentStateDef[]; // /State sequence for SetOCGState, with OCG identity made semantic.
+  documentPartIndex?: number; // /Dp for GoToDp: documentParts index, or documentPartHierarchy depth-first descendant index.
+  embeddedTarget?: PdfEmbeddedTargetDef; // /T recursive embedded-file target for GoToE.
+  launchParameters?: PdfLaunchPlatformParametersDef; // Platform dictionaries for Launch; retained but never executed.
+  richMediaInstanceIndex?: number; // Optional /TI RichMediaInstance index within the targeted annotation.
+  fieldTargets?: PdfActionFieldTargetsDef; // Hide/SubmitForm/ResetForm field selection, canonicalized to field names.
+  articleTarget?: PdfArticleActionTargetDef; // Thread/bead identity for Thread actions.
   next?: PdfActionDef | PdfActionDef[];
 }
 ```
@@ -77,10 +67,8 @@ interface PdfActionDef {
 
 ```text
 interface PdfActionAnnotationTargetDef {
-  /** /AN for Rendition, /TA for GoTo3DView and RichMediaExecute. */
-  entry: 'AN' | 'TA' | 'Annotation';
-  /** Index in PdfBackendOptions.annotations, or imported page-order annotation index. */
-  annotationIndex: number;
+  entry: 'AN' | 'TA' | 'Annotation'; // /AN for Rendition, /TA for GoTo3DView and RichMediaExecute.
+  annotationIndex: number; // Index in PdfBackendOptions.annotations, or imported page-order annotation index.
 }
 ```
 
@@ -95,11 +83,11 @@ type PdfDestinationDef = {
 } | {
   kind: 'explicit';
   page: {
-      kind: 'local';
-      pageIndex: number;
+    kind: 'local';
+    pageIndex: number;
   } | {
-      kind: 'remote';
-      pageNumber: number;
+    kind: 'remote';
+    pageNumber: number;
   };
   fit: PdfDestinationFitDef;
   parameters: (number | null)[];
@@ -119,11 +107,11 @@ type PdfDestinationFitDef = 'XYZ' | 'Fit' | 'FitH' | 'FitV' | 'FitR' | 'FitB' | 
 // PDF 2.0 structure destination used by GoTo and GoToR /SD.
 interface PdfStructureDestinationDef {
   target: {
-      kind: 'local';
-      structureElementIndex: number;
+    kind: 'local';
+    structureElementIndex: number;
   } | {
-      kind: 'remote';
-      structureElementId: Uint8Array;
+    kind: 'remote';
+    structureElementId: Uint8Array;
   };
   fit: PdfDestinationFitDef;
   parameters: (number | null)[];

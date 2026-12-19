@@ -2,7 +2,7 @@
 type: reference
 title: "PDF export and options"
 description: "Render bytes, configure metadata, forms and profiles, and distinguish signing from rendering."
-package_version: "1.0.3"
+package_version: "1.0.4"
 ---
 
 # PDF export and options
@@ -21,10 +21,10 @@ export function exportPdf(doc: RenderDocument, fonts: Record<string, Font>) {
 }
 ```
 
-* `PdfBackendOptions.fonts` is required. Match the [layout IDs](../fonts/setup.md). `images` adds or replaces [image data](../elements/images.md). `pageOptions[i]` is zero-based, e.g. `{ thumbnailImageId: 'thumb' }` references an image ID. `render` handles document and page lifecycle, bookmarks, anchors and document images.
-* `pdfVersion` accepts 1.4, 1.5, 1.6, 1.7 or 2.0 as strings. For archival output choose `pdfaConformance` from `PDF/A-1b`, `PDF/A-2b`, `PDF/A-3b`. For `pdfxConformance: "PDF/X-1a"` provide `pdfxOutputProfile` with CMYK ICC `data` and `outputConditionIdentifier`. Keep conformance errors visible. Validate the exported file against the requested profile before claiming compliance.
+* `PdfBackendOptions.fonts` is required. Match the [layout IDs](../fonts/setup.md). `images` adds or replaces [image data](../elements/images.md). `pageOptions` is an array in final page order. `pageOptions: [{ thumbnailImageId: 'thumb' }]` sets the first page thumbnail by image ID. `render` handles document and page lifecycle, bookmarks, anchors and document images.
+* `pdfVersion` accepts 1.4, 1.5, 1.6, 1.7 or 2.0 as strings. For archival output choose `pdfaConformance` from `PDF/A-1b`, `PDF/A-2b`, `PDF/A-3b`. For `pdfxConformance: "PDF/X-1a"` provide `pdfxOutputProfile` with CMYK ICC `data` and `outputConditionIdentifier`. PDF 2.0 features can raise the requested header version. Keep conformance errors visible. Validate the exported file against the requested profile before claiming compliance.
 * For password-based output use `encryption` with `method`, `userPassword`, `ownerPassword` and optional `permissions`. Pass passwords at runtime. Check the protected result with `getPdfPageCount(bytes, { password })`. Keep archival and encrypted deliverables separate.
-* [Interactive fields](../elements/special.md) are defined in the template. Inspect with `PdfImporter.open(bytes).importFormFields()`. For signing use `signPdf({ pdf, privateKeyDer, certDer, signingTime: new Date() })` after all merges and edits. Inspect the returned bytes with `verifyPdfSignatures(bytes)`. Check the expected field, `digestValid`, `signatureValid`, `coversWholeDocument` and `modifiedAfterSigning`. Establish certificate trust separately.
+* [Interactive fields](../elements/special.md) are defined in the template. Inspect with `PdfImporter.open(bytes).importFormFields()`. For signing use `signPdf({ pdf, privateKeyDer, certDer, signingTime: new Date() })` after all merges and edits. Inspect the signed bytes with `verifyPdfSignatures(bytes)`. Require an entry for the expected signature. Check the expected field, `digestValid`, `signatureValid`, `coversWholeDocument` and `modifiedAfterSigning`. Establish certificate trust separately.
 * For missing content inspect [the render tree](../verify/checks.md) first. To concatenate existing bytes see [combination choices](books.md).
 
 ## API reference

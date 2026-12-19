@@ -1,29 +1,29 @@
 ---
 type: reference
 title: "Backend contract and render lifecycle"
-description: "Implement the required RenderBackend methods and keep save and restore balanced."
-package_version: "1.0.3"
+description: "render, renderPage, renderToPdf and the RenderBackend lifecycle."
+package_version: "1.0.4"
 ---
 
 # Backend contract and render lifecycle
 
-Implement the required RenderBackend methods and keep save and restore balanced. render owns document setup. renderPage owns a single page and needs its resources supplied separately.
+render handles document setup and page traversal. renderPage performs a synchronous page pass with caller-supplied resources. For embedded images on Canvas await CanvasBackend.renderPage.
 
-[Usage guide](../../advanced/nodes.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Draw without a template](../../advanced/nodes.md)
 
 ## Runtime exports
 
 ### render
 
 ```text
-// Render the entire document Full lifecycle including beginDocument / endDocument.
+// Calls beginDocument and endDocument.
 function render(doc: RenderDocument, backend: RenderBackend): void;
 ```
 
 ### renderPage
 
 ```text
-// Render a single page Used when drawing just one page, e.g. in the editor. Does not call beginDocument / endDocument.
+// Runs page lifecycle only.
 function renderPage(page: RenderPage, backend: RenderBackend): void;
 ```
 
@@ -40,11 +40,10 @@ function renderToPdf(doc: RenderDocument, options: PdfBackendOptions): Uint8Arra
 
 ```text
 interface RenderBackend {
-  /** Starts clean document state while retaining immutable constructor configuration. */
-  beginDocument(): void;
+  beginDocument(): void; // Starts clean document state while retaining immutable constructor configuration.
   endDocument(): void;
   beginPage(width: number, height: number, options?: {
-      transparencyGroup?: RenderPageTransparencyGroup;
+    transparencyGroup?: RenderPageTransparencyGroup;
   }): void;
   endPage(): void;
   save(): void;
@@ -57,10 +56,8 @@ interface RenderBackend {
   setOpacity(opacity: number): void;
   setBlendMode?(mode: BlendMode): void;
   setOverprint?(fill: boolean, stroke: boolean, mode: OverprintMode): void;
-  /** Draw a run of overprinted paths and return the number consumed, or zero for individual painting. */
-  drawOverprintPaths?(nodes: readonly RenderNode[], start: number): number;
-  /** Raster backends capture an overprinted object so native colorants survive compositing. */
-  beginOverprintObject?(node?: RenderNode): void;
+  drawOverprintPaths?(nodes: readonly RenderNode[], start: number): number; // Draw a run of overprinted paths and return the number consumed, or zero for individual painting.
+  beginOverprintObject?(node?: RenderNode): void; // Raster backends capture an overprinted object so native colorants survive compositing.
   endOverprintObject?(): void;
   setRenderingIntent?(intent: RenderingIntent): void;
   setTransparencyParameters?(alphaIsShape: boolean | undefined, textKnockout: boolean | undefined): void;
@@ -72,37 +69,24 @@ interface RenderBackend {
   drawRect(x: number, y: number, width: number, height: number, options?: RectDrawOptions): void;
   drawEllipse(cx: number, cy: number, rx: number, ry: number, options?: ShapeDrawOptions): void;
   drawPath(commands: Uint8Array, coords: Float32Array, options?: ShapeDrawOptions): void;
-  /** Draw by passing an SVG path d string directly to the backend implementation. A return value of true means it was drawn; on false/undefined the caller falls back. */
-  drawPathData?(d: string, transform: [number, number, number, number, number, number], options?: ShapeDrawOptions): boolean;
-  /** Extended path drawing with solid or gradient paints. */
-  drawPathWithPaints(commands: Uint8Array, coords: Float32Array, options: PathPaintOptions): void;
-  /** Draw immutable shared vector definitions through affine instances. */
-  drawPdfSourceVector?(source: RenderPdfSourceVector, options: PathPaintOptions): void;
+  drawPathData?(d: string, transform: [number, number, number, number, number, number], options?: ShapeDrawOptions): boolean; // Draw by passing an SVG path d string directly to the backend implementation. A return value of true means it was drawn; on false/undefined the caller falls back.
+  drawPathWithPaints(commands: Uint8Array, coords: Float32Array, options: PathPaintOptions): void; // Extended path drawing with solid or gradient paints.
+  drawPdfSourceVector?(source: RenderPdfSourceVector, options: PathPaintOptions): void; // Draw immutable shared vector definitions through affine instances.
   drawSvg?(x: number, y: number, width: number, height: number, svgData: string): void;
   drawImage(x: number, y: number, width: number, height: number, imageId: string, options?: ImageDrawOptions): void;
-  /** Draw an image from raw data (for SVG <image href="data:...">). Backends without an implementation fall back to going through drawImage(imageId). */
-  drawImageData?(x: number, y: number, width: number, height: number, data: Uint8Array, mimeType?: string): void;
+  drawImageData?(x: number, y: number, width: number, height: number, data: Uint8Array, mimeType?: string): void; // Draw an image from raw data (for SVG <image href="data:...">). Backends without an implementation fall back to going through drawImage(imageId).
   drawImageAffine?(a: number, b: number, c: number, d: number, e: number, f: number, imageId: string, options?: ImageDrawOptions): void;
-  /** Draw a raw-data image with an arbitrary affine matrix (for SVG data URIs). */
-  drawImageDataAffine?(a: number, b: number, c: number, d: number, e: number, f: number, data: Uint8Array, mimeType?: string): void;
-  /** Add a link annotation (for the PDF backend) */
-  addAnnotation?(pageIndex: number, annotation: LinkAnnotation): void;
-  /** Set the bookmark list (for the PDF backend) */
-  setBookmarks?(bookmarks: BookmarkEntry[]): void;
-  /** Set the anchor list (for the PDF backend) */
-  setAnchors?(anchors: AnchorEntry[]): void;
-  /** Merge document resources below constructor-supplied resources. Call after beginDocument and before beginPage. The next beginDocument discards them. */
-  setImages?(images: Record<string, string | Uint8Array>): void;
-  /** Enable Tagged PDF mode */
-  setTagged?(lang?: string, roleMap?: Record<string, string>, structureNamespaces?: StructureNamespace[], pronunciationLexiconFileIndexes?: number[]): void;
+  drawImageDataAffine?(a: number, b: number, c: number, d: number, e: number, f: number, data: Uint8Array, mimeType?: string): void; // Draw a raw-data image with an arbitrary affine matrix (for SVG data URIs).
+  addAnnotation?(pageIndex: number, annotation: LinkAnnotation): void; // Add a link annotation (for the PDF backend)
+  setBookmarks?(bookmarks: BookmarkEntry[]): void; // Set the bookmark list (for the PDF backend)
+  setAnchors?(anchors: AnchorEntry[]): void; // Set the anchor list (for the PDF backend)
+  setImages?(images: Record<string, string | Uint8Array>): void; // Merge document resources below constructor-supplied resources. Call after beginDocument and before beginPage. The next beginDocument discards them.
+  setTagged?(lang?: string, roleMap?: Record<string, string>, structureNamespaces?: StructureNamespace[], pronunciationLexiconFileIndexes?: number[]): void; // Enable Tagged PDF mode
   /** Begin tagged content (BDC / BMC) */
-  /** Interactive form field (AcroForm widget). Preview backends draw the initial appearance; the PDF backend also emits the interactive field. */
-  drawFormField?(x: number, y: number, width: number, height: number, field: RenderFormField): void;
-  /** Returns true when cached content was composited and the renderer must skip the node. */
-  beginContentGroup?(node: RenderNode, index: number, page: RenderPage): boolean | void;
+  drawFormField?(x: number, y: number, width: number, height: number, field: RenderFormField): void; // Interactive form field (AcroForm widget). Preview backends draw the initial appearance; the PDF backend also emits the interactive field.
+  beginContentGroup?(node: RenderNode, index: number, page: RenderPage): boolean | void; // Returns true when cached content was composited and the renderer must skip the node.
   endContentGroup?(): void;
-  /** Capture a preserved PDF Form XObject in its local top-down coordinate system. */
-  drawFormPaints?(group: RenderGroup): boolean;
+  drawFormPaints?(group: RenderGroup): boolean; // Capture a preserved PDF Form XObject in its local top-down coordinate system.
   beginPdfForm?(form: PdfFormXObjectDef): void;
   endPdfForm?(): void;
   beginOptionalContent?(group: RenderOptionalContent): void;
@@ -111,14 +95,11 @@ interface RenderBackend {
   endSoftMask?(): void;
   beginTransparencyGroup?(width: number, height: number, options: TransparencyGroupOptions, children?: readonly RenderNode[]): void;
   endTransparencyGroup?(): void;
-  /** Raster backend can apply constant alpha directly when the subtree has exactly one solid paint. */
-  directSinglePaintGroupOpacity?: boolean;
-  /** Capture one direct child as a single transparency-group compositing object. */
-  beginTransparencyObject?(node?: RenderNode): void;
+  directSinglePaintGroupOpacity?: boolean; // Raster backend can apply constant alpha directly when the subtree has exactly one solid paint.
+  beginTransparencyObject?(node?: RenderNode): void; // Capture one direct child as a single transparency-group compositing object.
   endTransparencyObject?(): void;
   beginTaggedContent?(tag: StructureTag): void;
-  /** End tagged content (EMC) */
-  endTaggedContent?(): void;
+  endTaggedContent?(): void; // End tagged content (EMC)
 }
 ```
 
@@ -126,38 +107,26 @@ interface RenderBackend {
 
 ```text
 interface TextDrawOptions {
-  /** Replacement text for extraction and accessibility. */
-  actualText?: string;
+  actualText?: string; // Replacement text for extraction and accessibility.
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
   strikethrough?: boolean;
   hAlign?: 'left' | 'center' | 'right';
-  /** Text block width (pt, used for hAlign calculation) */
-  width?: number;
-  /** Variable Font axis values */
-  variation?: Record<string, number>;
-  /** Writing direction */
-  writingMode?: 'horizontal-tb' | 'vertical-rl' | 'vertical-lr';
-  /** Resolved visual text direction. */
-  direction?: 'ltr' | 'rtl';
-  /** Specify glyph IDs directly (bypasses cmap) */
-  glyphIds?: number[];
-  /** Whether to outline the text (draw glyph paths) */
-  outlineText?: boolean;
-  /** PDF font program handling. Non-PDF backends ignore this property. */
-  pdfFontMode?: 'embedded' | 'reference';
+  width?: number; // Text block width (pt, used for hAlign calculation)
+  variation?: Record<string, number>; // Variable Font axis values
+  writingMode?: 'horizontal-tb' | 'vertical-rl' | 'vertical-lr'; // Writing direction
+  direction?: 'ltr' | 'rtl'; // Resolved visual text direction.
+  glyphIds?: number[]; // Specify glyph IDs directly (bypasses cmap)
+  outlineText?: boolean; // Whether to outline the text (draw glyph paths)
+  pdfFontMode?: 'embedded' | 'reference'; // PDF font program handling. Non-PDF backends ignore this property.
   textPaintMode?: 'fill' | 'stroke' | 'fillStroke';
   textStrokeColor?: string;
   textStrokeWidth?: number;
-  /** Extra spacing per glyph (pt, letter spacing / justify distribution). Ignored when glyphRun is present (spacing is already baked into its advances). */
-  letterSpacing?: number;
-  /** Horizontal text scale multiplier. Default is 1. */
-  horizontalScale?: number;
-  /** Explicit baseline offset from the supplied Y coordinate. */
-  baselineOffset?: number;
-  /** Shaped glyph run from the layout engine (authoritative glyphs + positions) */
-  glyphRun?: RenderGlyphRun;
+  letterSpacing?: number; // Extra spacing per glyph (pt, letter spacing / justify distribution). Ignored when glyphRun is present (spacing is already baked into its advances).
+  horizontalScale?: number; // Horizontal text scale multiplier. Default is 1.
+  baselineOffset?: number; // Explicit baseline offset from the supplied Y coordinate.
+  glyphRun?: RenderGlyphRun; // Shaped glyph run from the layout engine (authoritative glyphs + positions)
 }
 ```
 
@@ -233,14 +202,10 @@ interface PathPaintOptions {
 ```text
 // Link annotation (used when the backend supports it)
 interface LinkAnnotation {
-  /** Link type */
-  type: 'uri' | 'localAnchor' | 'localPage' | 'remoteAnchor' | 'remotePage';
-  /** Link target */
-  target: string;
-  /** Remote PDF file path */
-  remoteDocument?: string;
-  /** Link area rectangle (pt, page coordinate system) */
-  x: number;
+  type: 'uri' | 'localAnchor' | 'localPage' | 'remoteAnchor' | 'remotePage'; // Link type
+  target: string; // Link target
+  remoteDocument?: string; // Remote PDF file path
+  x: number; // Link area rectangle (pt, page coordinate system)
   y: number;
   width: number;
   height: number;
@@ -256,10 +221,8 @@ interface BookmarkEntry {
   level: number;
   pageIndex: number;
   y: number;
-  /** Complete outline destination; overrides pageIndex/y when present. */
-  destination?: PdfDestinationDef;
-  /** Viewer-bound outline action; mutually exclusive with destination. */
-  action?: PdfActionDef;
+  destination?: PdfDestinationDef; // Complete outline destination; overrides pageIndex/y when present.
+  action?: PdfActionDef; // Viewer-bound outline action; mutually exclusive with destination.
 }
 ```
 
@@ -276,7 +239,7 @@ interface AnchorEntry {
 
 ## Referenced definitions (no direct import)
 
-### ImageDrawOptions
+### ImageDrawOptions (local to RenderBackend)
 
 ```text
 interface ImageDrawOptions {
@@ -285,8 +248,8 @@ interface ImageDrawOptions {
   interpolate?: boolean;
   intent?: RenderingIntent;
   alternates?: Array<{
-      imageId: string;
-      defaultForPrinting?: boolean;
+    imageId: string;
+    defaultForPrinting?: boolean;
   }>;
   opi?: PdfOpiMetadataDef;
   measure?: PdfMeasurement;
@@ -294,22 +257,16 @@ interface ImageDrawOptions {
 }
 ```
 
-### TransparencyGroupOptions
+### TransparencyGroupOptions (local to RenderBackend)
 
 ```text
 interface TransparencyGroupOptions {
-  /** PDF /Group /I: composite against a fully transparent backdrop. */
-  isolated: boolean;
-  /** PDF /Group /K: knockout group. */
-  knockout: boolean;
-  /** Constant alpha (PDF /ca /CA) applied to the composited group, if < 1. */
-  opacity?: number;
-  /** Whether a soft mask was captured (beginSoftMask/endSoftMask) for this group. */
-  hasSoftMask: boolean;
-  /** A masked imported transparency Form already constitutes one compositing object. */
-  singleMaskedForm?: boolean;
-  /** Lower-left/top-left origin of the group's device-space bounds. */
-  x?: number;
+  isolated: boolean; // PDF /Group /I: composite against a fully transparent backdrop.
+  knockout: boolean; // PDF /Group /K: knockout group.
+  opacity?: number; // Constant alpha (PDF /ca /CA) applied to the composited group, if < 1.
+  hasSoftMask: boolean; // Whether a soft mask was captured (beginSoftMask/endSoftMask) for this group.
+  singleMaskedForm?: boolean; // A masked imported transparency Form already constitutes one compositing object.
+  x?: number; // Lower-left/top-left origin of the group's device-space bounds.
   y?: number;
 }
 ```

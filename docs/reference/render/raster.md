@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Raster operations and transparency"
-description: "Keep pixel offsets and channel layouts distinct."
-package_version: "1.0.3"
+description: "In-place raster operations, device transfer, stroke adjustment and transparency."
+package_version: "1.0.4"
 ---
 
 # Raster operations and transparency
 
-Keep pixel offsets and channel layouts distinct. Use matching dimensions for backdrop, source and alpha planes. The raster operations can modify destination buffers.
+Match backdrop, source, alpha and shape dimensions. Check channel layouts and offsets. Copy destination buffers first if the inputs must remain unchanged.
 
-[Usage guide](../../advanced/paint.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Check print colors, compositing and output profiles](../../advanced/paint.md)
 
 ## Runtime exports
 

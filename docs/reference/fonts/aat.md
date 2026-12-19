@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "AAT properties, feature metadata and baselines"
-description: "Query the face before choosing layout features."
-package_version: "1.0.3"
+description: "AAT selectors, tracking, glyph properties, anchors and baselines."
+package_version: "1.0.4"
 ---
 
 # AAT properties, feature metadata and baselines
 
-Query the face before choosing layout features. Use returned feature and selector IDs. Metadata tables can be absent. Resolve glyph-specific anchors and properties on the same face.
+Read font.getAatFeatureDescriptions() before selecting IDs. Query anchors and properties using glyph IDs from that face. Optional tables may be absent.
 
-[Usage guide](../../advanced/font-files.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Inspect and convert font resources](../../advanced/font-files.md)
 
 ## Type-only exports
 
@@ -106,14 +106,10 @@ interface BslnTable {
   readonly version: number;
   readonly format: number;
   readonly defaultBaseline: number;
-  /** Baseline deltas in font units (formats 0 and 1), indexed by baseline class */
-  readonly deltas: Int16Array | null;
-  /** Standard glyph whose control points define the baselines (formats 2 and 3) */
-  readonly stdGlyph: number | null;
-  /** Control point numbers per baseline class, 0xFFFF = none (formats 2 and 3) */
-  readonly ctlPoints: Uint16Array | null;
-  /** Baseline class of the glyph (per-glyph mapping or the default baseline) */
-  getBaselineClass(glyphId: number): number;
+  readonly deltas: Int16Array | null; // Baseline deltas in font units (formats 0 and 1), indexed by baseline class
+  readonly stdGlyph: number | null; // Standard glyph whose control points define the baselines (formats 2 and 3)
+  readonly ctlPoints: Uint16Array | null; // Control point numbers per baseline class, 0xFFFF = none (formats 2 and 3)
+  getBaselineClass(glyphId: number): number; // Baseline class of the glyph (per-glyph mapping or the default baseline)
 }
 ```
 
@@ -122,10 +118,8 @@ interface BslnTable {
 ```text
 interface LcarTable {
   readonly version: number;
-  /** 0 = distance values, 1 = control point numbers */
-  readonly format: number;
-  /** Caret division values for a ligature glyph */
-  getCaretValues(glyphId: number): readonly number[] | null;
+  readonly format: number; // 0 = distance values, 1 = control point numbers
+  getCaretValues(glyphId: number): readonly number[] | null; // Caret division values for a ligature glyph
 }
 ```
 
@@ -133,12 +127,9 @@ interface LcarTable {
 
 ```text
 interface AcntComponent {
-  /** Attachment control point in the primary glyph */
-  readonly primaryAttachmentPoint: number;
-  /** Accent glyph index */
-  readonly secondaryGlyphIndex: number;
-  /** Attachment control point in the accent glyph */
-  readonly secondaryGlyphAttachmentNumber: number;
+  readonly primaryAttachmentPoint: number; // Attachment control point in the primary glyph
+  readonly secondaryGlyphIndex: number; // Accent glyph index
+  readonly secondaryGlyphAttachmentNumber: number; // Attachment control point in the accent glyph
 }
 ```
 
@@ -146,10 +137,8 @@ interface AcntComponent {
 
 ```text
 interface AcntGlyphAttachment {
-  /** Base (primary) glyph index the accented glyph is composed from */
-  readonly primaryGlyphIndex: number;
-  /** Accent components attached to the primary glyph */
-  readonly components: readonly AcntComponent[];
+  readonly primaryGlyphIndex: number; // Base (primary) glyph index the accented glyph is composed from
+  readonly components: readonly AcntComponent[]; // Accent components attached to the primary glyph
 }
 ```
 
@@ -208,24 +197,15 @@ interface FdscTable {
 // fmtx table: Font Metrics (Apple Advanced Typography) Header: version(Fixed 2.0) + glyphIndex(4) + 8 point-number bytes. The named points of the referenced glyph define the font-wide metrics (overriding hhea/vhea values).
 interface FmtxTable {
   readonly version: number;
-  /** Glyph whose points represent the metrics */
-  readonly glyphIndex: number;
-  /** Point number for the horizontal ascent */
-  readonly horizontalBefore: number;
-  /** Point number for the horizontal descent */
-  readonly horizontalAfter: number;
-  /** Point number for the horizontal caret head */
-  readonly horizontalCaretHead: number;
-  /** Point number for the horizontal caret base */
-  readonly horizontalCaretBase: number;
-  /** Point number for the vertical ascent */
-  readonly verticalBefore: number;
-  /** Point number for the vertical descent */
-  readonly verticalAfter: number;
-  /** Point number for the vertical caret head */
-  readonly verticalCaretHead: number;
-  /** Point number for the vertical caret base */
-  readonly verticalCaretBase: number;
+  readonly glyphIndex: number; // Glyph whose points represent the metrics
+  readonly horizontalBefore: number; // Point number for the horizontal ascent
+  readonly horizontalAfter: number; // Point number for the horizontal descent
+  readonly horizontalCaretHead: number; // Point number for the horizontal caret head
+  readonly horizontalCaretBase: number; // Point number for the horizontal caret base
+  readonly verticalBefore: number; // Point number for the vertical ascent
+  readonly verticalAfter: number; // Point number for the vertical descent
+  readonly verticalCaretHead: number; // Point number for the vertical caret head
+  readonly verticalCaretBase: number; // Point number for the vertical caret base
 }
 ```
 
@@ -241,8 +221,7 @@ interface GcidTable {
   readonly orderName: string;
   readonly supplementVersion: number;
   readonly count: number;
-  /** CID for the glyph, or null when the glyph has no CID */
-  getCid(glyphId: number): number | null;
+  getCid(glyphId: number): number | null; // CID for the glyph, or null when the glyph has no CID
 }
 ```
 
@@ -253,8 +232,7 @@ interface PropTable {
   readonly version: number;
   readonly format: number;
   readonly defaultProperties: number;
-  /** 16-bit property word for the glyph (default properties if unlisted) */
-  getProperties(glyphId: number): number;
+  getProperties(glyphId: number): number; // 16-bit property word for the glyph (default properties if unlisted)
 }
 ```
 
@@ -264,8 +242,8 @@ interface PropTable {
 interface ZapfFeatureInfo {
   readonly context: number;
   readonly aatFeatures: readonly {
-      featureType: number;
-      featureSetting: number;
+    featureType: number;
+    featureSetting: number;
   }[];
   readonly otTags: readonly string[];
 }
@@ -278,8 +256,7 @@ interface ZapfGlyphInfo {
   readonly flags: number;
   readonly unicodes: readonly number[];
   readonly identifiers: readonly ZapfIdentifier[];
-  /** Offset-array slots in order; null is the 0xFFFFFFFF no-group sentinel. */
-  readonly groupReferences: readonly (number | null)[];
+  readonly groupReferences: readonly (number | null)[]; // Offset-array slots in order; null is the 0xFFFFFFFF no-group sentinel.
   readonly groups: readonly ZapfGroup[];
   readonly feature: ZapfFeatureInfo | null;
 }
@@ -289,8 +266,7 @@ interface ZapfGlyphInfo {
 
 ```text
 interface ZapfGroup {
-  /** Byte offset from the extraInfo origin. */
-  readonly offset: number;
+  readonly offset: number; // Byte offset from the extraInfo origin.
   readonly subgroups: readonly ZapfSubgroup[];
 }
 ```
@@ -353,14 +329,10 @@ interface MergTable {
 ```text
 // meta table: font metadata Stores metadata such as design languages and supported languages
 interface MetaTable {
-  /** Map of metadata entries (tag → UTF-8 value) */
-  readonly entries: Map<string, string>;
-  /** Map of metadata entries (tag → raw bytes) */
-  readonly data: Map<string, Uint8Array>;
-  /** Get a metadata value by tag */
-  getValue(tag: string): string | null;
-  /** Get raw metadata bytes by tag */
-  getData(tag: string): Uint8Array | null;
+  readonly entries: Map<string, string>; // Map of metadata entries (tag → UTF-8 value)
+  readonly data: Map<string, Uint8Array>; // Map of metadata entries (tag → raw bytes)
+  getValue(tag: string): string | null; // Get a metadata value by tag
+  getData(tag: string): Uint8Array | null; // Get raw metadata bytes by tag
 }
 ```
 
@@ -388,14 +360,13 @@ interface PcltTable {
 
 ## Referenced definitions (no direct import)
 
-### LtagTable
+### LtagTable (local to Font)
 
 ```text
 interface LtagTable {
   readonly version: number;
   readonly flags: number;
-  /** Language tags in index order (referenced by other tables via index) */
-  readonly tags: readonly string[];
+  readonly tags: readonly string[]; // Language tags in index order (referenced by other tables via index)
   getTag(index: number): string | null;
 }
 ```

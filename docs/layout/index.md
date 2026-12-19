@@ -1,5 +1,6 @@
-# Design pages and bands
+# Band layout
 
-* [Pages, columns and band order](bands.md) - Compute available space and choose the band matching the repetition frequency.
-* [Break pages and columns](pagination.md) - Choose a split policy, force a break and keep following content below growing text.
-* [Element placement, conditions and edits](placement.md) - Target a template element, apply row-level visibility and control stretching.
+* [PageSettings and BandSet](bands.md) - Paper, margins, columns, band order and noData.
+* [Pagination](pagination.md) - splitType, overflow, page and column breaks.
+* [ElementBase](placement.md) - Coordinates, visibility, stretching, onBeforeRender and ID lookup.
+* [Flow layout](../development/enable.md) - Root layoutMode for paragraphs, tables and subreports.

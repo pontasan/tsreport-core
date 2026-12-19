@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Shapes, frames, images and imported vectors"
-description: "Use local geometry."
-package_version: "1.0.3"
+description: "ImageDef, FrameDef, paths, masks and imported PDF vectors."
+package_version: "1.0.4"
 ---
 
 # Shapes, frames, images and imported vectors
 
-Use local geometry. Preserve imported transformations and resource identifiers when moving PDF elements. ImageDef.lazy has no effect in this release. For imported image streams, text runs and native paints, follow the [PDF import guide](../../output/import.md).
+Use local geometry and preserve transforms and image IDs when moving elements. ImageDef.lazy defers lookup until image or page content access. For source streams and native paints see [PDF import](../../output/import.md).
 
-[Usage guide](../../elements/graphics.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Lines, shapes, frames and SVG](../../elements/graphics.md)
 
 ## Type-only exports
 
@@ -18,8 +18,7 @@ Use local geometry. Preserve imported transformations and resource identifiers w
 ```text
 interface LineDef extends ElementBase {
   type: 'line';
-  /** Line width (pt) */
-  lineWidth?: number;
+  lineWidth?: number; // Line width (pt)
   lineStyle?: 'solid' | 'dashed' | 'dotted';
   lineColor?: string;
 }
@@ -30,19 +29,17 @@ interface LineDef extends ElementBase {
 ```text
 interface RectangleDef extends ElementBase {
   type: 'rectangle';
-  /** Corner radius in pt. */
-  radius?: number;
+  radius?: number; // Corner radius in pt.
   /** Per-corner radius in pt. */
   cornerRadii?: {
-      topLeft?: number;
-      topRight?: number;
-      bottomRight?: number;
-      bottomLeft?: number;
+    topLeft?: number;
+    topRight?: number;
+    bottomRight?: number;
+    bottomLeft?: number;
   };
   fill?: FillDef;
   stroke?: string;
-  /** Stroke width (pt) */
-  strokeWidth?: number;
+  strokeWidth?: number; // Stroke width (pt)
 }
 ```
 
@@ -53,8 +50,7 @@ interface EllipseDef extends ElementBase {
   type: 'ellipse';
   fill?: FillDef;
   stroke?: string;
-  /** Stroke width (pt) */
-  strokeWidth?: number;
+  strokeWidth?: number; // Stroke width (pt)
 }
 ```
 
@@ -64,10 +60,8 @@ interface EllipseDef extends ElementBase {
 interface PathDef extends ElementBase {
   type: 'path';
   d: string;
-  /** Compact shared vector definitions retained from an immutable PDF paint run. */
-  pdfSourceVector?: PdfSourceVectorDef;
-  /** Maps path coordinates into element-local coordinates before painting. */
-  affineTransform?: [number, number, number, number, number, number];
+  pdfSourceVector?: PdfSourceVectorDef; // Compact shared vector definitions retained from an immutable PDF paint run.
+  affineTransform?: [number, number, number, number, number, number]; // Maps path coordinates into element-local coordinates before painting.
   viewBox?: [number, number, number, number];
   fill?: FillDef;
   fillRule?: 'nonzero' | 'evenodd';
@@ -88,8 +82,7 @@ interface PathDef extends ElementBase {
 ```text
 // Immutable source-backed vector run. Definitions are stored once and placed by affine instances; editors materialize them into ordinary paths only on an explicit unlock operation.
 interface PdfSourceVectorDef {
-  /** Local outline that was used to bind an imported text run. */
-  sourcePath?: string;
+  sourcePath?: string; // Local outline that was used to bind an imported text run.
   textRun?: PdfSourceTextRunDef;
   definitions: PdfSourceVectorDefinitionDef[];
   instances: PdfSourceVectorInstanceDef[];
@@ -131,20 +124,13 @@ interface ImageDef extends ElementBase {
   onError?: 'error' | 'blank' | 'icon';
   lazy?: boolean;
   rotation?: 0 | 90 | 180 | 270;
-  /** Unit-square image affine matrix in renderer coordinates */
-  affineTransform?: [number, number, number, number, number, number];
+  affineTransform?: [number, number, number, number, number, number]; // Unit-square image affine matrix in renderer coordinates
   opacity?: number;
-  /** PDF image /Interpolate sampling preference. */
-  interpolate?: boolean;
-  /** PDF alternate image variants. */
-  alternates?: PdfImageAlternateDef[];
-  /** Open Prepress Interface 1.3/2.0 proxy metadata. */
-  opi?: PdfOpiMetadataDef;
-  /** Image XObject /Measure dictionary. */
-  measure?: PdfMeasurement;
-  /** Image XObject /PtData dictionary or array. */
-  pointData?: PdfPointData[];
-  /** Hyperlink */
+  interpolate?: boolean; // PDF image /Interpolate sampling preference.
+  alternates?: PdfImageAlternateDef[]; // PDF alternate image variants.
+  opi?: PdfOpiMetadataDef; // Open Prepress Interface 1.3/2.0 proxy metadata.
+  measure?: PdfMeasurement; // Image XObject /Measure dictionary.
+  pointData?: PdfPointData[]; // Image XObject /PtData dictionary or array.
   hyperlink?: HyperlinkDef;
 }
 ```
@@ -154,35 +140,24 @@ interface ImageDef extends ElementBase {
 ```text
 interface FrameDef extends ElementBase {
   type: 'frame';
-  /** Whether the frame clips its children to its bounds. Default true. */
-  clip?: boolean;
+  clip?: boolean; // Whether the frame clips its children to its bounds. Default true.
   border?: BorderDef;
   padding?: Padding;
-  /** Frame rotation angle in degrees (counter-clockwise in page coordinates). */
-  rotation?: number;
-  /** Rotation origin X relative to the frame, pt. Default is 0. */
-  rotationOriginX?: number;
-  /** Rotation origin Y relative to the frame, pt. Default is 0. */
-  rotationOriginY?: number;
-  /** Maps frame-local top-down coordinates into its parent coordinate space. */
-  affineTransform?: [number, number, number, number, number, number];
-  /** Original PDF Form XObject boundary and dictionary metadata. */
-  pdfForm?: PdfFormXObjectDef;
-  /** Hyperlink */
+  rotation?: number; // Frame rotation angle in degrees (counter-clockwise in page coordinates).
+  rotationOriginX?: number; // Rotation origin X relative to the frame, pt. Default is 0.
+  rotationOriginY?: number; // Rotation origin Y relative to the frame, pt. Default is 0.
+  affineTransform?: [number, number, number, number, number, number]; // Maps frame-local top-down coordinates into its parent coordinate space.
+  pdfForm?: PdfFormXObjectDef; // Original PDF Form XObject boundary and dictionary metadata.
   hyperlink?: HyperlinkDef;
   clipPath?: {
-      d: string;
-      fillRule?: 'nonzero' | 'evenodd';
+    d: string;
+    fillRule?: 'nonzero' | 'evenodd';
   };
-  /** Preserves a PDF transparency-group boundary when isolation and knockout are both disabled. */
-  transparencyGroup?: boolean;
+  transparencyGroup?: boolean; // Preserves a PDF transparency-group boundary when isolation and knockout are both disabled.
   isolated?: boolean;
-  /** Knockout transparency group (PDF /Group /K). */
-  knockout?: boolean;
-  /** Soft mask applied while compositing this frame (PDF ExtGState /SMask). */
-  softMask?: FrameSoftMaskDef;
-  /** Device print-production parameters (PDF ExtGState /TR /BG /UCR /HT). */
-  deviceParams?: DeviceParamsDef;
+  knockout?: boolean; // Knockout transparency group (PDF /Group /K).
+  softMask?: FrameSoftMaskDef; // Soft mask applied while compositing this frame (PDF ExtGState /SMask).
+  deviceParams?: DeviceParamsDef; // Device print-production parameters (PDF ExtGState /TR /BG /UCR /HT).
   elements?: ElementDef[];
 }
 ```
@@ -194,13 +169,12 @@ interface PdfFormXObjectDef {
   paintScope?: PdfFormScopeDef;
   bbox: [number, number, number, number];
   matrix: [number, number, number, number, number, number];
-  /** CTM in effect immediately before the Form /Matrix is concatenated. */
-  invocationMatrix: [number, number, number, number, number, number];
+  invocationMatrix: [number, number, number, number, number, number]; // CTM in effect immediately before the Form /Matrix is concatenated.
   formType?: 1;
   group?: Record<string, PdfRawValueDef>;
   reference?: Record<string, PdfRawValueDef>;
   metadata?: Extract<PdfRawValueDef, {
-      kind: 'stream';
+    kind: 'stream';
   }>;
   pieceInfo?: Record<string, PdfRawValueDef>;
   lastModified?: PdfRawValueDef;
@@ -208,10 +182,8 @@ interface PdfFormXObjectDef {
   structParents?: number;
   opi?: PdfOpiMetadataDef;
   name?: string;
-  /** Form /Measure dictionary connected to the shared coordinate model. */
-  measure?: PdfMeasurement;
-  /** Form /PtData dictionary or array connected to geospatial point data. */
-  pointData?: PdfPointData[];
+  measure?: PdfMeasurement; // Form /Measure dictionary connected to the shared coordinate model.
+  pointData?: PdfPointData[]; // Form /PtData dictionary or array connected to geospatial point data.
 }
 ```
 
@@ -255,7 +227,7 @@ interface PdfImageAlternateDef {
 interface PdfCmykJpegDef {
   /** Original image soft mask, with independent dimensions and decoding parameters. */
   softMask?: Extract<PdfRawValueDef, {
-      kind: 'stream';
+    kind: 'stream';
   }>;
   data: Uint8Array;
   previewDigest: string;
@@ -282,30 +254,25 @@ interface PdfSourceTextRunDef {
 
 ## Referenced definitions (no direct import)
 
-### FrameSoftMaskDef
+### FrameSoftMaskDef (local to FrameDef)
 
 ```text
 interface FrameSoftMaskDef {
   /** Original mask group extent relative to the frame and native /BC components. */
   pdfSource?: {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-      backdrop?: number[];
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    backdrop?: number[];
   };
   type: 'luminosity' | 'alpha';
-  /** Blending color space of the soft-mask transparency group. */
-  colorSpace?: PdfProcessColorSpaceDef;
-  /** Isolation flag of the soft-mask transparency group. */
-  isolated?: boolean;
-  /** Knockout flag of the soft-mask transparency group. */
-  knockout?: boolean;
-  /** /BC backdrop color (DeviceRGB 0-1) for a luminosity mask. Default black. */
-  backdrop?: [number, number, number];
+  colorSpace?: PdfProcessColorSpaceDef; // Blending color space of the soft-mask transparency group.
+  isolated?: boolean; // Isolation flag of the soft-mask transparency group.
+  knockout?: boolean; // Knockout flag of the soft-mask transparency group.
+  backdrop?: [number, number, number]; // /BC backdrop color (DeviceRGB 0-1) for a luminosity mask. Default black.
   elements: ElementDef[];
-  /** Optional /SMask /TR transfer function remapping the mask value (0..1). */
-  transferFunction?: 'Identity' | TransferFunctionDef;
+  transferFunction?: 'Identity' | TransferFunctionDef; // Optional /SMask /TR transfer function remapping the mask value (0..1).
 }
 ```
 

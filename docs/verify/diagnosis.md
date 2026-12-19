@@ -2,21 +2,24 @@
 type: troubleshooting
 title: "Trace incorrect output"
 description: "Locate the first failing stage from input through layout to rendering."
-package_version: "1.0.3"
+package_version: "1.0.4"
 ---
 
 # Trace incorrect output
 
-1. **Empty or repeated report.** Inspect [data.rows](../data/binding.md) and `bands.details`. Empty rows take `noData`. A full-dataset table inside a detail band repeats per parent. For one copy use a once-only band.
-2. **Literal expression, null or stale value.** Check `text` versus `expression`, string quoting and actual parameter keys. Test [expression evaluation](../data/expressions.md) with the same row. For nested table values use [simple cell paths](../elements/table.md). Check [evaluation time](../data/timing.md) and group sort order for totals.
-3. **Missing child.** Log the resolved name and working directory. Check the resolver's `{ template }` wrapper, row array, left margin and [child band selection](../elements/subreports.md).
-4. **Unexpected page or overlap.** Compare usable width and remaining height with margins, header/footer reservations, spacing, band minima and stretched elements. Check [split policies](../layout/pagination.md), `positionType`, clipping, explicit breaks and a taller last footer.
-5. **Missing glyph or different metrics.** Compare [font IDs](../fonts/setup.md), face indices, variation settings and actual font bytes across layout and rendering. Inspect missing code points and whether text is embedded, referenced or outlined.
-6. **Missing image.** Check the [resolved image ID](../elements/images.md), bytes and decoder. Pass `doc.images` to a single-page backend. Redraw after pending Canvas images load.
-7. **Correct tree, incorrect output.** Compare [SVG and Canvas](../output/preview.md) to the same [PDF](../output/pdf.md) page. Reduce to one template, minimal rows, required assets and explicit options. Preserve the original exception and failing input.
-8. **Unexpected layout.** Run [preflight](../development/preflight.md) on the finished document. Use the physical page number and node path to locate the issue.
-9. **Missing worker output.** Check that the [worker module](../output/preview.md) is served from the bundled URL and that the bundler kept the message handler. Await the current render before starting another one.
+Find the first failing stage. Preserve the exception, minimal input, assets and options.
 
-## API reference
+| Symptom | Inspect | Action |
+| --- | --- | --- |
+| No details or repeated report | [Rows and bands](../data/binding.md) | `rows: []` selects noData. `rows: [{}]` runs details once. Put a full-dataset table in a once-only band. |
+| Literal text or `null` | [Expression](../data/expressions.md) | Check `text` vs `expression`, quoting, parameter keys and the actual row. |
+| Parent value repeated in child rows | [Table cells](../elements/table.md) | Check the installed build and `dataSourceExpression`. Use the [two-row test](../elements/table.md) for computed expressions. |
+| Wrong total | [Timing](../data/timing.md) | Check sort keys, group resets, increment condition and evaluation boundary. |
+| Missing child | [Resolver](../elements/subreports.md) | Log the evaluated name and working directory. Return `{ template }` and supply an array of rows. |
+| Extra page, overlap or clipping | [preflight](../development/preflight.md) | Locate the physical page and node path. Check available height, [splits](../layout/pagination.md), footer reservations, spacing and stretching. |
+| Wrong metrics or missing text | [Fonts](../fonts/setup.md) | Match IDs, face, variation and bytes between layout and rendering. Check glyphs and outlines. |
+| Missing image | [Resource resolution](../elements/images.md) | Inspect the resolved ID, bytes and decoder. Supply images for a single page and await painting. |
+| Worker never responds | [Viewer](../output/preview.md) | Inspect the served worker URL and bundled handler. Serialize requests per viewer. |
+| Correct tree but different output | [Inspect text](checks.md) | Compare [Canvas or SVG](../output/preview.md) and [PDF](../output/pdf.md) with identical assets. For pixel tests fix renderer, scale, DPR, size and background. |
 
-* [Public contracts for tsreport-core 1.0.3](../reference/index.md)
+For imported files isolate [editable import, retained paints and rebuilt drawing](../output/import.md). Compare page dimensions, image positions, clipping, masks and colors before changing output settings.

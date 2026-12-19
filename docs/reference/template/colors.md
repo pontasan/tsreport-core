@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "PDF color spaces and native shading"
-description: "Match the number of tint components to the colorants."
-package_version: "1.0.3"
+description: "Process, Separation and DeviceN color spaces and PDF functions."
+package_version: "1.0.4"
 ---
 
 # PDF color spaces and native shading
 
-Match the number of tint components to the colorants. Retain the alternate space and tint transform for previews. Use native shading dictionaries only when their function and coordinate domains are known.
+Match tint count to colorants. Retain alternate spaces and tint transforms for previews. Check function and coordinate domains before reusing native shading.
 
-[Usage guide](../../advanced/paint.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Check print colors, compositing and output profiles](../../advanced/paint.md)
 
 ## Type-only exports
 
@@ -177,8 +177,7 @@ interface PdfAxialRadialShadingDef {
 interface PdfNativeAxialRadialShadingDef {
   shadingType: 2 | 3;
   coords: [number, number, number, number] | [number, number, number, number, number, number];
-  /** Shading-pattern coordinates to element-local top-down coordinates. */
-  patternMatrix: [number, number, number, number, number, number];
+  patternMatrix: [number, number, number, number, number, number]; // Shading-pattern coordinates to element-local top-down coordinates.
   bbox?: [number, number, number, number];
   paintOperator: 'pattern' | 'sh';
 }
@@ -210,10 +209,8 @@ interface PdfNativeMeshShadingDef {
   functions?: PdfFunctionDef[];
   colorSpace: PdfShadingColorSpaceDef;
   data: Uint8Array;
-  /** Shading coordinates to element-local top-down coordinates. */
-  matrix: [number, number, number, number, number, number];
-  /** Background components in the retained color space. */
-  background?: number[];
+  matrix: [number, number, number, number, number, number]; // Shading coordinates to element-local top-down coordinates.
+  background?: number[]; // Background components in the retained color space.
   bbox?: [number, number, number, number];
   antiAlias?: boolean;
 }
@@ -226,8 +223,7 @@ interface PdfNativeMeshShadingDef {
 interface PdfNativeFunctionShadingDef {
   domain: [number, number, number, number];
   matrix: [number, number, number, number, number, number];
-  /** Shading-pattern coordinates to element-local top-down coordinates. */
-  patternMatrix: [number, number, number, number, number, number];
+  patternMatrix: [number, number, number, number, number, number]; // Shading-pattern coordinates to element-local top-down coordinates.
   functions: PdfFunctionDef[];
   colorSpace: PdfShadingColorSpaceDef;
   background?: number[];

@@ -1246,7 +1246,7 @@ const template = {
 | `hAlign` | `'left'` \| `'center'` \| `'right'` | | 图像在框内的水平放置（作用于 `retainShape` 的留白分配、`clip`/`realSize` 的裁取位置）。默认: `'left'` |
 | `vAlign` | `'top'` \| `'middle'` \| `'bottom'` | | 图像在框内的垂直放置。默认: `'top'` |
 | `onError` | `'error'` \| `'blank'` \| `'icon'` | | 图像源未定义、解析失败时的行为。`'error'`＝抛出异常／`'blank'`＝什么都不绘制／`'icon'`＝绘制灰色边框加 × 记号的占位图。默认: `'icon'` |
-| `lazy` | boolean | | 仅存在类型定义，当前的布局引擎、渲染器实现不引用（规范未记载） |
+| `lazy` | boolean | | 首次读取文档图像或页面内容时加载图像。 |
 | `rotation` | `0` \| `90` \| `180` \| `270` | | 图像的旋转角（度） |
 | `affineTransform` | [number, number, number, number, number, number] | | 用矩阵直接指定放置的替代手段。`[a, b, c, d, e, f]` 是把单位正方形（0〜1）的图像按 `x' = a·x + c·y + e、y' = b·x + d·y + f` 映射的变换，指定时不执行基于 `scaleMode`/`hAlign`/`vAlign`/`rotation` 的放置计算。主要供 PDF 导入保全原有放置 |
 | `opacity` | number | | 不透明度（0.0〜1.0） |
@@ -1928,7 +1928,7 @@ fonts.math = math
 | 形式 | 说明 |
 | --- | --- |
 | string | 表达式迷你语言。例: `'field.customer.name'`、`'field.price * field.quantity'`、`` '`Page ${PAGE_NUMBER} / ${TOTAL_PAGES}`' ``、`'field.amount > 0 ? "OK" : "NG"'` |
-| ExpressionCallback | TypeScript 函数 `(field, vars, param, report) => unknown`。`report`（ReportContext）持有 `PAGE_NUMBER`（当前页码・从 1 开始）、`COLUMN_NUMBER`（当前栏号・从 1 开始）、`REPORT_COUNT`（已处理记录数）、`TOTAL_PAGES`（总页数。在 evaluationTime=report 时定格）、`RETURN_VALUE`（类型定义上存在但当前实现始终为 undefined——子报表的返回值通过 `vars.*` 接收）、`format`（内置格式化函数）、`formatters`（模板注册的自定义格式化器） |
+| ExpressionCallback | TypeScript 函数 `(field, vars, param, report) => unknown`。`report`（ReportContext）持有 `PAGE_NUMBER`（当前页码・从 1 开始）、`COLUMN_NUMBER`（当前栏号・从 1 开始）、`REPORT_COUNT`（已处理记录数）、`TOTAL_PAGES`（总页数。在 evaluationTime=report 时定格）、`RETURN_VALUE`（由 `evaluateExpression` 的调用方提供。子报表返回值通过 `vars.*` 读取）、`format`（内置格式化函数）、`formatters`（模板注册的自定义格式化器） |
 
 **`BorderDef`**
 | 属性 | 类型・可设置的值 | 必需 | 说明 |
@@ -2182,8 +2182,7 @@ fonts.math = math
 | 属性 | 类型・可设置的值 | 必需 | 说明 |
 | --- | --- | --- | --- |
 | `condition` | Expression | ✓ | 套用条件。为真时以下列属性覆盖 |
-| `fontFamily` / `fontSize` / `bold` / `italic` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | 与 StyleDef 同名属性同型 |  | 条件成立时被覆盖的值（含义与 StyleDef 的各属性相同） |
-| `underline` / `strikethrough` / `vAlign` / `opacity` | 与 StyleDef 同名属性同型 |  | 类型定义上有声明，但当前实现不套用条件成立时的覆盖 |
+| `fontFamily` / `fontSize` / `bold` / `italic` / `underline` / `strikethrough` / `vAlign` / `opacity` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | 与 StyleDef 同名属性同型 |  | 条件成立时被覆盖的值（含义与 StyleDef 的各属性相同） |
 
 ### PDF 导入・高级 PDF 功能的类型
 

@@ -1246,7 +1246,7 @@ const template = {
 | `hAlign` | `'left'` \| `'center'` \| `'right'` | | 틀 안에서의 이미지의 수평 배치(`retainShape`의 여백 배치, `clip`/`realSize`의 잘라내기 위치에 작용). 기본: `'left'` |
 | `vAlign` | `'top'` \| `'middle'` \| `'bottom'` | | 틀 안에서의 이미지의 수직 배치. 기본: `'top'` |
 | `onError` | `'error'` \| `'blank'` \| `'icon'` | | 이미지 소스 미정의·해석 실패 시의 동작. `'error'`=예외를 스로우／`'blank'`=아무것도 그리지 않음／`'icon'`=회색 틀과 × 표시의 플레이스홀더를 그림. 기본: `'icon'` |
-| `lazy` | boolean | | 타입 정의만 존재하며 현행 레이아웃 엔진·렌더러 구현에서는 참조되지 않음(사양 미기재) |
+| `lazy` | boolean | | 문서 이미지나 페이지 내용에 처음 접근할 때 이미지를 불러옵니다. |
 | `rotation` | `0` \| `90` \| `180` \| `270` | | 이미지의 회전각(도) |
 | `affineTransform` | [number, number, number, number, number, number] | | 배치를 행렬로 직접 지정하는 대체 수단. `[a, b, c, d, e, f]`는 단위 정사각형(0〜1)의 이미지를 `x' = a·x + c·y + e, y' = b·x + d·y + f`로 옮기는 변환으로, 지정 시는 `scaleMode`/`hAlign`/`vAlign`/`rotation`에 의한 배치 계산을 하지 않음. 주로 PDF 가져오기가 원래의 배치를 보전하기 위해 사용 |
 | `opacity` | number | | 불투명도(0.0〜1.0) |
@@ -1928,7 +1928,7 @@ PDF를 연 사람이 입력할 수 있는 폼 필드를 배치합니다. `fieldT
 | 형식 | 설명 |
 | --- | --- |
 | string | 표현식 미니 언어. 예: `'field.customer.name'`, `'field.price * field.quantity'`, `` '`Page ${PAGE_NUMBER} / ${TOTAL_PAGES}`' ``, `'field.amount > 0 ? "OK" : "NG"'` |
-| ExpressionCallback | TypeScript 함수 `(field, vars, param, report) => unknown`. `report`(ReportContext)는 `PAGE_NUMBER`(현재 페이지 번호·1부터 시작), `COLUMN_NUMBER`(현재 칼럼 번호·1부터 시작), `REPORT_COUNT`(처리 완료 레코드 수), `TOTAL_PAGES`(총 페이지 수. evaluationTime=report에서 확정), `RETURN_VALUE`(타입 정의상은 존재하지만 현행 구현에서는 항상 undefined——서브리포트의 반환값은 `vars.*`로 받음), `format`(내장 포맷 함수), `formatters`(템플릿에 등록된 커스텀 포매터)를 가짐 |
+| ExpressionCallback | TypeScript 함수 `(field, vars, param, report) => unknown`. `report`(ReportContext)는 `PAGE_NUMBER`(현재 페이지 번호·1부터 시작), `COLUMN_NUMBER`(현재 칼럼 번호·1부터 시작), `REPORT_COUNT`(처리 완료 레코드 수), `TOTAL_PAGES`(총 페이지 수. evaluationTime=report에서 확정), `RETURN_VALUE`(`evaluateExpression` 호출자가 지정하는 값. 하위 보고서의 반환값은 `vars.*`에서 읽음), `format`(내장 포맷 함수), `formatters`(템플릿에 등록된 커스텀 포매터)를 가짐 |
 
 **`BorderDef`**
 | 프로퍼티 | 타입·설정 가능한 값 | 필수 | 설명 |
@@ -2182,8 +2182,7 @@ PDF를 연 사람이 입력할 수 있는 폼 필드를 배치합니다. `fieldT
 | 프로퍼티 | 타입·설정 가능한 값 | 필수 | 설명 |
 | --- | --- | --- | --- |
 | `condition` | Expression | ✓ | 적용 조건. 참일 때 아래의 프로퍼티로 덮어씀 |
-| `fontFamily` / `fontSize` / `bold` / `italic` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | StyleDef의 동명 프로퍼티와 동형 |  | 조건 성립 시에 덮어써지는 값(의미는 StyleDef의 각 프로퍼티와 동일) |
-| `underline` / `strikethrough` / `vAlign` / `opacity` | StyleDef의 동명 프로퍼티와 동형 |  | 타입 정의상은 선언되어 있지만, 현행 구현에서는 조건 성립 시의 덮어쓰기가 적용되지 않음 |
+| `fontFamily` / `fontSize` / `bold` / `italic` / `underline` / `strikethrough` / `vAlign` / `opacity` / `forecolor` / `backcolor` / `hAlign` / `openTypeScript` / `openTypeLanguage` / `openTypeFeatures` | StyleDef의 동명 프로퍼티와 동형 |  | 조건 성립 시에 덮어써지는 값(의미는 StyleDef의 각 프로퍼티와 동일) |
 
 ### PDF 가져오기·고급 PDF 기능의 타입
 

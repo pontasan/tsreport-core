@@ -2,12 +2,12 @@
 type: reference
 title: "Lines, shapes, frames and SVG"
 description: "Draw local vector geometry, clip a group or insert SVG markup."
-package_version: "1.0.3"
+package_version: "1.0.4"
 ---
 
 # Lines, shapes, frames and SVG
 
-Use [common box coordinates](../layout/placement.md). The following `ElementDef` uses frame-local coordinates.
+Place this `FrameDef` in `bands.details[0].elements[]` with band height 48, usable width at least 210 pt and `rows: [{}]`. The ellipse starts 16 pt from the band origin (frame x=10 plus local x=6). See [placement](../layout/placement.md).
 
 ```json
 {

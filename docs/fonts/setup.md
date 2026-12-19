@@ -2,12 +2,12 @@
 type: recipe
 title: "Load and register fonts"
 description: "Build the FontMap and renderer font record from the same binary data and check coverage."
-package_version: "1.0.3"
+package_version: "1.0.4"
 ---
 
 # Load and register fonts
 
-`Font.load(buffer, options?)` takes an `ArrayBuffer`. Use `Uint8Array.from(bytes).buffer` for a Node Buffer or a view into a larger allocation. Use `await response.arrayBuffer()` after checking HTTP success in browsers. Supported containers include TTF, OTF, TTC, OTC, WOFF, WOFF2 and EOT. `fontIndex` selects a collection face starting at zero.
+Use the returned `fontMap` in `createReport(template, data, { fontMap })` and `fonts` in `renderToPdf(doc, { fonts })`. `Font.load(buffer, options?)` takes an `ArrayBuffer`. Use `Uint8Array.from(bytes).buffer` for a Node Buffer or a view into a larger allocation. Use `await response.arrayBuffer()` after checking HTTP success in browsers. Supported containers include TTF, OTF, TTC, OTC, WOFF, WOFF2 and EOT. `fontIndex` selects a collection face starting at zero.
 
 ```ts
 import { Font, TextMeasurer, type FontMap } from 'tsreport-core'
@@ -22,7 +22,7 @@ export function registerFonts(bodyBytes: ArrayBuffer, boldBytes: ArrayBuffer) {
 }
 ```
 
-* Layout takes `Map<string, TextMeasurer>` via `createReport(template, data, { fontMap })`. PDF, SVG and Canvas take `Record<string, Font>` via `{ fonts }`. Register `default` and every `fontFamily`, table `fontId`, math font and TOC font. Use a distinct ID to select an exact weight or script face.
+* Layout needs `Map<string, TextMeasurer>`. PDF, SVG and Canvas accept `Record<string, Font>`. Register `default` and every `fontFamily`, table `fontId`, math font and TOC font. For the bold face above set `fontFamily: "heading"` on the style.
 * Inspect `checkGlyphCoverage(doc, fonts)` before [rendering](../output/pdf.md). Each issue has `page` (one-based), `fontId`, `text`, `missingChars` and `missingCodePoints`. This check visits text nodes and skips unregistered fonts. Check IDs separately using [tree inspection](../verify/checks.md).
 * PDF text defaults to `pdfFontMode: "embedded"`. Check `font.embeddingPermissions` and the font's license. `pdfFontMode: "reference"` depends on the viewing environment. `outlineText: true` produces paths and loses ordinary searchable text. These are element properties.
 * Load once per face. For variable fonts inspect `font.variationAxes` and use `variation: { wght: 700 }` on a style with that axis. `font.setVariation(...)` changes instance state. Avoid changing an instance shared by independent runs.

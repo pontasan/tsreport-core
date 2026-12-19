@@ -1,42 +1,40 @@
 ---
 type: reference
 title: "Canvas surfaces, cache and viewport"
-description: "Use CanvasBackend.renderPage for a laid-out page or PdfCanvasViewer for PDF bytes."
-package_version: "1.0.3"
+description: "CanvasBackend.renderPage, PdfCanvasViewer, renderPageToPng and CanvasRenderCache."
+package_version: "1.0.4"
 ---
 
 # Canvas surfaces, cache and viewport
 
-Use CanvasBackend.renderPage for a laid-out page or PdfCanvasViewer for PDF bytes. Import PdfCanvasViewer and renderPageToPng from tsreport-core/browser. Load tsreport-core/pdf-image-worker in a separate worker entry for the viewer. For synchronous renderPage, redraw when images are ready. Share a cache only with a reliable content revision.
+Await CanvasBackend.renderPage for a RenderPage or viewer.render for PDF bytes. The viewer requires a separate tsreport-core/pdf-image-worker entry. Supply renderCache with a stable page.cacheKey and updated page.revision.
 
-[Usage guide](../../output/preview.md) · [Import rules](../lookup.md)
+[`tsreport-core/browser`](../lookup.md) · [Preview PDF bytes or render Canvas, PNG and SVG](../../output/preview.md)
 
 ## Runtime exports
 
-### renderPageToPng
+### renderPageToPng (browser only)
 
 ```text
 // Produce a lossless, fixed-resolution browser preview for static delivery.
 function renderPageToPng(page: RenderPage, options?: Omit<CanvasBackendOptions, 'onImagesReady'>): Promise<Blob>;
 ```
 
-### PdfCanvasViewer
+### PdfCanvasViewer (browser only)
 
 ```text
 // Reuse the worker pool and the last complete frame across sequential page requests.
 class PdfCanvasViewer {
   constructor(createWorker: () => Worker, count?: number);
-  /** Draw a zero-based page. The input remains owned by the caller. */
-  render(bytes: Uint8Array, index: number, ctx: CanvasRenderingContext2D, scale?: number, dpr?: number): Promise<void>;
-  /** Release worker documents, the source buffer and cached pixels. */
-  close(): void;
+  render(bytes: Uint8Array, index: number, ctx: CanvasRenderingContext2D, scale?: number, dpr?: number): Promise<void>; // Draw a zero-based page. The input remains owned by the caller.
+  close(): void; // Release worker documents, the source buffer and cached pixels.
 }
 ```
 
 ### CanvasBackend
 
 ```text
-// Canvas 2D backend Pass a CanvasRenderingContext2D to the constructor. Only used in browser environments.
+// Pass a CanvasRenderingContext2D as ctx.
 class CanvasBackend implements RenderBackend {
   readonly directSinglePaintGroupOpacity = true;
   constructor(ctx: unknown, options?: CanvasBackendOptions);
@@ -44,7 +42,7 @@ class CanvasBackend implements RenderBackend {
   beginDocument(): void;
   endDocument(): void;
   beginPage(width: number, height: number, options?: {
-      transparencyGroup?: RenderPageTransparencyGroup;
+    transparencyGroup?: RenderPageTransparencyGroup;
   }): void;
   endPage(): void;
   beginContentGroup(node: RenderNode, index: number, page: RenderPage): boolean | void;
@@ -84,8 +82,7 @@ class CanvasBackend implements RenderBackend {
   drawImageData(x: number, y: number, width: number, height: number, data: Uint8Array, mimeType?: string): void;
   drawImageAffine(a: number, b: number, c: number, d: number, e: number, f: number, imageId: string, options?: ImageDrawOptions): void;
   drawImageDataAffine(a: number, b: number, c: number, d: number, e: number, f: number, data: Uint8Array, mimeType?: string): void;
-  /** Notifies the owner once after every raster image encountered by this pass has settled. */
-  rasterImageSettled(): void;
+  rasterImageSettled(): void; // Notifies the owner once after every raster image encountered by this pass has settled.
   setImages(images: Record<string, string | Uint8Array>): void;
 }
 ```
@@ -115,37 +112,31 @@ function clearCanvasImageCache(): void;
 
 ```text
 interface CanvasBackendOptions {
-  /** Scaling factor (default: 1.0) */
-  scale?: number;
-  /** Device pixel ratio (default: globalThis.devicePixelRatio ?? 1) */
-  devicePixelRatio?: number;
-  /** fontId → Font mapping (when specified, glyph outlines are drawn) */
-  fonts?: Record<string, Font>;
-  /** Image resources (imageId → base64/data URI string or binary) */
-  images?: Record<string, string | Uint8Array>;
-  /** Page background color (null for no background fill, default: '#FFFFFF') */
-  background?: string | null;
+  scale?: number; // Scaling factor (default: 1.0)
+  devicePixelRatio?: number; // Device pixel ratio (default: globalThis.devicePixelRatio ?? 1)
+  fonts?: Record<string, Font>; // fontId → Font mapping (when specified, glyph outlines are drawn)
+  images?: Record<string, string | Uint8Array>; // Image resources (imageId → base64/data URI string or binary)
+  background?: string | null; // Page background color (null for no background fill, default: '#FFFFFF')
   viewport?: {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
   };
   /** CMYK output profile used by overprint and separation preview. */
   printOutputProfile?: {
-      data: Uint8Array;
-      renderingIntent?: IccRenderingIntent;
+    data: Uint8Array;
+    renderingIntent?: IccRenderingIntent;
   };
   hinting?: boolean;
   onImagesReady?: () => void;
-  /** Explicit-revision cache shared across CanvasBackend instances. */
-  renderCache?: CanvasRenderCache;
+  renderCache?: CanvasRenderCache; // Explicit-revision cache shared across CanvasBackend instances.
 }
 ```
 
 ## Referenced definitions (no direct import)
 
-### CanvasLike
+### CanvasLike (local to CanvasRenderCache)
 
 ```text
 // Minimal offscreen canvas shape used for group compositing.
@@ -154,7 +145,7 @@ interface CanvasLike {
   height: number;
   getContext(id: '2d'): any;
   ownerDocument?: {
-      createElement(tag: string): any;
+    createElement(tag: string): any;
   };
 }
 ```

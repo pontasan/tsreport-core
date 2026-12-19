@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "Color glyph paint trees"
-description: "Inspect the glyph paint tree and clip box."
-package_version: "1.0.3"
+description: "PaintNode variants, ColorLine, ClipBox and palette entries."
+package_version: "1.0.4"
 ---
 
 # Color glyph paint trees
 
-Inspect the glyph paint tree and clip box. Resolve palette entries against the selected palette. Recurse by paint kind and preserve nested transforms, opacity and composition order.
+Start with font.getPaintTree(glyphId). Check for null, dispatch on type and resolve colors in the selected palette. Preserve clip bounds, transforms, opacity and layer order.
 
-[Usage guide](../../advanced/font-files.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [Inspect and convert font resources](../../advanced/font-files.md)
 
 ## Type-only exports
 
@@ -112,7 +112,7 @@ const enum ExtendMode {
 
 ## Referenced definitions (no direct import)
 
-### ColorLayer
+### ColorLayer (local to Font)
 
 ```text
 interface ColorLayer {
@@ -121,7 +121,7 @@ interface ColorLayer {
 }
 ```
 
-### PaintColrLayers
+### PaintColrLayers (local to PaintNode)
 
 ```text
 interface PaintColrLayers {
@@ -131,7 +131,7 @@ interface PaintColrLayers {
 }
 ```
 
-### PaintSolid
+### PaintSolid (local to PaintNode)
 
 ```text
 interface PaintSolid {
@@ -143,7 +143,7 @@ interface PaintSolid {
 }
 ```
 
-### PaintLinearGradient
+### PaintLinearGradient (local to PaintNode)
 
 ```text
 interface PaintLinearGradient {
@@ -160,7 +160,7 @@ interface PaintLinearGradient {
 }
 ```
 
-### PaintRadialGradient
+### PaintRadialGradient (local to PaintNode)
 
 ```text
 interface PaintRadialGradient {
@@ -177,7 +177,7 @@ interface PaintRadialGradient {
 }
 ```
 
-### PaintSweepGradient
+### PaintSweepGradient (local to PaintNode)
 
 ```text
 interface PaintSweepGradient {
@@ -192,7 +192,7 @@ interface PaintSweepGradient {
 }
 ```
 
-### PaintGlyph
+### PaintGlyph (local to PaintNode)
 
 ```text
 interface PaintGlyph {
@@ -203,7 +203,7 @@ interface PaintGlyph {
 }
 ```
 
-### PaintColrGlyph
+### PaintColrGlyph (local to PaintNode)
 
 ```text
 interface PaintColrGlyph {
@@ -213,7 +213,7 @@ interface PaintColrGlyph {
 }
 ```
 
-### PaintTransform
+### PaintTransform (local to PaintNode)
 
 ```text
 interface PaintTransform {
@@ -225,7 +225,7 @@ interface PaintTransform {
 }
 ```
 
-### PaintTranslate
+### PaintTranslate (local to PaintNode)
 
 ```text
 interface PaintTranslate {
@@ -238,7 +238,7 @@ interface PaintTranslate {
 }
 ```
 
-### PaintScale
+### PaintScale (local to PaintNode)
 
 ```text
 interface PaintScale {
@@ -251,7 +251,7 @@ interface PaintScale {
 }
 ```
 
-### PaintScaleAroundCenter
+### PaintScaleAroundCenter (local to PaintNode)
 
 ```text
 interface PaintScaleAroundCenter {
@@ -266,7 +266,7 @@ interface PaintScaleAroundCenter {
 }
 ```
 
-### PaintScaleUniform
+### PaintScaleUniform (local to PaintNode)
 
 ```text
 interface PaintScaleUniform {
@@ -278,7 +278,7 @@ interface PaintScaleUniform {
 }
 ```
 
-### PaintScaleUniformAroundCenter
+### PaintScaleUniformAroundCenter (local to PaintNode)
 
 ```text
 interface PaintScaleUniformAroundCenter {
@@ -292,7 +292,7 @@ interface PaintScaleUniformAroundCenter {
 }
 ```
 
-### PaintRotate
+### PaintRotate (local to PaintNode)
 
 ```text
 interface PaintRotate {
@@ -304,7 +304,7 @@ interface PaintRotate {
 }
 ```
 
-### PaintRotateAroundCenter
+### PaintRotateAroundCenter (local to PaintNode)
 
 ```text
 interface PaintRotateAroundCenter {
@@ -318,7 +318,7 @@ interface PaintRotateAroundCenter {
 }
 ```
 
-### PaintSkew
+### PaintSkew (local to PaintNode)
 
 ```text
 interface PaintSkew {
@@ -331,7 +331,7 @@ interface PaintSkew {
 }
 ```
 
-### PaintSkewAroundCenter
+### PaintSkewAroundCenter (local to PaintNode)
 
 ```text
 interface PaintSkewAroundCenter {
@@ -346,7 +346,7 @@ interface PaintSkewAroundCenter {
 }
 ```
 
-### PaintComposite
+### PaintComposite (local to PaintNode)
 
 ```text
 interface PaintComposite {

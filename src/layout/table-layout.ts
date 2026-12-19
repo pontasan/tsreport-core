@@ -14,8 +14,9 @@
  */
 
 import type { RenderNode, RenderGroup, RenderText } from '../types/render.js'
-import type { BorderDef, BorderSideDef, LineSpacingDef } from '../types/template.js'
+import type { BorderDef, BorderSideDef, Expression, LineSpacingDef, TableCellElementDef, TableRowElementDef } from '../types/template.js'
 import type { TextMeasurer } from '../measure/text-measurer.js'
+import { resolveMemberReference } from '../expression-language.js'
 import { layoutText } from './text-layout.js'
 import { lineStyleDash } from './decoration.js'
 
@@ -119,11 +120,40 @@ export interface TableCellDef extends TableCellStyleDef {
 
 // ─── Internal types ───
 
+type LayoutRow = TableRowDef | TableRowElementDef
+type LayoutCell = TableCellDef | TableCellElementDef
+interface LayoutTable {
+  columns: TableColumnDef[]
+  headerRows?: LayoutRow[]
+  detailRows?: LayoutRow[]
+  footerRows?: LayoutRow[]
+  border?: BorderDef
+}
+
+export interface ReportTableContext extends TableLayoutContext {
+  renderCellElements: (elements: unknown[], width: number, height: number, row?: Record<string, unknown>) => RenderNode[]
+  resolveCellExpression: (expression: Expression, row?: Record<string, unknown>) => string
+}
+
+type LayoutContext = TableLayoutContext | ReportTableContext
+
+function cellText(cell: LayoutCell, row: Record<string, unknown> | undefined, context?: LayoutContext): string {
+  const expression = cell.expression
+  if (!expression) return cell.text ?? ''
+  if (row && typeof expression === 'string') {
+    const match = /^field\.(\w+)$/.exec(expression)
+    if (match) return String(resolveMemberReference(row, match[1]!) ?? '')
+  }
+  if (context && 'resolveCellExpression' in context) return context.resolveCellExpression(expression, row)
+  if (typeof expression === 'string' && context?.resolveExpression) return context.resolveExpression(expression)
+  return cell.text ?? ''
+}
+
 /** Cell placement info (computed while building the occupancy map) */
 interface CellPlacement {
   resolvedText?: string
   measured?: ReturnType<typeof layoutText>
-  cell: TableCellDef
+  cell: LayoutCell
   column: TableColumnDef
   startCol: number
   cellWidth: number
@@ -161,7 +191,7 @@ type ResolvedTableCellStyle = {
 
 type BorderRole = 'top' | 'bottom' | 'left' | 'right'
 
-function resolveTableCellStyle(column: TableColumnDef, cell: TableCellDef): ResolvedTableCellStyle {
+function resolveTableCellStyle(column: TableColumnDef, cell: TableCellStyleDef): ResolvedTableCellStyle {
   const columnStyle = column.style
   return {
     hAlign: cell.hAlign ?? columnStyle?.hAlign,
@@ -288,6 +318,18 @@ export function layoutTable(
   rows?: Record<string, unknown>[],
   context?: TableLayoutContext,
 ): RenderGroup {
+  return layoutTableRows(table, x, y, width, rows, context)
+}
+
+export function layoutTableRows(
+  table: LayoutTable,
+  x: number,
+  y: number,
+  width: number,
+  rows?: Record<string, unknown>[],
+  context?: LayoutContext,
+  renderLimit: number | 'measure' = Infinity,
+): RenderGroup {
   const children: RenderNode[] = []
 
   // Precompute column X coordinates
@@ -299,7 +341,7 @@ export function layoutTable(
   }
 
   // ─── Flatten all rows ───
-  const flatRowDefs: TableRowDef[] = []
+  const flatRowDefs: LayoutRow[] = []
   const flatDataRows: Array<Record<string, unknown> | undefined> = []
 
   if (table.headerRows) {
@@ -463,6 +505,11 @@ export function layoutTable(
     }
   }
 
+  // Only committed rows may change repetition, register images or create anchors.
+  if (renderLimit === 'measure' || totalHeight > renderLimit) {
+    return { type: 'group', x, y, width, height: totalHeight, children }
+  }
+
   // ─── Render each row ───
   for (let rowIdx = 0; rowIdx < totalRows; rowIdx++) {
     const dataRow = flatDataRows[rowIdx]
@@ -497,28 +544,20 @@ export function layoutTable(
       }
 
       // Cell text
-      let text = p.resolvedText ?? cell.text ?? ''
-      if (p.resolvedText === undefined && cell.expression && dataRow) {
-        const match = cell.expression.match(/^field\.(\w+)$/)
-        if (match) {
-          const val = dataRow[match[1]!]
-          text = val != null ? String(val) : ''
-        } else if (context?.resolveExpression) {
-          text = context.resolveExpression(cell.expression)
-        }
-      } else if (p.resolvedText === undefined && cell.expression && context?.resolveExpression) {
-        text = context.resolveExpression(cell.expression)
-      }
+      const renderElements = cell.elements?.length && context?.renderCellElements
+      const text = renderElements ? '' : p.resolvedText ?? cellText(cell, dataRow, context)
 
       const target = hasCellOpacity ? cellChildren! : rowChildren
       const xOffset = hasCellOpacity ? 0 : cellX
 
       // Cell with child elements: render with renderCellElements
-      if (cell.elements && cell.elements.length > 0 && context?.renderCellElements) {
+      if (renderElements) {
         const pad = resolvedStyle.padding
         const contentW = p.cellWidth - pad * 2
         const contentH = p.cellHeight - pad * 2
-        const elemNodes = context.renderCellElements(cell.elements, contentW, contentH)
+        const elemNodes = 'resolveCellExpression' in context
+          ? context.renderCellElements(cell.elements!, contentW, contentH, dataRow)
+          : renderElements.call(context, cell.elements!, contentW, contentH)
         if (elemNodes.length > 0) {
           const clipGroup: RenderGroup = {
             type: 'group',
@@ -806,26 +845,17 @@ export function layoutTable(
  * on the last page.
  */
 export function layoutTablePaged(
-  table: TableDef,
+  table: LayoutTable,
   x: number,
   y: number,
   width: number,
   rows: Record<string, unknown>[],
-  context: TableLayoutContext,
+  context: LayoutContext,
   startDataRow: number,
   maxHeight: number,
 ): TableLayoutResult {
   const totalDataRows = rows.length
-  const headerHeight = computeRowsHeight(table.headerRows)
   const footerHeight = computeRowsHeight(table.footerRows)
-  const detailRowDefs = table.detailRows ?? []
-  const detailPerData = detailRowDefs.length || 1
-
-  // If the headers alone exceed maxHeight, render everything
-  if (headerHeight >= maxHeight) {
-    const group = layoutTable(table, x, y, width, rows.slice(startDataRow), context)
-    return { group, renderedDataRows: totalDataRows - startDataRow, complete: true }
-  }
 
   // Binary-search for the maximum number of rows that fit within maxHeight, adding one row at a time
   let lo = 0
@@ -833,7 +863,7 @@ export function layoutTablePaged(
 
   // Check whether all data fits
   const allRows = rows.slice(startDataRow)
-  const fullGroup = layoutTable(table, x, y, width, allRows, context)
+  const fullGroup = layoutTableRows(table, x, y, width, allRows, context, maxHeight)
   if (fullGroup.height <= maxHeight) {
     return { group: fullGroup, renderedDataRows: hi, complete: true }
   }
@@ -843,12 +873,12 @@ export function layoutTablePaged(
     const mid = (lo + hi + 1) >> 1
     const subRows = rows.slice(startDataRow, startDataRow + mid)
     // Layout without the footer (intermediate page)
-    const tableDef: TableDef = {
+    const tableDef: LayoutTable = {
       columns: table.columns,
       headerRows: table.headerRows,
       detailRows: table.detailRows,
     }
-    const testGroup = layoutTable(tableDef, x, y, width, subRows, context)
+    const testGroup = layoutTableRows(tableDef, x, y, width, subRows, context, 'measure')
     if (testGroup.height <= maxHeight) {
       lo = mid
     } else {
@@ -866,14 +896,14 @@ export function layoutTablePaged(
   if (isComplete && footerHeight > 0) {
     for (;;) {
       const testRows = rows.slice(startDataRow, startDataRow + fitCount)
-      const testDef: TableDef = {
+      const testDef: LayoutTable = {
         columns: table.columns,
         headerRows: table.headerRows,
         detailRows: table.detailRows,
         footerRows: table.footerRows,
         border: table.border,
       }
-      const testGroup = layoutTable(testDef, x, y, width, testRows, context)
+      const testGroup = layoutTableRows(testDef, x, y, width, testRows, context, 'measure')
       if (testGroup.height <= maxHeight || fitCount <= 1) break
       fitCount--
       isComplete = false
@@ -882,19 +912,19 @@ export function layoutTablePaged(
 
   // With footer on the last page, without footer otherwise
   const subRows = rows.slice(startDataRow, startDataRow + fitCount)
-  const pageDef: TableDef = {
+  const pageDef: LayoutTable = {
     columns: table.columns,
     headerRows: table.headerRows,
     detailRows: table.detailRows,
     footerRows: isComplete ? table.footerRows : undefined,
     border: table.border,
   }
-  const group = layoutTable(pageDef, x, y, width, subRows, context)
+  const group = layoutTableRows(pageDef, x, y, width, subRows, context)
 
   return { group, renderedDataRows: fitCount, complete: isComplete }
 }
 
-function computeRowsHeight(rows?: TableRowDef[]): number {
+function computeRowsHeight(rows?: LayoutRow[]): number {
   if (!rows) return 0
   let h = 0
   for (let i = 0; i < rows.length; i++) h += rows[i]!.height
@@ -909,7 +939,7 @@ function computeRowsHeight(rows?: TableRowDef[]): number {
 function measureCellRequiredHeight(
   p: CellPlacement,
   dataRow: Record<string, unknown> | undefined,
-  context: TableLayoutContext | undefined,
+  context: LayoutContext | undefined,
 ): number | null {
   const cell = p.cell
 
@@ -923,19 +953,7 @@ function measureCellRequiredHeight(
 
   const resolvedStyle = resolveTableCellStyle(p.column, cell)
 
-  let text = cell.text ?? ''
-  if (cell.expression && dataRow) {
-    const match = cell.expression.match(/^field\.(\w+)$/)
-    if (match) {
-      const val = dataRow[match[1]!]
-      text = val != null ? String(val) : ''
-    } else if (context?.resolveExpression) {
-      text = context.resolveExpression(cell.expression)
-    }
-  } else if (cell.expression && context?.resolveExpression) {
-    text = context.resolveExpression(cell.expression)
-  }
-
+  const text = cellText(cell, dataRow, context)
   if (context?.reuseMeasurements) p.resolvedText = text
   if (!text) return null
 

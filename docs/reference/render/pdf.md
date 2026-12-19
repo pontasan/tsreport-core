@@ -1,15 +1,15 @@
 ---
 type: reference
 title: "PDF backend and output settings"
-description: "Construct with a fonts record, render once and collect toUint8Array after the document ends."
-package_version: "1.0.3"
+description: "PdfBackendOptions, PDF resources, catalog and toUint8Array."
+package_version: "1.0.4"
 ---
 
 # PDF backend and output settings
 
-Construct with a fonts record, render once and collect toUint8Array after the document ends. Use the linked option definitions for per-page, document and profile settings.
+Create one PdfBackend per document with a fonts record. Call render(doc, backend) before backend.toUint8Array(). Use renderToPdf for a single call.
 
-[Usage guide](../../output/pdf.md) · [Import rules](../lookup.md)
+[`tsreport-core`](../lookup.md) · [PDF export and options](../../output/pdf.md)
 
 ## Runtime exports
 
@@ -66,8 +66,7 @@ class PdfBackend implements RenderBackend {
   endTaggedContent(): void;
   beginOptionalContent(group: RenderOptionalContent): void;
   endOptionalContent(): void;
-  /** Get the finished PDF binary */
-  toUint8Array(): Uint8Array;
+  toUint8Array(): Uint8Array; // Get the finished PDF binary
 }
 ```
 
@@ -77,75 +76,44 @@ class PdfBackend implements RenderBackend {
 
 ```text
 interface PdfBackendOptions {
-  /** fontId → Font mapping */
-  fonts: Record<string, Font>;
-  /** Requested PDF header version. PDF 2.0-only features raise this automatically. */
-  pdfVersion?: '1.4' | '1.5' | '1.6' | '1.7' | '2.0';
-  /** Encryption options (password protection) */
-  encryption?: PdfEncryptionOptions;
-  /** X.509 certificate encryption through the Adobe.PubSec security handler. */
-  publicKeyEncryption?: PdfPubSecEncryptionOptions;
+  fonts: Record<string, Font>; // fontId → Font mapping
+  pdfVersion?: '1.4' | '1.5' | '1.6' | '1.7' | '2.0'; // Requested PDF header version. PDF 2.0-only features raise this automatically.
+  encryption?: PdfEncryptionOptions; // Encryption options (password protection)
+  publicKeyEncryption?: PdfPubSecEncryptionOptions; // X.509 certificate encryption through the Adobe.PubSec security handler.
   /** Streams explicitly routed through the /Identity crypt filter. */
   identityCryptFilter?: {
-      metadata?: boolean;
-      embeddedFiles?: string[];
+    metadata?: boolean;
+    embeddedFiles?: string[];
   };
-  /** Image resources (imageId → base64/data URI string or binary) */
-  images?: Record<string, string | Uint8Array>;
-  /** Per-page PDF dictionaries consumed by this backend in page order. */
-  pageOptions?: readonly PdfPageOptions[];
-  /** Document metadata */
+  images?: Record<string, string | Uint8Array>; // Image resources (imageId → base64/data URI string or binary)
+  pageOptions?: readonly PdfPageOptions[]; // Per-page PDF dictionaries consumed by this backend in page order.
   metadata?: PdfMetadata;
   optionalContentProperties?: PdfOptionalContentPropertiesDef;
-  /** Catalog /PageMode. */
-  pageMode?: PdfPageMode;
-  /** Catalog /PageLayout. */
-  pageLayout?: PdfPageLayout;
-  /** Catalog /ViewerPreferences dictionary. */
-  viewerPreferences?: PdfViewerPreferences;
-  /** Remaining typed/lossless Catalog dictionaries. */
-  catalog?: PdfCatalogModel;
-  /** Catalog /OutputIntents. Owned automatically when PDF/A or PDF/X output is requested. */
-  outputIntents?: PdfOutputIntent[];
-  /** Catalog /PageLabels number tree. */
-  pageLabels?: PdfPageLabel[];
-  /** Compatibility page-range list, normalized to one child group below a root node. */
-  documentParts?: PdfDocumentPart[];
-  /** Arbitrarily deep PDF 2.0 document-part hierarchy. */
-  documentPartHierarchy?: PdfDocumentPartHierarchy;
-  /** Catalog /OpenAction destination. */
-  openAction?: PdfOpenAction;
-  /** Catalog /OpenAction action dictionary. Mutually exclusive with openAction. */
-  documentOpenAction?: PdfActionDef;
-  /** Catalog destination name tree entries. */
-  namedDestinations?: PdfNamedDestination[];
-  /** Additional Catalog /Names trees not owned by a dedicated option. */
-  nameTrees?: Record<string, PdfNameTreeEntry[]>;
-  /** Additional catalog number trees not owned by a dedicated option. */
-  numberTrees?: Record<string, PdfNumberTreeEntry[]>;
-  /** Catalog /Names /JavaScript action entries. */
-  javaScript?: PdfJavaScriptAction[];
-  /** Catalog /Names /EmbeddedFiles entries. */
-  embeddedFiles?: PdfEmbeddedFile[];
-  /** Catalog /Collection dictionary. */
-  collection?: PdfCollection;
-  /** Catalog /Threads article thread dictionaries. */
-  articleThreads?: PdfArticleThread[];
-  /** Page annotation dictionaries other than hyperlinks and AcroForm widgets. */
-  annotations?: PdfAnnotation[];
-  /** XML Forms Architecture data in the AcroForm /XFA entry (Annex K). */
-  xfa?: PdfXfa;
-  /** Non-annotation indirect objects connected to structure elements by OBJR. */
-  structureObjects?: PdfStructureObjectReference[];
-  /** PDF/A conformance level */
-  pdfaConformance?: PdfAConformance;
+  pageMode?: PdfPageMode; // Catalog /PageMode.
+  pageLayout?: PdfPageLayout; // Catalog /PageLayout.
+  viewerPreferences?: PdfViewerPreferences; // Catalog /ViewerPreferences dictionary.
+  catalog?: PdfCatalogModel; // Remaining typed/lossless Catalog dictionaries.
+  outputIntents?: PdfOutputIntent[]; // Catalog /OutputIntents. Owned automatically when PDF/A or PDF/X output is requested.
+  pageLabels?: PdfPageLabel[]; // Catalog /PageLabels number tree.
+  documentParts?: PdfDocumentPart[]; // Compatibility page-range list, normalized to one child group below a root node.
+  documentPartHierarchy?: PdfDocumentPartHierarchy; // Arbitrarily deep PDF 2.0 document-part hierarchy.
+  openAction?: PdfOpenAction; // Catalog /OpenAction destination.
+  documentOpenAction?: PdfActionDef; // Catalog /OpenAction action dictionary. Mutually exclusive with openAction.
+  namedDestinations?: PdfNamedDestination[]; // Catalog destination name tree entries.
+  nameTrees?: Record<string, PdfNameTreeEntry[]>; // Additional Catalog /Names trees not owned by a dedicated option.
+  numberTrees?: Record<string, PdfNumberTreeEntry[]>; // Additional catalog number trees not owned by a dedicated option.
+  javaScript?: PdfJavaScriptAction[]; // Catalog /Names /JavaScript action entries.
+  embeddedFiles?: PdfEmbeddedFile[]; // Catalog /Names /EmbeddedFiles entries.
+  collection?: PdfCollection; // Catalog /Collection dictionary.
+  articleThreads?: PdfArticleThread[]; // Catalog /Threads article thread dictionaries.
+  annotations?: PdfAnnotation[]; // Page annotation dictionaries other than hyperlinks and AcroForm widgets.
+  xfa?: PdfXfa; // XML Forms Architecture data in the AcroForm /XFA entry (Annex K).
+  structureObjects?: PdfStructureObjectReference[]; // Non-annotation indirect objects connected to structure elements by OBJR.
+  pdfaConformance?: PdfAConformance; // PDF/A conformance level
   pdfxConformance?: PdfXConformance;
-  /** PDF/X OutputIntent profile; the same profile drives all content conversion. */
-  pdfxOutputProfile?: PdfXOutputProfile;
-  /** Content color management: 'srgb-icc' wraps every RGB content color in an ICCBased sRGB color space (cs/scn) instead of DeviceRGB operators. */
-  colorProfile?: 'srgb-icc';
-  /** PNG/WebP/AVIF decoder implementation (default: pure TypeScript, PNG only) */
-  rasterImageDecoder?: RasterImageDecoder;
+  pdfxOutputProfile?: PdfXOutputProfile; // PDF/X OutputIntent profile; the same profile drives all content conversion.
+  colorProfile?: 'srgb-icc'; // Content color management: 'srgb-icc' wraps every RGB content color in an ICCBased sRGB color space (cs/scn) instead of DeviceRGB operators.
+  rasterImageDecoder?: RasterImageDecoder; // PNG/WebP/AVIF decoder implementation (default: pure TypeScript, PNG only)
   standardFonts?: Record<string, string>;
 }
 ```
