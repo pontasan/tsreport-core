@@ -2,7 +2,7 @@
 type: reference
 title: "Fit text in a box"
 description: "layoutText, TextLayoutOptions, truncation and renderTextToGroup."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Fit text in a box
@@ -10,6 +10,14 @@ package_version: "1.0.4"
 Use layoutText for measured lines and renderTextToGroup for a drawable node. Set maxWidth in pt. Account for padding when comparing measurements to the element box.
 
 [`tsreport-core`](../lookup.md) · [Measure, shape and subset text](../../fonts/measurement.md)
+
+## Tab fields
+
+Horizontal text and flow paragraphs use the same [tab stop definition](../template/text.md). Use a literal `\t` between fields. Each stop is in points from the start of the indented line. Set `alignment` to `left` (default), `center`, `right` or `decimal`. The first matching `alignOn` character starts at a decimal stop. It defaults to `.` and accepts one Unicode code point. Without a match the field ends at the stop. Flow keeps each inline atom, including ruby, intact.
+
+* Each tab chooses the closest position strictly ahead of the current line width. The first definition at a tied position wins. After the last explicit stop the next multiple of `tabStopWidth` applies (default 40 pt). Positions must be finite and nonnegative. The interval must be finite and positive.
+* Alignment uses only the part of the field on that line, ending at the next tab or line break. The field cannot start before the end of preceding content. Tabs remain fixed during justification. For measured results, add each segment's `x` to the line origin. Draw its `run` there.
+* Example for a quantity and a total in a 180 pt box. Use `text: "Qty\t9.50\t1,234"` with `tabStops: [{ position: 80, alignment: "decimal" }, { position: 180, alignment: "right" }]`. Set `alignOn: ","` in the first stop to align a decimal comma.
 
 ## Runtime exports
 
@@ -49,10 +57,7 @@ interface TextLayoutOptions {
   elementHeight?: number; // Element height (pt, used for vAlign/truncate calculations)
   direction?: 'ltr' | 'rtl' | 'auto';
   writingMode?: 'horizontal-tb' | 'vertical-rl' | 'vertical-lr';
-  tabStops?: {
-    position: number;
-    alignment?: 'left' | 'center' | 'right';
-  }[];
+  tabStops?: TabStopDef[];
   tabStopWidth?: number; // Default tab interval (pt). Defaults to 40pt when unspecified
   unicodeNormalization?: UnicodeNormalizationForm | 'none'; // Unicode normalization applied before layout. Defaults to NFC.
   devicePpem?: number; // Device pixels per em used to resolve OpenType Device adjustments in layout metrics.
@@ -154,10 +159,7 @@ interface TextContentElement {
   shrinkToFit?: boolean;
   minFontSize?: number;
   fitWidth?: boolean;
-  tabStops?: {
-    position: number;
-    alignment?: 'left' | 'center' | 'right';
-  }[];
+  tabStops?: TabStopDef[];
   tabStopWidth?: number;
   direction?: 'ltr' | 'rtl' | 'auto';
   openTypeScript?: string;

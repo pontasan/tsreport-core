@@ -1,16 +1,17 @@
 ---
 okf_version: "0.3"
 title: "tsreport-core AI manual"
-description: "Choose a 1.0.4 API by input, generate typed code and check the result."
+description: "Choose a 1.1.0 API by input, generate typed code and check the result."
 ---
 
-# tsreport-core 1.0.4
+# tsreport-core 1.1.0
 
 * [Version scope](development/api.md) - Check the installed version before choosing a feature.
 * [Select an API](start/choose.md) - Match the input and output. Check the [entry point](reference/lookup.md) before importing.
 * [Generate a report](start/index.md) - [Invoice](start/program.md) or [Node .report file](start/file.md) to PDF.
 * [Display PDF bytes](output/preview.md) - Browser worker, PdfCanvasViewer, Canvas, PNG and SVG.
 * [Import PDF bytes](output/import.md) - Editable elements, retained paints or a rebuilt page drawing.
+* [Read, render or convert CAD](reference/assets/dxf.md) - DXF <-> PDF/SVG/Canvas, Slide archives and [3D STEP](reference/assets/step.md).
 * [Verify output](verify/index.md) - Check text and totals, then [diagnose failures](verify/diagnosis.md).
 
 ## Template tasks

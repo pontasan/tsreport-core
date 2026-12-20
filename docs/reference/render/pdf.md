@@ -2,7 +2,7 @@
 type: reference
 title: "PDF backend and output settings"
 description: "PdfBackendOptions, PDF resources, catalog and toUint8Array."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # PDF backend and output settings

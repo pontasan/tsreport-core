@@ -9,7 +9,7 @@
 
 import { formContentDigest } from '../pdf/pdf-form-paint.js'
 import type {
-  ReportTemplate, DataSource, BandDef, ElementDef,
+  ReportTemplate, DataSource, BandDef, ElementDef, TabStopDef,
   StyleDef, VariableDef, GroupDef, Expression, ReportContext,
   HyperlinkDef, ImageDef, PathDef,
 } from '../types/template.js'
@@ -34,6 +34,7 @@ import { parseMathLaTeX } from '../math/math-parser.js'
 import { layoutMathFormula } from '../math/math-layout.js'
 import { layoutTableRows, layoutTablePaged, type ReportTableContext } from './table-layout.js'
 import { layoutCrosstab, layoutCrosstabPaged, type CrosstabDef, type CrosstabLayoutContext } from './crosstab-layout.js'
+import { placeImageRegion } from './image-region.js'
 import { ResourceResolver, type ReportResources } from './resource-resolver.js'
 import { appendBorderNodes, buildBackgroundRect, lineStyleDash } from './decoration.js'
 import { parseSvgPath } from '../svg/svg-path-parser.js'
@@ -3772,7 +3773,7 @@ export class LayoutEngine {
    */
   private renderTextContent(
     text: string,
-    elem: ElementDef & { hAlign?: string; vAlign?: string; lineSpacing?: any; letterSpacing?: number; tracking?: number; wordSpacing?: number; horizontalScale?: number; firstLineIndent?: number; leftIndent?: number; rightIndent?: number; padding?: any; stretchWithOverflow?: boolean; textTruncate?: string; shrinkToFit?: boolean; minFontSize?: number; fitWidth?: boolean; tabStops?: { position: number; alignment?: 'left' | 'center' | 'right' }[]; wrap?: boolean },
+    elem: ElementDef & { hAlign?: string; vAlign?: string; lineSpacing?: any; letterSpacing?: number; tracking?: number; wordSpacing?: number; horizontalScale?: number; firstLineIndent?: number; leftIndent?: number; rightIndent?: number; padding?: any; stretchWithOverflow?: boolean; textTruncate?: string; shrinkToFit?: boolean; minFontSize?: number; fitWidth?: boolean; tabStops?: TabStopDef[]; wrap?: boolean },
     style: ResolvedStyle,
     stretchWithOverflow: boolean,
   ): RenderNode {
@@ -4040,6 +4041,10 @@ export class LayoutEngine {
     const vAlign = elem.vAlign ?? 'top'
     const imgSize = scaleMode === 'fillFrame' ? null : resolver.getImageSize(imageId, sourceImageId)
 
+    if (elem.sourceRect !== undefined) {
+      return placeImageRegion(elem, elem.sourceRect, imgSize, { imageId, ...pdfImageFlags })
+    }
+
     if (elem.affineTransform !== undefined) {
       return {
         type: 'image',
@@ -4055,6 +4060,11 @@ export class LayoutEngine {
         overprintMode: elem.overprintMode,
         ...pdfImageFlags,
       }
+    }
+
+    if (scaleMode === 'cover' && (!imgSize || !Number.isFinite(imgSize.width) ||
+        !Number.isFinite(imgSize.height) || imgSize.width <= 0 || imgSize.height <= 0)) {
+      throw new RangeError('Cover requires positive intrinsic image dimensions: ' + sourceImageId)
     }
 
     // Image size unknown → same behavior as fillFrame
@@ -4087,14 +4097,25 @@ export class LayoutEngine {
         return { type: 'image', x: drawX, y: drawY, width: drawW, height: drawH, imageId, rotation: elem.rotation, opacity: elem.opacity, blendMode: elem.blendMode, overprintFill: elem.overprintFill, overprintMode: elem.overprintMode, ...pdfImageFlags }
       }
 
+      case 'cover':
       case 'clip':
       case 'realSize': {
+        let drawW = imgW
+        let drawH = imgH
+        if (scaleMode === 'cover') {
+          const rotated = elem.rotation === 90 || elem.rotation === 270
+          const w = rotated ? imgH : imgW
+          const h = rotated ? imgW : imgH
+          const scale = Math.max(elem.width / w, elem.height / h)
+          drawW = w * scale
+          drawH = h * scale
+        }
         let imgX = 0
         let imgY = 0
-        if (hAlign === 'center') imgX = (elem.width - imgW) / 2
-        else if (hAlign === 'right') imgX = elem.width - imgW
-        if (vAlign === 'middle') imgY = (elem.height - imgH) / 2
-        else if (vAlign === 'bottom') imgY = elem.height - imgH
+        if (hAlign === 'center') imgX = (elem.width - drawW) / 2
+        else if (hAlign === 'right') imgX = elem.width - drawW
+        if (vAlign === 'middle') imgY = (elem.height - drawH) / 2
+        else if (vAlign === 'bottom') imgY = elem.height - drawH
         return {
           type: 'group',
           x: elem.x,
@@ -4109,8 +4130,8 @@ export class LayoutEngine {
             type: 'image',
             x: imgX,
             y: imgY,
-            width: imgW,
-            height: imgH,
+            width: drawW,
+            height: drawH,
             imageId,
             rotation: elem.rotation,
             opacity: elem.opacity,
@@ -5873,7 +5894,7 @@ export interface TextContentElement {
   shrinkToFit?: boolean
   minFontSize?: number
   fitWidth?: boolean
-  tabStops?: { position: number; alignment?: 'left' | 'center' | 'right' }[]
+  tabStops?: TabStopDef[]
   tabStopWidth?: number
   direction?: 'ltr' | 'rtl' | 'auto'
   openTypeScript?: string
@@ -6079,7 +6100,7 @@ function renderTextToGroupAtVariation(
 
     // Generate one RenderText per segment when tab segments exist.
     if (line.segments) {
-      const lineBaseX = padLeft + fitAlignOffset + (line.x ?? (elem.leftIndent ?? 0))
+      const lineBaseX = padLeft + fitAlignOffset + (line.x ?? ((elem.leftIndent ?? 0) + (i === 0 ? elem.firstLineIndent ?? 0 : 0)))
       const lineBaseY = padTop + line.y
       for (let si = 0; si < line.segments.length; si++) {
         const seg = line.segments[si]!
@@ -6120,7 +6141,7 @@ function renderTextToGroupAtVariation(
 
     const textNode: RenderText = {
       type: 'text',
-      x: padLeft + fitAlignOffset + (line.x ?? (elem.leftIndent ?? 0)),
+      x: padLeft + fitAlignOffset + (line.x ?? ((elem.leftIndent ?? 0) + (i === 0 ? elem.firstLineIndent ?? 0 : 0))),
       y: padTop + line.y,
       text: line.text,
       actualText: result.lines.length === 1 ? elem.actualText : undefined,

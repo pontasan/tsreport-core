@@ -2,7 +2,7 @@
 type: recipe
 title: "Group records and print subtotals"
 description: "Use ordered groups and variable reset scopes to separate local and report totals."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Group records and print subtotals

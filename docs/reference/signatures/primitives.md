@@ -2,7 +2,7 @@
 type: reference
 title: "Digest, key and signature primitives"
 description: "Byte-level digest, key and signature functions."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Digest, key and signature primitives

@@ -2,7 +2,7 @@
 type: reference
 title: "Timestamps, certificates and validation evidence"
 description: "RFC 3161 tokens, evidence stores, certificate chains and revocation data."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Timestamps, certificates and validation evidence

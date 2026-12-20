@@ -2,7 +2,7 @@
 type: reference
 title: "U3D and PRC scenes and poster generation"
 description: "decodeU3dScene, decodePrcScene, scene bounds, measurements and posters."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # U3D and PRC scenes and poster generation

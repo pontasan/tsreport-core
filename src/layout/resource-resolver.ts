@@ -62,7 +62,7 @@ export interface ReportResources {
 
   /**
    * Hints for original image sizes (in pt equivalent).
-   * Speeds up retainShape / clip / realSize calculations.
+   * Speeds up retainShape / cover / clip / realSize calculations.
    */
   imageSizes?: Record<string, { width: number; height: number }>
 

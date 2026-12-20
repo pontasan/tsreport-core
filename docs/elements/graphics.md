@@ -2,7 +2,7 @@
 type: reference
 title: "Lines, shapes, frames and SVG"
 description: "Draw local vector geometry, clip a group or insert SVG markup."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Lines, shapes, frames and SVG

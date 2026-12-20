@@ -2,7 +2,7 @@
 type: reference
 title: "Positioned text and shaped runs"
 description: "RenderText, RenderGlyphRun, advances, offsets and clusters."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Positioned text and shaped runs

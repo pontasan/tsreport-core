@@ -6,6 +6,8 @@
  */
 
 import type { TextMeasurer, ShapedMeasurement } from '../measure/text-measurer.js'
+import type { TabStopDef } from '../types/template.js'
+import { TabLine } from './tab-stops.js'
 import type { RenderGlyphRun } from '../types/render.js'
 import { applyMergeGroupsToRun, buildGlyphRunFromShaped, shapeGlyphRun } from '../measure/glyph-run.js'
 import { applyAatJustification } from './aat-justification.js'
@@ -55,7 +57,7 @@ export interface TextLayoutOptions {
   /** Writing mode */
   writingMode?: 'horizontal-tb' | 'vertical-rl' | 'vertical-lr'
   /** Tab stop definitions */
-  tabStops?: { position: number; alignment?: 'left' | 'center' | 'right' }[]
+  tabStops?: TabStopDef[]
   /** Default tab interval (pt). Defaults to 40pt when unspecified */
   tabStopWidth?: number
   /** Unicode normalization applied before layout. Defaults to NFC. */
@@ -174,62 +176,14 @@ export function layoutText(
       continue
     }
 
-    const isFirstLine = allLines.length === 0
-    const indent = leftIndent + (isFirstLine ? firstLineIndent : 0)
-    const effectiveWidth = options.maxWidth - indent - rightIndent
-
-    if (effectiveWidth <= 0) {
+    const normal = options.maxWidth - leftIndent - rightIndent
+    const first = normal - (allLines.length ? 0 : firstLineIndent)
+    if (first <= 0) {
       allLines.push({ text: para, width: 0, y: 0 })
       continue
     }
-
-    const lines = breakLines(para, measurer, fontSize, effectiveWidth, letterSpacing, wordSpacing, horizontalScale, options.tabStops, options.tabStopWidth, options.devicePpem, shapeOptions)
-    for (let i = 0; i < lines.length; i++) {
-      // Add firstLineIndent only for the first line of the first paragraph
-      const lineIndent = leftIndent + ((allLines.length === 0 && i === 0) ? firstLineIndent : 0)
-      const lineEffectiveWidth = options.maxWidth - lineIndent - rightIndent
-
-      // No recomputation needed for the line's extra indent (breakLines already used the effective width)
-      // However, lines after the first use only leftIndent, so re-breaking may be needed
-      // → breakLines splits the whole paragraph with effectiveWidth, but
-      //   when firstLineIndent is set, only the first line is narrower
-      // Simplification: process each line independently
-
-      allLines.push(lines[i]!)
-    }
-  }
-
-  // firstLineIndent support: re-break when only the first line has a different width
-  if (firstLineIndent !== 0) {
-    const rebuiltLines: LayoutLine[] = []
-    let remainingText = text
-
-    for (const para of splitParagraphs(text)) {
-      if (para === '') {
-        rebuiltLines.push({ text: '', width: 0, y: 0 })
-        continue
-      }
-
-      const isFirstLine = rebuiltLines.length === 0
-      const firstWidth = options.maxWidth - leftIndent - rightIndent - (isFirstLine ? firstLineIndent : 0)
-      const normalWidth = options.maxWidth - leftIndent - rightIndent
-
-      const lines = breakLinesWithVaryingWidth(
-        para, measurer, fontSize,
-        isFirstLine ? firstWidth : normalWidth,
-        normalWidth,
-        letterSpacing, wordSpacing, horizontalScale,
-        isFirstLine,
-        options.tabStops,
-        options.tabStopWidth,
-        options.devicePpem,
-        shapeOptions,
-      )
-      rebuiltLines.push(...lines)
-    }
-
-    allLines.length = 0
-    allLines.push(...rebuiltLines)
+    const lines = breakLines(para, measurer, fontSize, first, normal, letterSpacing, wordSpacing, horizontalScale, options, shapeOptions)
+    for (const line of lines) allLines.push(line)
   }
 
   // Height calculation and Y coordinate assignment
@@ -257,9 +211,32 @@ export function layoutText(
         if (resultLines.length > 0) {
           const lastLine = resultLines[resultLines.length - 1]!
           const ellipsis = '...'
-          const effectiveWidth = options.maxWidth - (options.leftIndent ?? 0) - (options.rightIndent ?? 0)
+          const effectiveWidth = options.maxWidth - leftIndent - rightIndent - (resultLines.length === 1 ? firstLineIndent : 0)
           const wordBoundary = options.textTruncate === 'ellipsisWord'
 
+          if (lastLine.segments) {
+            const chars = [...lastLine.text]
+            const boundaries = buildGraphemeBoundaryFlags(chars)
+            const candidate = (n: number) => breakLines(
+              chars.slice(0, n).join('') + ellipsis, measurer, fontSize, Infinity, Infinity,
+              letterSpacing, wordSpacing, horizontalScale, options, shapeOptions,
+            )[0]!
+            let lo = 0, hi = chars.length
+            while (lo < hi) {
+              const mid = Math.ceil((lo + hi) / 2)
+              if (candidate(mid).width <= effectiveWidth) lo = mid
+              else hi = mid - 1
+            }
+            if (wordBoundary && lo < chars.length) {
+              const space = chars.lastIndexOf(' ', lo)
+              if (space > 0) lo = space
+            }
+            while (lo > 0 && boundaries[lo] !== 1) lo--
+            const truncatedLine = candidate(lo)
+            truncatedLine.y = lastLine.y
+            resultLines[resultLines.length - 1] = truncatedLine
+            break
+          }
           // If text + ellipsis fits within the width, append it as-is
           const textWithEllipsis = lastLine.text + ellipsis
           const totalWidth = measureText(textWithEllipsis, measurer, fontSize, letterSpacing, wordSpacing, horizontalScale, shapeOptions)
@@ -1102,292 +1079,76 @@ function inferJstfScriptTag(text: string): string | null {
 
 // ─── Line breaking ───
 
-/**
- * Scans text character by character and breaks it into lines.
- */
-/** Default tab interval (per common report behavior: 40pt) */
-const DEFAULT_TAB_INTERVAL = 40
-
+/** Scan shaped advances once per candidate line. Revisit only its unplaced suffix. */
 function breakLines(
-  text: string,
-  measurer: TextMeasurer,
-  fontSize: number,
-  maxWidth: number,
-  letterSpacing: number,
-  wordSpacing: number,
-  horizontalScale: number,
-  tabStops?: { position: number; alignment?: 'left' | 'center' | 'right' }[],
-  tabStopWidth?: number,
-  devicePpem?: number,
-  shapeOptions?: LayoutShapeOptions,
+  text: string, measurer: TextMeasurer, fontSize: number,
+  firstWidth: number, normalWidth: number,
+  letterSpacing: number, wordSpacing: number, horizontalScale: number,
+  options: TextLayoutOptions, shapeOptions: LayoutShapeOptions | undefined,
 ): LayoutLine[] {
-  if (text === '') return [{ text: '', width: 0, y: 0 }]
-
   const chars = [...text]
-  const graphemeBoundaries = buildGraphemeBoundaryFlags(chars)
-  const ms = measurer.measureShaped(text, fontSize, false, letterSpacing, devicePpem, shapeOptions)
-  const advances = ms.advances
-
+  const boundaries = buildGraphemeBoundaryFlags(chars)
+  const ms = measurer.measureShaped(text, fontSize, false, letterSpacing, options.devicePpem, shapeOptions)
+  const tabbed = text.includes('\t')
+  const advance = (i: number) => scaledAdvance(ms.advances[i]!, letterSpacing, chars[i] === ' ' ? wordSpacing : 0, horizontalScale)
+  const run = (start: number, end: number) =>
+    sliceLineRun(ms, measurer, fontSize, chars, start, end, letterSpacing, wordSpacing, horizontalScale)
   const lines: LayoutLine[] = []
-  let lineStart = 0
-  let lineWidth = 0
-  let lastBreakPos = -1
-  let widthAtLastBreak = 0
-
-  for (let i = 0; i < chars.length; i++) {
-    let charWidth: number
-    if (chars[i] === '\t') {
-      charWidth = resolveTabWidth(lineWidth, tabStops, tabStopWidth)
-    } else {
-      charWidth = scaledAdvance(advances[i]!, letterSpacing, chars[i] === ' ' ? wordSpacing : 0, horizontalScale)
+  for (let start = 0; start < chars.length;) {
+    const limit = start === 0 ? firstWidth : normalWidth
+    const tabs = tabbed ? new TabLine(options.tabStops, options.tabStopWidth) : undefined
+    let width = 0, lastBreak = start, atBreak = 0, end = start
+    for (let i = start; i < chars.length; i++) {
+      const ch = chars[i]!
+      let next: number
+      if (tabs) {
+        if (ch === '\t') tabs.tab()
+        else tabs.add(ch, advance(i))
+        next = tabs.width
+      } else next = width + advance(i)
+      if (next > limit && i > start && (lastBreak > start || boundaries[i] === 1)) {
+        if (lastBreak > start) {
+          end = lastBreak
+          width = atBreak
+        }
+        break
+      }
+      width = next
+      end = i + 1
+      if (boundaries[end] === 1 && canBreakAt(chars, end)) {
+        lastBreak = end
+        atBreak = width
+      }
     }
-
-    if (lineWidth + charWidth > maxWidth && i > lineStart && (lastBreakPos > lineStart || graphemeBoundaries[i] === 1)) {
-      // Exceeded the line width
-      if (lastBreakPos > lineStart) {
-        // Break at the last break opportunity
-        const lineText = chars.slice(lineStart, lastBreakPos).join('')
-        const line: LayoutLine = { text: lineText, width: widthAtLastBreak, y: 0 }
-        const segs = buildTabSegments(chars, advances, lineStart, lastBreakPos, letterSpacing, wordSpacing, horizontalScale, tabStops, tabStopWidth, ms, measurer, fontSize)
-        if (segs) line.segments = segs
-        else {
-          line.run = sliceLineRun(ms, measurer, fontSize, chars, lineStart, lastBreakPos, letterSpacing, wordSpacing, horizontalScale)
-          applyHorizontalOpticalBoundsToRun(line.run, measurer, fontSize, horizontalScale)
+    const line: LayoutLine = { text: chars.slice(start, end).join(''), width, y: 0 }
+    if (line.text.includes('\t')) {
+      // Rebuild the fields at the chosen break, excluding any lookahead.
+      const layout = new TabLine(options.tabStops, options.tabStopWidth)
+      line.segments = []
+      let from = start
+      for (let j = start; j <= end; j++) {
+        if (j < end && chars[j] !== '\t') {
+          layout.add(chars[j]!, advance(j))
+          continue
         }
-        lines.push(line)
-        lineStart = lastBreakPos
-        // Skip leading spaces
-        while (lineStart < chars.length && chars[lineStart] === ' ') {
-          lineStart++
-        }
-        // Recompute the width of the new line
-        lineWidth = 0
-        for (let j = lineStart; j <= i; j++) {
-          if (j < chars.length) {
-            lineWidth += scaledAdvance(advances[j]!, letterSpacing, chars[j] === ' ' ? wordSpacing : 0, horizontalScale)
-          }
-        }
-        lastBreakPos = -1
-        widthAtLastBreak = 0
-      } else {
-        // No break opportunity → force a break at character level
-        const lineText = chars.slice(lineStart, i).join('')
-        const fline: LayoutLine = { text: lineText, width: lineWidth, y: 0 }
-        const fsegs = buildTabSegments(chars, advances, lineStart, i, letterSpacing, wordSpacing, horizontalScale, tabStops, tabStopWidth, ms, measurer, fontSize)
-        if (fsegs) fline.segments = fsegs
-        else {
-          fline.run = sliceLineRun(ms, measurer, fontSize, chars, lineStart, i, letterSpacing, wordSpacing, horizontalScale)
-          applyHorizontalOpticalBoundsToRun(fline.run, measurer, fontSize, horizontalScale)
-        }
-        lines.push(fline)
-        lineStart = i
-        lineWidth = charWidth
-        lastBreakPos = -1
-        widthAtLastBreak = 0
+        const part = chars.slice(from, j).join('')
+        line.segments.push(part ? { text: part, x: layout.start, run: run(from, j) } : { text: '', x: layout.start })
+        if (j < end) layout.tab()
+        from = j + 1
       }
     } else {
-      lineWidth += charWidth
+      line.run = run(start, end)
+      applyHorizontalOpticalBoundsToRun(line.run, measurer, fontSize, horizontalScale)
     }
-
-    // Check for a break opportunity
-    if (graphemeBoundaries[i + 1] === 1 && canBreakAt(chars, i + 1)) {
-      lastBreakPos = i + 1
-      widthAtLastBreak = lineWidth
-    }
+    lines.push(line)
+    start = end
+    if (end === lastBreak) while (chars[start] === ' ') start++
   }
-
-  // Last line
-  if (lineStart < chars.length) {
-    const lineText = chars.slice(lineStart).join('')
-    const lastLine: LayoutLine = { text: lineText, width: lineWidth, y: 0 }
-    const lsegs = buildTabSegments(chars, advances, lineStart, chars.length, letterSpacing, wordSpacing, horizontalScale, tabStops, tabStopWidth, ms, measurer, fontSize)
-    if (lsegs) lastLine.segments = lsegs
-    else {
-      lastLine.run = sliceLineRun(ms, measurer, fontSize, chars, lineStart, chars.length, letterSpacing, wordSpacing, horizontalScale)
-      applyHorizontalOpticalBoundsToRun(lastLine.run, measurer, fontSize, horizontalScale)
-    }
-    lines.push(lastLine)
-  }
-
-  return lines
-}
-
-/**
- * Line breaking where the first line has a different width from subsequent lines
- * Used for firstLineIndent support
- */
-function breakLinesWithVaryingWidth(
-  text: string,
-  measurer: TextMeasurer,
-  fontSize: number,
-  firstLineWidth: number,
-  normalWidth: number,
-  letterSpacing: number,
-  wordSpacing: number,
-  horizontalScale: number,
-  isFirstParagraphLine: boolean,
-  tabStops?: { position: number; alignment?: 'left' | 'center' | 'right' }[],
-  tabStopWidth?: number,
-  devicePpem?: number,
-  shapeOptions?: LayoutShapeOptions,
-): LayoutLine[] {
-  if (text === '') return [{ text: '', width: 0, y: 0 }]
-
-  const chars = [...text]
-  const graphemeBoundaries = buildGraphemeBoundaryFlags(chars)
-  const ms = measurer.measureShaped(text, fontSize, false, letterSpacing, devicePpem, shapeOptions)
-  const advances = ms.advances
-
-  const lines: LayoutLine[] = []
-  let lineStart = 0
-  let lineWidth = 0
-  let lastBreakPos = -1
-  let widthAtLastBreak = 0
-  let isFirstLine = true
-
-  for (let i = 0; i < chars.length; i++) {
-    let charWidth: number
-    if (chars[i] === '\t') {
-      charWidth = resolveTabWidth(lineWidth, tabStops, tabStopWidth)
-    } else {
-      charWidth = scaledAdvance(advances[i]!, letterSpacing, chars[i] === ' ' ? wordSpacing : 0, horizontalScale)
-    }
-    const currentMaxWidth = (isFirstLine && isFirstParagraphLine) ? firstLineWidth : normalWidth
-
-    if (lineWidth + charWidth > currentMaxWidth && i > lineStart && (lastBreakPos > lineStart || graphemeBoundaries[i] === 1)) {
-      if (lastBreakPos > lineStart) {
-        const lineText = chars.slice(lineStart, lastBreakPos).join('')
-        const vline: LayoutLine = { text: lineText, width: widthAtLastBreak, y: 0 }
-        const vsegs = buildTabSegments(chars, advances, lineStart, lastBreakPos, letterSpacing, wordSpacing, horizontalScale, tabStops, tabStopWidth, ms, measurer, fontSize)
-        if (vsegs) vline.segments = vsegs
-        else {
-          vline.run = sliceLineRun(ms, measurer, fontSize, chars, lineStart, lastBreakPos, letterSpacing, wordSpacing, horizontalScale)
-          applyHorizontalOpticalBoundsToRun(vline.run, measurer, fontSize, horizontalScale)
-        }
-        lines.push(vline)
-        lineStart = lastBreakPos
-        while (lineStart < chars.length && chars[lineStart] === ' ') {
-          lineStart++
-        }
-        lineWidth = 0
-        for (let j = lineStart; j <= i; j++) {
-          if (j < chars.length) {
-            lineWidth += scaledAdvance(advances[j]!, letterSpacing, chars[j] === ' ' ? wordSpacing : 0, horizontalScale)
-          }
-        }
-        lastBreakPos = -1
-        widthAtLastBreak = 0
-      } else {
-        const lineText = chars.slice(lineStart, i).join('')
-        const vfline: LayoutLine = { text: lineText, width: lineWidth, y: 0 }
-        const vfsegs = buildTabSegments(chars, advances, lineStart, i, letterSpacing, wordSpacing, horizontalScale, tabStops, tabStopWidth, ms, measurer, fontSize)
-        if (vfsegs) vfline.segments = vfsegs
-        else {
-          vfline.run = sliceLineRun(ms, measurer, fontSize, chars, lineStart, i, letterSpacing, wordSpacing, horizontalScale)
-          applyHorizontalOpticalBoundsToRun(vfline.run, measurer, fontSize, horizontalScale)
-        }
-        lines.push(vfline)
-        lineStart = i
-        lineWidth = charWidth
-        lastBreakPos = -1
-        widthAtLastBreak = 0
-      }
-      isFirstLine = false
-    } else {
-      lineWidth += charWidth
-    }
-
-    if (graphemeBoundaries[i + 1] === 1 && canBreakAt(chars, i + 1)) {
-      lastBreakPos = i + 1
-      widthAtLastBreak = lineWidth
-    }
-  }
-
-  if (lineStart < chars.length) {
-    const lineText = chars.slice(lineStart).join('')
-    const vlastLine: LayoutLine = { text: lineText, width: lineWidth, y: 0 }
-    const vlsegs = buildTabSegments(chars, advances, lineStart, chars.length, letterSpacing, wordSpacing, horizontalScale, tabStops, tabStopWidth, ms, measurer, fontSize)
-    if (vlsegs) vlastLine.segments = vlsegs
-    else {
-      vlastLine.run = sliceLineRun(ms, measurer, fontSize, chars, lineStart, chars.length, letterSpacing, wordSpacing, horizontalScale)
-      applyHorizontalOpticalBoundsToRun(vlastLine.run, measurer, fontSize, horizontalScale)
-    }
-    lines.push(vlastLine)
-  }
-
   return lines
 }
 
 // ─── Helpers ───
 
-/**
- * Computes the width from the current line width to the tab stop position.
- * When tabStops is defined: find the smallest position greater than lineWidth.
- * When tabStops is undefined: use tabStopWidth or DEFAULT_TAB_INTERVAL (40pt) intervals.
- */
-function resolveTabWidth(
-  lineWidth: number,
-  tabStops?: { position: number; alignment?: 'left' | 'center' | 'right' }[],
-  tabStopWidth?: number,
-): number {
-  if (tabStops && tabStops.length > 0) {
-    for (let i = 0; i < tabStops.length; i++) {
-      if (tabStops[i]!.position > lineWidth) {
-        return tabStops[i]!.position - lineWidth
-      }
-    }
-    // Past all tab stops → use the default interval
-  }
-  const interval = tabStopWidth ?? DEFAULT_TAB_INTERVAL
-  const nextTab = Math.ceil((lineWidth + 1) / interval) * interval
-  return nextTab - lineWidth
-}
-
-/**
- * Builds segment information for a line containing tabs.
- * Returns undefined if the line has no tabs.
- */
-function buildTabSegments(
-  chars: string[],
-  advances: Float64Array,
-  start: number,
-  end: number,
-  letterSpacing: number,
-  wordSpacing: number,
-  horizontalScale: number,
-  tabStops: { position: number; alignment?: 'left' | 'center' | 'right' }[] | undefined,
-  tabStopWidth: number | undefined,
-  ms: ShapedMeasurement,
-  measurer: TextMeasurer,
-  fontSize: number,
-): { text: string; x: number; run?: RenderGlyphRun }[] | undefined {
-  let hasTab = false
-  for (let j = start; j < end; j++) {
-    if (chars[j] === '\t') { hasTab = true; break }
-  }
-  if (!hasTab) return undefined
-
-  const segs: { text: string; x: number; run?: RenderGlyphRun }[] = []
-  let w = 0
-  let segStart = start
-  let segX = 0
-  for (let j = start; j < end; j++) {
-    if (chars[j] === '\t') {
-      const seg: { text: string; x: number; run?: RenderGlyphRun } = { text: chars.slice(segStart, j).join(''), x: segX }
-      if (j > segStart) seg.run = sliceLineRun(ms, measurer, fontSize, chars, segStart, j, letterSpacing, wordSpacing, horizontalScale)
-      segs.push(seg)
-      w += resolveTabWidth(w, tabStops, tabStopWidth)
-      segX = w
-      segStart = j + 1
-    } else {
-      w += scaledAdvance(advances[j]!, letterSpacing, chars[j] === ' ' ? wordSpacing : 0, horizontalScale)
-    }
-  }
-  const lastSeg: { text: string; x: number; run?: RenderGlyphRun } = { text: chars.slice(segStart, end).join(''), x: segX }
-  if (end > segStart) lastSeg.run = sliceLineRun(ms, measurer, fontSize, chars, segStart, end, letterSpacing, wordSpacing, horizontalScale)
-  segs.push(lastSeg)
-  return segs
-}
 
 /**
  * Measures text width (including letterSpacing/wordSpacing)

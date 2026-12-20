@@ -2,7 +2,7 @@
 type: reference
 title: "Media and 3D annotations"
 description: "Movie, sound, screen, 3D and rich media annotation data."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Media and 3D annotations

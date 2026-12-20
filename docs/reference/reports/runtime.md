@@ -2,7 +2,7 @@
 type: reference
 title: "Node runtime integration"
 description: "NodeRuntimeBridge and installNodeRuntime."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Node runtime integration

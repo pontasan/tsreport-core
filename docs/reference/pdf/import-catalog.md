@@ -2,7 +2,7 @@
 type: reference
 title: "Imported catalog and document metadata"
 description: "PdfImporter results for outlines, metadata, collections, names and actions."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Imported catalog and document metadata

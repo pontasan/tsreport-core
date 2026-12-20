@@ -2,7 +2,7 @@
 type: reference
 title: "PDF signatures and policy"
 description: "signPdf, verifyPdfSignatures and preparePdfDocumentTimestamp."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # PDF signatures and policy

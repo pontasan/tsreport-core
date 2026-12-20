@@ -2,7 +2,7 @@
 type: reference
 title: "Lay out tables and crosstabs directly"
 description: "layoutTable, TableDef, TableLayoutContext, layoutCrosstab and CrosstabDef."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Lay out tables and crosstabs directly

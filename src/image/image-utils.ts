@@ -1,3 +1,5 @@
+import { getDxfIntrinsicSize } from '../dxf/render.js'
+
 /**
  * Image utilities
  *
@@ -5,7 +7,7 @@
  */
 
 /** Image format */
-export type ImageFormat = 'jpeg' | 'png' | 'svg' | 'webp' | 'avif' | 'jpx' | 'jbig2' | 'unknown'
+export type ImageFormat = 'jpeg' | 'png' | 'svg' | 'dxf' | 'webp' | 'avif' | 'jpx' | 'jbig2' | 'unknown'
 
 /**
  * Detect the image format from the binary data's magic bytes
@@ -32,6 +34,9 @@ export function detectImageFormat(data: Uint8Array): ImageFormat {
 
   // SVG: XML header or <svg
   if (isSvgData(data)) return 'svg'
+
+  // DXF: Binary DXF sentinel or ASCII DXF group-code pairs
+  if (isDxfData(data)) return 'dxf'
 
   return 'unknown'
 }
@@ -90,6 +95,91 @@ function isSvgData(data: Uint8Array): boolean {
   return false
 }
 
+const BINARY_DXF_MAGIC = 'AutoCAD Binary DXF'
+const DXF_TOP_LEVEL_RECORDS = new Set([
+  'SECTION', 'EOF',
+  'LINE', 'POINT', 'CIRCLE', 'ARC', 'ELLIPSE', 'SPLINE', 'HELIX',
+  'LWPOLYLINE', 'POLYLINE', 'TEXT', 'MTEXT', 'INSERT', 'HATCH', 'MPOLYGON',
+  'SOLID', 'TRACE', '3DFACE', '3DLINE', 'DIMENSION', 'LEADER', 'MLEADER',
+  'MULTILEADER', 'TOLERANCE', 'MLINE', 'MESH', '3DSOLID', 'REGION', 'BODY',
+  'IMAGE', 'WIPEOUT', 'ACAD_TABLE', 'TABLE', 'VIEWPORT', 'RAY', 'XLINE',
+])
+
+/**
+ * Check whether the binary data is a Binary or ASCII AutoCAD DXF drawing.
+ */
+function isDxfData(data: Uint8Array): boolean {
+  let pos = 0
+  if (data.length >= 3 && data[0] === 0xEF && data[1] === 0xBB && data[2] === 0xBF) {
+    pos = 3
+  }
+  // Binary DXF sentinel: "AutoCAD Binary DXF\r\n\x1a\0" (or "\n\x1a\0")
+  if (data.length - pos >= 21) {
+    let match = true
+    for (let i = 0; i < BINARY_DXF_MAGIC.length; i++) {
+      if (data[pos + i] !== BINARY_DXF_MAGIC.charCodeAt(i)) {
+        match = false
+        break
+      }
+    }
+    if (match) {
+      const after = pos + BINARY_DXF_MAGIC.length
+      if (data[after] === 0x0D && data[after + 1] === 0x0A && data[after + 2] === 0x1A && data[after + 3] === 0x00) return true
+      if (data[after] === 0x0A && data[after + 1] === 0x1A && data[after + 2] === 0x00) return true
+    }
+  }
+
+  // ASCII DXF: scan leading (code, value) line pairs (allowing leading 999 comment pairs)
+  const limit = Math.min(data.length, pos + 4096)
+  const readLine = (): string | null => {
+    if (pos >= limit) return null
+    const start = pos
+    while (pos < limit && data[pos] !== 0x0A && data[pos] !== 0x0D) {
+      // Reject binary NUL bytes in ASCII probe
+      if (data[pos] === 0x00) return null
+      pos++
+    }
+    let line = ''
+    for (let i = start; i < pos; i++) line += String.fromCharCode(data[i]!)
+    if (pos < limit && data[pos] === 0x0D) pos++
+    if (pos < limit && data[pos] === 0x0A) pos++
+    return line
+  }
+
+  for (let pair = 0; pair < 32; pair++) {
+    const codeLine = readLine()
+    if (codeLine === null) return false
+    const trimmedCode = codeLine.trim()
+    if (trimmedCode === '' && pair === 0) continue
+    if (!/^\d{1,4}$/.test(trimmedCode)) return false
+    const code = Number(trimmedCode)
+    const valLine = readLine()
+    if (valLine === null) return false
+    if (code === 999) continue
+    if (code !== 0) return false
+    const recordType = valLine.trim().toUpperCase()
+    if (!DXF_TOP_LEVEL_RECORDS.has(recordType)) return false
+    if (recordType === 'SECTION') {
+      const nextCode = readLine()
+      const nextVal = readLine()
+      if (nextCode === null || nextVal === null) return false
+      return nextCode.trim() === '2' && /^[A-Z0-9_]+$/i.test(nextVal.trim())
+    }
+    if (recordType === 'EOF') {
+      while (pos < limit) {
+        const b = data[pos]!
+        if (b !== 0x20 && b !== 0x09 && b !== 0x0A && b !== 0x0D && b !== 0x1A) return false
+        pos++
+      }
+      return true
+    }
+    const nextCode = readLine()
+    const nextVal = readLine()
+    return nextCode !== null && nextVal !== null && /^\d{1,4}$/.test(nextCode.trim())
+  }
+  return false
+}
+
 // base64 decode table
 const B64_DECODE = new Uint8Array(128)
 for (let i = 0; i < 128; i++) B64_DECODE[i] = 0xFF
@@ -134,8 +224,7 @@ export function decodeBase64(base64: string): Uint8Array {
 }
 
 /**
- * Fast extraction of pixel dimensions from JPEG/PNG headers.
- * Returns null for SVG and unknown formats.
+ * Pixel dimensions for JPEG, PNG, WebP or AVIF, or intrinsic pt dimensions for DXF. Returns null for SVG and unknown formats.
  */
 export function getImageDimensions(data: Uint8Array): { width: number; height: number } | null {
   if (data.length < 4) return null
@@ -179,6 +268,11 @@ export function getImageDimensions(data: Uint8Array): { width: number; height: n
       offset += 2 + segLen
     }
     return null
+  }
+
+  // DXF: compute intrinsic drawing size in pt
+  if (isDxfData(data)) {
+    return getDxfIntrinsicSize(data)
   }
 
   return null

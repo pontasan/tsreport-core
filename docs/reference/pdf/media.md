@@ -2,7 +2,7 @@
 type: reference
 title: "Media references, timing and placement"
 description: "Media URL resolution, temporal selection and computePdfMediaPlacement."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Media references, timing and placement

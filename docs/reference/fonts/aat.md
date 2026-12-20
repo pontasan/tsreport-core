@@ -2,7 +2,7 @@
 type: reference
 title: "AAT properties, feature metadata and baselines"
 description: "AAT selectors, tracking, glyph properties, anchors and baselines."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # AAT properties, feature metadata and baselines

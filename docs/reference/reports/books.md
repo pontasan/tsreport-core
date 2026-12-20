@@ -2,7 +2,7 @@
 type: reference
 title: "Combine parts and insert contents"
 description: "createReportBook, combineReports and insertTableOfContents."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Combine parts and insert contents

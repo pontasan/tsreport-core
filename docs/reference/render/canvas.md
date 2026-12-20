@@ -2,7 +2,7 @@
 type: reference
 title: "Canvas surfaces, cache and viewport"
 description: "CanvasBackend.renderPage, PdfCanvasViewer, renderPageToPng and CanvasRenderCache."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Canvas surfaces, cache and viewport

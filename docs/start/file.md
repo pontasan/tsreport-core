@@ -2,7 +2,7 @@
 type: tutorial
 title: "Load a .report file and JSON rows"
 description: "Use createReportFromFile in Node.js and control which local files the engine can read."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Load a .report file and JSON rows

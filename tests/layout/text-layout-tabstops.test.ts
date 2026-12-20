@@ -107,3 +107,78 @@ describe('tabStops', () => {
     expect(result.lines[1]!.width).toBeGreaterThan(50)
   })
 })
+
+describe('field alignment', () => {
+  const width = (text: string, options = {}) => layoutText(text, measurer, 10, defaultOptions(options)).lines[0]!.width
+
+  it('uses the nearest forward stop and the actual width of each field', () => {
+    const line = layoutText('A\t12\t987\tEnd', measurer, 10, defaultOptions({
+      tabStops: [{ position: 100, alignment: 'center' }, { position: 60, alignment: 'right' }],
+      tabStopWidth: 45,
+    })).lines[0]!
+    expect(line.segments![1]!.x).toBeCloseTo(60 - width('12'), 8)
+    expect(line.segments![2]!.x).toBeCloseTo(100 - width('987') / 2, 8)
+    expect(line.segments![3]!.x).toBe(135)
+    expect(line.width).toBeCloseTo(135 + width('End'), 8)
+  })
+
+  it('does not wrap right-aligned values at an exact line boundary', () => {
+    for (const value of ['8', '12 345', '123.456']) {
+      const options = { letterSpacing: .25, wordSpacing: 1.5, horizontalScale: 1.25 }
+      const { lines } = layoutText('A\t'+value, measurer, 10, {
+        ...options, maxWidth: 82, firstLineIndent: 12, tabStops: [{ position: 70, alignment: 'right' }],
+      })
+      expect(lines).toHaveLength(1)
+      expect(lines[0]!.width).toBeCloseTo(70, 8)
+      expect(lines[0]!.segments![1]!.x).toBeCloseTo(70 - width(value, options), 8)
+    }
+  })
+
+  it('aligns the first decimal or a chosen character and ends integers at the stop', () => {
+    for (const [value, prefix, alignOn] of [['12.2.3','12','.'],['123','123','.'],['2:39','2',':'],[',5','',','],['8💡9','8','💡']] as const) {
+      const options = defaultOptions({ tabStops: [{ position: 80, alignment: 'decimal', alignOn }] })
+      const line = layoutText('B\t'+value, measurer, 10, options).lines[0]!
+      const x = line.segments![1]!.x
+      expect(x).toBeCloseTo(80 - (prefix ? width(prefix) : 0), 8)
+      expect(line.width).toBeCloseTo(x + width(value), 8)
+    }
+  })
+
+  it('never moves the field over the previous text and preserves empty stops', () => {
+    const opt = defaultOptions({ tabStops: [{ position: 10, alignment: 'right' }, { position: 60 }] })
+    const line = layoutText('A\t1234\t\t', measurer, 10, opt).lines[0]!
+    expect(line.segments!.map(s => s.x)).toEqual([0, width('A'), 60, 80])
+    expect(line.width).toBe(80)
+  })
+
+  it('aligns only the retained part when a centered field wraps', () => {
+    const opt = { maxWidth: 55, tabStops: [{ position: 40, alignment: 'center' as const }] }
+    const { lines } = layoutText('A\t12 345.6', measurer, 10, opt)
+    expect(lines.map(l => l.text)).toEqual(['A\t12 ', '345.6'])
+    expect(lines[0]!.segments![1]!.x).toBeCloseTo(40 - width('12 ') / 2)
+    expect(lines[0]!.width).toBeCloseTo(40 + width('12 ') / 2)
+    expect(lines[1]!.width).toBeCloseTo(width('345.6'))
+  })
+
+  it('resolves the next interval without rounding away fractional points', () => {
+    const interval = width('A') + .25
+    const line = layoutText('A\tB', measurer, 10, { maxWidth: 100, tabStopWidth: interval }).lines[0]!
+    expect(line.segments![1]!.x).toBe(interval)
+  })
+
+  it('keeps field positions when an ellipsis replaces a later line', () => {
+    const opt = { maxWidth: 80, maxHeight: 14, textTruncate: 'ellipsisChar' as const,
+      tabStops: [{ position: 80, alignment: 'right' as const }] }
+    const { lines, truncated } = layoutText('X\t199\nMore', measurer, 10, opt)
+    expect(truncated).toBe(true)
+    expect(lines[0]!.segments![1]!.text).toBe('199...')
+    expect(lines[0]!.width).toBe(80)
+    expect(lines[0]!.segments![1]!.x).toBeCloseTo(80 - width('199...'))
+  })
+
+  it('rejects invalid dimensions and multi-character decimal markers', () => {
+    for (const tabStopWidth of [-1, 0, NaN, Infinity]) expect(() => width('A\tB', {tabStopWidth})).toThrow(RangeError)
+    for (const position of [-1, NaN, Infinity]) expect(() => width('A\tB', {tabStops: [{position}]})).toThrow(RangeError)
+    for (const alignOn of ['', 'xy']) expect(() => width('A\tB', {tabStops: [{position: 30, alignment: 'decimal', alignOn}]})).toThrow(RangeError)
+  })
+})

@@ -2,12 +2,12 @@
 type: guide
 title: "Resolve an API name and verify the build"
 description: "Select a package entry, resolve a symbol and derive nested types without private imports."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Resolve an API name and verify the build
 
-Check `npm ls tsreport-core` in the consumer. The [version guide](../development/api.md) lists changes through 1.0.4. See [contracts](index.md) for signatures.
+Check `npm ls tsreport-core` in the consumer. The [version guide](../development/api.md) lists changes through 1.1.0. See [contracts](index.md) for signatures.
 
 | Entry | Use |
 | --- | --- |

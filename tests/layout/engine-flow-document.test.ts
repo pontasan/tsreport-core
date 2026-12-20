@@ -546,3 +546,20 @@ describe('physical page boundaries shared by flow reports', () => {
     expect(text(doc)).toEqual([['P1', '全1頁'], ['P2', '全1頁'], ['P3', '全1頁']])
   })
 })
+
+describe('paragraph tab fields', () => {
+  it('aligns decimal markers across runs and lines with different field lengths', () => {
+    const tab = paragraph(140, { tabStops: [{ position: 65, alignment: 'decimal', alignOn: ':' }], markup: 'html' })
+    const items = place(one(make([tab]), '東\t12:3\n西\t<sup>1</sup>:56').pages[0]!.children)
+    const anchors = items.filter(t => t.text === ':')
+    expect(anchors).toHaveLength(2)
+    for (const t of anchors) expect(t.x).toBeCloseTo(65)
+  })
+
+  it('centers only the characters on the current line and aligns the next tab anew', () => {
+    const tab = paragraph(65, { tabStops: [{ position: 50, alignment: 'center' }] })
+    const items = place(one(make([tab]), '東\t一二三四五六').pages[0]!.children)
+    expect(items.filter(t => t.y === items[0]!.y).map(t => t.x)).toEqual([0, 35, 45, 55])
+    expect(items[4]!.x).toBe(0)
+  })
+})

@@ -2,7 +2,7 @@
 type: reference
 title: "Backend contract and render lifecycle"
 description: "render, renderPage, renderToPdf and the RenderBackend lifecycle."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Backend contract and render lifecycle

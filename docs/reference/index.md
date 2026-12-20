@@ -1,7 +1,7 @@
 # tsreport-core public API
 
 * [Import rules](lookup.md) - Shared, Node, browser and worker entries. Resolve nested types through their owners.
-* [Version scope](../development/api.md) - Features and fixes by version through 1.0.4.
+* [Version scope](../development/api.md) - Features and fixes by version through 1.1.0.
 * [Runtime names](runtime.md) - Functions, classes, constants and enums.
 * [Type-only names](types.md) - Interfaces, aliases and unions.
 
@@ -13,4 +13,4 @@
 * [Fonts](fonts/index.md) - Font, TextMeasurer, shaping and binary tables.
 * [PDF](pdf/index.md) - PdfImporter, parsing, editing and document options.
 * [Protection and signatures](signatures/index.md) - Encryption, signing and verification.
-* [Images and bytes](assets/index.md) - Image codecs, SVG, binary I/O and compression.
+* [Images, CAD and bytes](assets/index.md) - Image codecs, SVG, DXF, 3D STEP, binary I/O and compression.

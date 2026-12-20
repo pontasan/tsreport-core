@@ -2,7 +2,7 @@
 type: reference
 title: "Font methods and properties"
 description: "Font.load, shaping, variation, glyphs, subsetting and conversion."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Font methods and properties

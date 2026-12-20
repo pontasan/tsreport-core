@@ -1,13 +1,27 @@
 ---
 type: reference
 title: "Version guide"
-description: "Check which features and fixes are available in 1.0.2 through 1.0.4."
-package_version: "1.0.4"
+description: "Check which features and fixes are available in 1.0.2 through 1.1.0."
+package_version: "1.1.0"
 ---
 
 # Version guide
 
-Run `npm ls tsreport-core` in the consumer. The [contracts](../reference/index.md) include the fixes below.
+Run `npm ls tsreport-core` in the consumer. The [contracts](../reference/index.md) include the features and fixes below.
+
+## Features in 1.1.0
+
+* [DXF drawings](../reference/assets/dxf.md) - Read, create, edit and write ASCII, binary and early DXF files (with legacy code pages), render Model and Paper Space layouts to PDF, SVG and Canvas (and `'dxf'` ImageDef vectors), convert PDF and RenderDocument analytically to DXF (`DxfBackend`, `pdfToDxf`), and handle `.sld`/`.slb` slides.
+* [3D STEP models](../reference/assets/step.md) - Read, create and write ISO 10303-21 / `.stpZ` (`AP203`, `AP214`, `AP242`) models, tessellate B-Rep and NURBS geometry, project to 2D PDF/SVG/Canvas and convert bidirectionally with 3D PDF (`U3D`/`PRC`).
+* [Image cropping and subregions](../elements/images.md) - Use `scaleMode: "cover"` to fill a frame proportionally and `sourceRect` to select a normalized region before scaling.
+* [Tab stops](../reference/reports/text.md) - Align tab-separated fields with `left`, `center`, `right` or `decimal` stops in horizontal text and flow paragraphs.
+* [Subject indexes](../reference/reports/subject-index.md) - Collect markers after pagination and group page references with `buildSubjectIndex`.
+* [Table bands](../reference/reports/table-bands.md) - Plan data-dependent rectangular merges before paginating with `layoutTableBands`.
+* [Comparison matrix](../reference/reports/matrix.md) - Retain multiple records per cell across row and column continuations with `layoutMatrix` and `renderMatrix`.
+* [Facing pages](../reference/reports/spreads.md) - Compose columns across a spread and render each physical page fragment with `layoutSpreads` and `renderSpreads`.
+* [Linked frames](../reference/reports/frames.md) - Measure and paginate atomic records through ordered rectangles with `layoutFrames` and `renderFrames`.
+* [Measured boxes](../reference/reports/stack.md) - Stack or wrap variable-sized boxes before and after pagination with `layoutStack`.
+* [Record grids](../reference/reports/grid.md) - Paginate repeated records across multi-track pages and masters with `inferGridMaster`, `layoutGrid` and `renderGrid`.
 
 ## Fixes in 1.0.4
 

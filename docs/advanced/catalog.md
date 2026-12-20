@@ -2,7 +2,7 @@
 type: recipe
 title: "Build document navigation, metadata and logical structure"
 description: "Connect catalog options, attachments, layers, tagged content and imported metadata."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Build document navigation, metadata and logical structure

@@ -1,3 +1,4 @@
+import { TabLine } from './tab-stops.js'
 import type { BandDef, StaticTextDef, TextFieldDef } from '../types/template.js'
 import type { RenderText } from '../types/render.js'
 import type { TextContentStyle, FontMap } from './engine.js'
@@ -207,6 +208,7 @@ class Composer {
         chars.push(...atom.source)
         ends.push(chars.length)
       }
+      const tabbed = chars.includes('\t')
       let start = 0
       do {
         const figure = paragraph.float
@@ -214,31 +216,41 @@ class Composer {
         const reserve = wrap ? figure.element.width + (figure.gap ?? 0) : 0
         const indent = start === 0 ? (elem.firstLineIndent ?? 0) : 0
         const available = (vertical ? elem.height : this.extent) - indent - reserve
+        const fields = tabbed ? new TabLine(elem.tabStops, elem.tabStopWidth) : undefined
         let width = 0,
           end = start
         for (let i = start; i < atoms.length; i++) {
           const a = atoms[i]!
-          if (a.source === '\t') {
-            const interval = elem.tabStopWidth ?? 40
-            const stop = elem.tabStops?.find((t) => t.position > width)
-            let rest = 0
-            if (stop && (stop.alignment === 'right' || stop.alignment === 'center')) {
-              for (let j = i + 1; j < atoms.length && atoms[j]!.source !== '\t'; j++) rest += atoms[j]!.advance
-            }
-            a.advance = Math.max(
-              0,
-              (stop?.position ?? (Math.floor(width / interval) + 1) * interval) -
-                width -
-                (stop?.alignment === 'center' ? rest / 2 : rest),
-            )
-          }
-          width += (i > start ? a.gap : 0) + a.advance
+          const gap = i > start ? a.gap : 0
+          if (fields) {
+            if (a.source === '\t') fields.tab()
+            else fields.add(a.source, a.advance, gap)
+            width = fields.width
+          } else width += gap + a.advance
           const hang = paragraph.hangingPunctuation && /^[、。]$/u.test(a.source) ? a.advance : 0
           if (width - hang > available + 1e-6) break
           if (i === atoms.length - 1 || canBreakAt(chars, ends[i]!)) end = i + 1
         }
         if (end === start && atoms.length)
           throw new Error('No legal break for the inline content in this paragraph')
+        // A field may wrap. Resolve its padding against the retained atoms only.
+        let hasTabs = false
+        if (fields) {
+          const final = new TabLine(elem.tabStops, elem.tabStopWidth)
+          let lastTab = -1
+          for (let i = start; i < end; i++) {
+            const a = atoms[i]!
+            if (a.source === '\t') {
+              if (lastTab >= 0) atoms[lastTab]!.advance = final.padding
+              final.tab()
+              lastTab = i
+            } else final.add(a.source, a.advance, i > start ? a.gap : 0)
+          }
+          if (lastTab >= 0) {
+            atoms[lastTab]!.advance = final.padding
+            hasTabs = true
+          }
+        }
         const nodes: RenderText[] = []
         let before = 0,
           after = style.fontSize,
@@ -254,7 +266,7 @@ class Composer {
         let pos = indent + (align === 'center' ? extra / 2 : align === 'right' ? extra : 0)
         if (!vertical) pos += elem.x + this.inset + (wrap && figure.side === 'left' ? reserve : 0)
         const pitch = Math.max(this.pitch, before + after)
-        const adjust = align === 'justify' && end < atoms.length && end - start > 1 ? extra / (end - start - 1) : 0
+        const adjust = !hasTabs && align === 'justify' && end < atoms.length && end - start > 1 ? extra / (end - start - 1) : 0
         for (let i = start; i < end; i++) {
           const a = atoms[i]!
           if (i > start) pos += a.gap + adjust

@@ -2,7 +2,7 @@
 type: reference
 title: "Unicode boundaries, direction and coverage"
 description: "Grapheme boundaries, normalization, resolveBidi and checkGlyphCoverage."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Unicode boundaries, direction and coverage

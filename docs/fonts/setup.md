@@ -2,7 +2,7 @@
 type: recipe
 title: "Load and register fonts"
 description: "Build the FontMap and renderer font record from the same binary data and check coverage."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Load and register fonts

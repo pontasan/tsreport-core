@@ -2,7 +2,7 @@
 type: reference
 title: "Backend paint values"
 description: "PaintValue, gradient stops, mesh, shading and tiling paint variants."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Backend paint values

@@ -2,7 +2,7 @@
 type: reference
 title: "Catalog, navigation, pages and output profiles"
 description: "PdfCatalogModel, PdfPageMode, destinations, metadata and document parts."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Catalog, navigation, pages and output profiles

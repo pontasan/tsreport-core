@@ -2,7 +2,7 @@
 type: reference
 title: "Rewrite, append revisions, linearize and redact"
 description: "appendIncrementalUpdate, rewritePdfToTraditional, linearizePdf and applyPdfRedactions."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Rewrite, append revisions, linearize and redact

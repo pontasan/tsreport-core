@@ -2,7 +2,7 @@
 type: reference
 title: "Pages, columns and band order"
 description: "Compute available space and choose the band matching the repetition frequency."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Pages, columns and band order

@@ -2,7 +2,7 @@
 type: reference
 title: "AAT state and justification structures"
 description: "MorxTable, MortTable and AAT justification state."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # AAT state and justification structures

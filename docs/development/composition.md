@@ -2,7 +2,7 @@
 type: recipe
 title: "Paginate tables and parallel subreports"
 description: "Use linked details, automatic column widths, merged cells and nested page state."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Paginate tables and parallel subreports

@@ -1111,6 +1111,22 @@ describe('PDF page importer', () => {
       .toMatchObject({ type: 'pdfSpecialColor', components: [1] })
   })
 
+  it('preserves one replacement for several coded runs and ends it before the next run', () => {
+    const gid = hex4(font.getGlyphId(0x41))
+    const input = buildEmbeddedCmapType0Pdf(gid, undefined, false,
+      `/Span << /ActualText <FEFF03A9> >> BDC <${gid}> Tj [<${gid}>] TJ EMC <${gid}> Tj`)
+    const page = importPdfPage(input, 0, { preserveTextRuns: true })
+    const runs = collectPaths(page.elements).map(p => p.pdfSourceVector!.textRun!)
+    expect(runs.map(r => r.actualText)).toEqual(['Ω', '', undefined])
+    const report = createReport({
+      page: { width: 100, height: 100 }, bands: { details: [{ height: 100, elements: page.elements }] },
+    }, { rows: [{}] })
+    const output = renderToPdf(report, { fonts: {} })
+    const text = collectStaticTexts(importPdfPage(output, 0).elements)
+    expect(text.map(t => t.text).join('')).toBe('AAA')
+    expect(text.map(t => t.actualText ?? t.text).join('')).toBe('ΩA')
+  })
+
   it('writes the original coded text with its embedded font only in preserveTextRuns mode', () => {
     const gid = hex4(font.getGlyphId(0x41))
     const input = buildEmbeddedCmapType0Pdf(gid)
@@ -3432,9 +3448,9 @@ function buildRotatedVerticalCidTextPdf(): Uint8Array {
   ])
 }
 
-function buildEmbeddedCmapType0Pdf(hexText: string, unicode?: string, spot = false): Uint8Array {
+function buildEmbeddedCmapType0Pdf(hexText: string, unicode?: string, spot = false, show = `<${hexText}> Tj`): Uint8Array {
   const color = spot ? '/ColorSpace << /Ink [/Separation /Black /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 0 0 1] /N 1 >>] >>' : ''
-  const pageStream = stream(`${spot ? '/Ink cs 1 scn ' : ''}BT /F1 10 Tf 10 50 Td <${hexText}> Tj ET`)
+  const pageStream = stream(`${spot ? '/Ink cs 1 scn ' : ''}BT /F1 10 Tf 10 50 Td ${show} ET`)
   const fontStream = binaryString(fontBytes)
   return buildObjectsPdf([
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',

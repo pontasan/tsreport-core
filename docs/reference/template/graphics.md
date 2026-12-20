@@ -2,7 +2,7 @@
 type: reference
 title: "Shapes, frames, images and imported vectors"
 description: "ImageDef, FrameDef, paths, masks and imported PDF vectors."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Shapes, frames, images and imported vectors
@@ -118,7 +118,13 @@ interface ImageDef extends ElementBase {
   type: 'image';
   source?: string;
   sourceExpression?: Expression;
-  scaleMode?: 'clip' | 'fillFrame' | 'retainShape' | 'realSize';
+  sourceRect?: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
+  scaleMode?: 'clip' | 'fillFrame' | 'retainShape' | 'cover' | 'realSize';
   hAlign?: 'left' | 'center' | 'right';
   vAlign?: 'top' | 'middle' | 'bottom';
   onError?: 'error' | 'blank' | 'icon';
@@ -241,6 +247,7 @@ interface PdfCmykJpegDef {
 ```text
 // Original coded text and font resources for a source-backed text run.
 interface PdfSourceTextRunDef {
+  actualText?: string;
   font: Record<string, PdfRawValueDef>;
   matrix: [number, number, number, number, number, number];
   size: number;

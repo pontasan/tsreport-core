@@ -1440,6 +1440,7 @@ export class PdfContentInterpreter {
           charSpacing: ts.charSpacing, wordSpacing: ts.wordSpacing, rise: ts.rise,
           segments: segments.map(function (s) { return typeof s === 'number' ? s : s.slice() }),
         }
+        this.applyMarkedContentActualText(element.pdfSourceVector.textRun)
       }
       if (textModeFills(ts.renderMode)) {
         const paint = this.state.fillPaint
@@ -1558,7 +1559,10 @@ export class PdfContentInterpreter {
     // transformation matrices, not from the Tf size alone.
     const m = multiplyMatrix(this.state.ctm, ts.textMatrix)
     const scaleX = Math.hypot(m[0], m[1])
-    const scaleY = Math.hypot(m[2], m[3])
+    const rawScaleY = Math.hypot(m[2], m[3])
+    const scaleY = scaleX > 1e-9 && isSkewedOrMirroredTextMatrix(m)
+      ? Math.max(1e-9, Math.abs(m[0] * m[3] - m[1] * m[2]) / scaleX)
+      : rawScaleY
     const fontSize = Math.abs(ts.fontSize) * scaleY
     const width = Math.abs(advance) * scaleX
     const rotation = textAxisRotation(m)
@@ -3538,11 +3542,12 @@ export class PdfContentInterpreter {
     }
   }
 
-  private applyMarkedContentActualText(element: StaticTextDef): void {
+  private applyMarkedContentActualText(element: { actualText?: string }): void {
     for (let i = this.markedContentStack.length - 1; i >= 0; i--) {
       const frame = this.markedContentStack[i]!
-      if (frame.actualText === null || frame.actualTextAssigned) continue
-      element.actualText = frame.actualText
+      if (frame.actualText === null) continue
+      // One replacement covers all text operators in this marked span.
+      element.actualText = frame.actualTextAssigned ? '' : frame.actualText
       frame.actualTextAssigned = true
       return
     }
@@ -4945,28 +4950,29 @@ function byteHex(v: number): string {
 }
 
 /**
- * Classifies the combined text matrix as an axis-aligned rotation.
- * Returns null for true arbitrary-angle text after validating that the text
- * axes are still orthogonal and can be represented by a rotated text frame.
+ * Classifies the combined text matrix as an axis-aligned orthogonal rotation.
+ * Returns null for arbitrary-angle, skewed, or mirrored text matrices so they
+ * are wrapped in a rotated or affine-transformed FrameDef.
  */
 function textAxisRotation(m: Matrix): 0 | 90 | 180 | 270 | null {
-  const scale = Math.hypot(m[0], m[1])
-  const epsilon = Math.max(1e-6, scale * 0.001)
-  if (Math.abs(m[1]) <= epsilon) return m[0] >= 0 ? 0 : 180
-  if (Math.abs(m[0]) <= epsilon) return m[1] > 0 ? 90 : 270
-  assertOrthogonalTextAxes(m)
-  return null
-}
-
-function assertOrthogonalTextAxes(m: Matrix): void {
   const sx = Math.hypot(m[0], m[1])
   const sy = Math.hypot(m[2], m[3])
   if (sx <= 1e-9 || sy <= 1e-9) throw new Error('PDF import error: degenerate text matrix')
   const dot = m[0] * m[2] + m[1] * m[3]
-  const epsilon = sx * sy * 0.001
-  if (Math.abs(dot) > epsilon) {
-    throw new Error('PDF import error: skewed text requires glyph outline import')
-  }
+  const det = m[0] * m[3] - m[1] * m[2]
+  if (Math.abs(dot) > sx * sy * 0.001 || det < 0) return null
+  const epsilon = Math.max(1e-6, sx * 0.001)
+  if (Math.abs(m[1]) <= epsilon) return m[0] >= 0 ? 0 : 180
+  if (Math.abs(m[0]) <= epsilon) return m[1] > 0 ? 90 : 270
+  return null
+}
+
+function isSkewedOrMirroredTextMatrix(m: Matrix): boolean {
+  const sx = Math.hypot(m[0], m[1])
+  const sy = Math.hypot(m[2], m[3])
+  const dot = m[0] * m[2] + m[1] * m[3]
+  const det = m[0] * m[3] - m[1] * m[2]
+  return Math.abs(dot) > sx * sy * 0.001 || det < 0
 }
 
 function textMatrixAngle(m: Matrix): number {
@@ -4986,6 +4992,24 @@ function rotatedTextFrame(
 ): FrameDef {
   const height = fontSize * 1.2
   const child: StaticTextDef = { ...element, x: 0, y: 0, width, height }
+  if (isSkewedOrMirroredTextMatrix(m)) {
+    const sx = Math.hypot(m[0], m[1])
+    const perpSy = Math.max(1e-9, Math.abs(m[0] * m[3] - m[1] * m[2]) / sx)
+    const a = m[0] / perpSy
+    const b = -m[1] / perpSy
+    const c = -m[2] / perpSy
+    const d = m[3] / perpSy
+    return {
+      type: 'frame',
+      x: ox,
+      y: oy - fontSize,
+      width,
+      height,
+      clip: false,
+      affineTransform: [a, b, c, d, -c * fontSize, fontSize * (1 - d)],
+      elements: [child],
+    }
+  }
   return {
     type: 'frame',
     x: ox,
@@ -5011,6 +5035,25 @@ function rotatedVerticalTextFrame(
   const ox = origin[0]
   const oy = pageHeight - origin[1]
   const child: StaticTextDef = { ...element, x: 0, y: 0, width: fontSize, height: columnHeight }
+  if (isSkewedOrMirroredTextMatrix(m)) {
+    const sx = Math.hypot(m[0], m[1])
+    const sy = Math.hypot(m[2], m[3])
+    const a = m[0] / sx
+    const b = -m[1] / sx
+    const c = -m[2] / sy
+    const d = m[3] / sy
+    const half = fontSize / 2
+    return {
+      type: 'frame',
+      x: ox - half,
+      y: oy,
+      width: fontSize,
+      height: columnHeight,
+      clip: false,
+      affineTransform: [a, b, c, d, half * (1 - a), -b * half],
+      elements: [child],
+    }
+  }
   return {
     type: 'frame',
     x: ox - fontSize / 2,

@@ -23,6 +23,11 @@ export interface SvgImageResource {
   data: Uint8Array
 }
 
+export interface DxfImageResource {
+  kind: 'dxf'
+  data: Uint8Array
+}
+
 export interface RasterImageResource {
   kind: 'raster'
   data: Uint8Array
@@ -40,6 +45,7 @@ export type ResolvedImageResource =
   | UnsupportedImageResource
   | ExternalUrlImageResource
   | SvgImageResource
+  | DxfImageResource
   | RasterImageResource
   | PdfPassthroughImageResource
 
@@ -57,6 +63,7 @@ export function resolveImageResource(
   const data = normalizeImageData(source)
   const format = detectImageFormat(data)
   if (format === 'svg') return { kind: 'svg', data }
+  if (format === 'dxf') return { kind: 'dxf', data }
   if (format === 'jpeg' || format === 'png' || format === 'webp' || format === 'avif') {
     return { kind: 'raster', data, format }
   }

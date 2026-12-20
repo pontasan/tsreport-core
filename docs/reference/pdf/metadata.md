@@ -2,7 +2,7 @@
 type: reference
 title: "XMP, language, extensions and output intent"
 description: "XMP synchronization, pronunciation lexicons, names and developer extensions."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # XMP, language, extensions and output intent

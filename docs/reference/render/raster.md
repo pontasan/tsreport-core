@@ -2,7 +2,7 @@
 type: reference
 title: "Raster operations and transparency"
 description: "In-place raster operations, device transfer, stroke adjustment and transparency."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Raster operations and transparency

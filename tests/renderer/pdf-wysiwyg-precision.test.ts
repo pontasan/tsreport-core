@@ -180,3 +180,14 @@ describe('WYSIWYG精度: レンダーツリー座標とPDF演算子の一致', (
     expect(content).toContain('/MediaBox [0 0 595 842]')
   })
 })
+
+describe('invalid PDF operands', () => {
+  it.each([NaN, Infinity, -Infinity])('rejects %s in a placement or path instead of losing later content', value => {
+    const write = (child: RenderNode) => renderToPdf({
+      pages: [{ width: 50, height: 50, children: [child] }],
+    }, { fonts: {} })
+    expect(() => write({ type: 'rect', x: 1, y: value, width: 2, height: 3, fill: '#ff0000' })).toThrow(/finite/)
+    expect(() => write({ type: 'path', commands: new Uint8Array([0, 1]), coords: new Float32Array([0, 0, 1, value]),
+      stroke: '#000000', strokeWidth: 1 })).toThrow(/finite/)
+  })
+})

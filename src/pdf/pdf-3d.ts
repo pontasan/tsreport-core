@@ -641,7 +641,7 @@ class U3dBitReader {
   }
   compressedU32(context: string | number): number {
     const resolved = typeof context === 'number'
-      ? (context >= U3D_MAX_CONTEXT ? 0 : U3D_STATIC_CONTEXT_BASE + context)
+      ? (U3D_STATIC_CONTEXT_BASE + context >= U3D_MAX_CONTEXT ? 0 : U3D_STATIC_CONTEXT_BASE + context)
       : this.dynamicContext(context)
     if (resolved === 0) return this.u32()
     const symbol = this.readSymbol(resolved)

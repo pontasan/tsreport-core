@@ -2,7 +2,7 @@
 type: recipe
 title: "Evaluate page numbers and final values"
 description: "Mix a current page number with the final page count in one text field."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Evaluate page numbers and final values

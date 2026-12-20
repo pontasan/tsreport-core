@@ -2,7 +2,7 @@
 type: reference
 title: "Build and edit reports"
 description: "createReport, createReportFromFile, FontMap, ReportResources and element lookup."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Build and edit reports
@@ -82,7 +82,7 @@ type SubreportTemplateResolver = (ref: string, context: {
 interface ReportResources {
   fileRoot?: string; // Root for built-in file reads, including templates loaded by createReportFromFile.
   images?: Record<string, string | Uint8Array>; // Static image resource map. Keys are the reference IDs returned by source / sourceExpression on the template side.
-  /** Hints for original image sizes (in pt equivalent). Speeds up retainShape / clip / realSize calculations. */
+  /** Hints for original image sizes (in pt equivalent). Speeds up retainShape / cover / clip / realSize calculations. */
   imageSizes?: Record<string, {
     width: number;
     height: number;

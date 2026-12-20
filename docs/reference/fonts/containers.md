@@ -2,7 +2,7 @@
 type: reference
 title: "Font collections, subsets, WOFF and signatures"
 description: "SFNT collections, WOFF, WOFF2, glyph remapping and resource signatures."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Font collections, subsets, WOFF and signatures

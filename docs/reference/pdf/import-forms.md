@@ -2,7 +2,7 @@
 type: reference
 title: "Imported annotations, fields and widgets"
 description: "ImportedAnnotation, ImportedFormField, widgets and redaction appearances."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Imported annotations, fields and widgets

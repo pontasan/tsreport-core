@@ -2,7 +2,7 @@
 type: reference
 title: "Hinting, bitmaps and rasterization"
 description: "TrueTypeHintingState, scan conversion and bitmap metrics."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Hinting, bitmaps and rasterization

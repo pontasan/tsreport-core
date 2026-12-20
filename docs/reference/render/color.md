@@ -2,7 +2,7 @@
 type: reference
 title: "ICC conversion and overprint"
 description: "parseTemplateColor, ICC transforms, overprint plates and transparency analysis."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # ICC conversion and overprint

@@ -2,7 +2,7 @@
 type: recipe
 title: "Combine reports and build a table of contents"
 description: "Select the merge stage based on whether page numbers must be recalculated."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Combine reports and build a table of contents

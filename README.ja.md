@@ -69,6 +69,7 @@ tsreport-coreは、3つの問題意識から生まれたプロジェクトです
 - 既存PDFの取込み — PDFのページを帳票要素（`ElementDef`）・スタイル・画像・フォント情報へ変換
 - Code 39/93/128、EAN、UPC、ITF、Codabar、MSI、QR Code、Data Matrix、PDF417
 - SVG、グラデーション、クリッピング、透過、数式組版、画像
+- 2D DXF図面・3D STEP CADモデル — 読み書き・作図・編集、PDF/SVG/Canvasへの描画、PDFおよび3D PDF（`U3D`/`PRC`）との双方向変換
 - PDF暗号化、PDF/A-1b・2b・3b（長期保存用の国際規格）、PDF/X-1a（印刷入稿用の国際規格）、しおり（ブックマーク）、リンク、フォーム、注釈
 - TTF、OTF、TTC、OTC、WOFF、WOFF2、EOT、可変フォント（太さ・幅などを連続的に変えられるフォント）、カラーフォント
 

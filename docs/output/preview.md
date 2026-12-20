@@ -2,7 +2,7 @@
 type: recipe
 title: "Preview PDF bytes or render Canvas, PNG and SVG"
 description: "Select PdfCanvasViewer, CanvasBackend, renderPageToPng or SvgBackend by input and completion condition."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Preview PDF bytes or render Canvas, PNG and SVG
@@ -16,6 +16,7 @@ Browser. Use zero-based page indices. Choose by input and completion condition.
 | RenderPage | PNG Blob | `await renderPageToPng(page, options)` |
 | RenderPage | Synchronous pass | `renderPage(page, backend)`, redraw after pending images |
 | RenderDocument | SVG strings | `render(doc, backend)` then `backend.getPages()` |
+| DxfInput (DXF bytes, string or DxfDocument) | Painted canvas or SVG | `renderDxfToPage(dxf, options)` with `CanvasBackend`, or [`dxfToSvg`](../reference/assets/dxf.md) |
 
 ## PDF bytes
 

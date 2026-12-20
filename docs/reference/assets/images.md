@@ -2,12 +2,12 @@
 type: reference
 title: "Image inspection, PNG, JPEG and JBIG2"
 description: "normalizeImageData, getImageDimensions and PNG, JPEG or JBIG2 decoding."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Image inspection, PNG, JPEG and JBIG2
 
-Normalize base64 or a data URI to bytes. Detect the format before parsing. Use JPEG samples for source components or RGBA for display. Pass any JBIG2 globals with the stream.
+Normalize base64 or a data URI to bytes. Detect the format (`'jpeg'`, `'png'`, `'svg'`, `'dxf'`, `'webp'`, `'avif'`, `'jpx'`, `'jbig2'`) before parsing. Use JPEG samples for source components or RGBA for display. Pass any JBIG2 globals with the stream.
 
 [`tsreport-core`](../lookup.md) · [Choose a decoder or compression wrapper](../../advanced/codecs.md)
 
@@ -37,7 +37,7 @@ function decodeBase64(base64: string): Uint8Array;
 ### getImageDimensions
 
 ```text
-// Pixel dimensions for JPEG, PNG, WebP or AVIF. Returns null when unavailable.
+// Pixel dimensions for JPEG, PNG, WebP or AVIF, or intrinsic pt dimensions for DXF. Returns null for SVG and unknown formats.
 function getImageDimensions(data: Uint8Array): {
   width: number;
   height: number;
@@ -109,7 +109,7 @@ function decodeJbig2Pages(data: Uint8Array, globals?: Uint8Array | null): Jbig2I
 ### ImageFormat
 
 ```text
-type ImageFormat = 'jpeg' | 'png' | 'svg' | 'webp' | 'avif' | 'jpx' | 'jbig2' | 'unknown';
+type ImageFormat = 'jpeg' | 'png' | 'svg' | 'dxf' | 'webp' | 'avif' | 'jpx' | 'jbig2' | 'unknown';
 ```
 
 ### JpegInfo

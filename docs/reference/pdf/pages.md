@@ -2,7 +2,7 @@
 type: reference
 title: "Page options, labels, separations and conformance"
 description: "PdfPageOptions, page boxes, PdfPageLabel, output intents and PDF profiles."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Page options, labels, separations and conformance

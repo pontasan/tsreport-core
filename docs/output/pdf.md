@@ -2,7 +2,7 @@
 type: reference
 title: "PDF export and options"
 description: "Render bytes, configure metadata, forms and profiles, and distinguish signing from rendering."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # PDF export and options

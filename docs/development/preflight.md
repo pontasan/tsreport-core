@@ -2,7 +2,7 @@
 type: reference
 title: "Diagnose final placement with preflight"
 description: "Find overlap, clipping, text, font and page issues by physical page and node path."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Diagnose final placement with preflight

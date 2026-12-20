@@ -81,6 +81,7 @@ import { zlibDeflate } from '../compression/deflate.js'
 import { zlibInflate } from '../compression/inflate.js'
 import { parseOpenTypeSvg, parseSvg } from '../svg/svg-parser.js'
 import { renderSvg, renderSvgGlyph } from '../svg/svg-renderer.js'
+import { renderDxf } from '../dxf/render.js'
 import { coonsInteriorPoints, isComplexPaint, multiplyPaintMatrix, transformMeshPaint, type PaintMatrix } from './complex-paint.js'
 import { isPrintColor, parseTemplateColor, type CalibratedColor, type DeviceNColor, type TemplateColor } from './color.js'
 import type { SvgDocument } from '../svg/svg-types.js'
@@ -2326,12 +2327,14 @@ export class PdfBackend implements RenderBackend {
         this.sourceFonts.set(run.font, name)
       }
       const items = run.segments.map(function (s) { return typeof s === 'number' ? pn(s) : '<' + bytesToHex(s) + '>' })
+      if (run.actualText !== undefined) this.currentOps.push('/Span << /ActualText ' + pdfUtf16BeHex(run.actualText) + ' >> BDC')
       this.currentOps.push(
         'BT', name + ' ' + pn(run.size) + ' Tf', mode + ' Tr',
         pn(run.horizontalScale * 100) + ' Tz', pn(run.rise) + ' Ts',
         pn(run.charSpacing) + ' Tc', pn(run.wordSpacing) + ' Tw',
         run.matrix.map(pn).join(' ') + ' Tm', '[' + items.join(' ') + '] TJ', 'ET',
       )
+      if (run.actualText !== undefined) this.currentOps.push('EMC')
       this.popGraphicsState()
       return
     }
@@ -2468,6 +2471,23 @@ export class PdfBackend implements RenderBackend {
       // SVG images are always drawn as vectors
       const svgDoc = parseSvg(resolved.data)
       renderSvg(svgDoc, this, x, y, width, height)
+      return
+    }
+    if (resolved.kind === 'dxf') {
+      // DXF drawings are always drawn as vectors
+      const hasEmbeddedFonts = Object.keys(this.fonts).length > 0
+      if (!hasEmbeddedFonts && this.pdfxConformance === undefined && this.pdfaConformance === undefined) {
+        const stdNames = [
+          'Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique', 'Helvetica-BoldOblique',
+          'Courier', 'Courier-Bold', 'Courier-Oblique', 'Courier-BoldOblique',
+          'Times-Roman', 'Times-Bold', 'Times-Italic', 'Times-BoldItalic', 'Symbol',
+        ]
+        for (let i = 0; i < stdNames.length; i++) {
+          const name = stdNames[i]!
+          if (!this.standardFonts.has(name)) this.standardFonts.set(name, name)
+        }
+      }
+      renderDxf(resolved.data, this, x, y, width, height, hasEmbeddedFonts ? { fonts: this.fonts } : undefined)
       return
     }
     if (resolved.kind === 'missing' || resolved.kind === 'unsupported' || resolved.kind === 'external-url') {
@@ -2645,7 +2665,7 @@ export class PdfBackend implements RenderBackend {
 
     const resolved = resolveImageResource(this.images, imageId)
     if (resolved.kind === 'missing') return null
-    if (resolved.kind === 'svg' || resolved.kind === 'unsupported' || resolved.kind === 'external-url') {
+    if (resolved.kind === 'svg' || resolved.kind === 'dxf' || resolved.kind === 'unsupported' || resolved.kind === 'external-url') {
       throw new Error(`PDF ${usage} must contain embedded raster data: ${imageId}`)
     }
     const imName = `/Im${this.imageCounter++}`
@@ -10037,6 +10057,7 @@ function bytesToHex(bytes: Uint8Array): string {
 
 /** Convert a number to a PDF string (integers without a dot, decimals up to 12 digits) */
 function pn(v: number): string {
+  if (!Number.isFinite(v)) throw new RangeError('PDF content number must be finite')
   if (Number.isInteger(v)) return v.toString()
   const s = v.toFixed(12)
   let end = s.length - 1
@@ -10047,6 +10068,7 @@ function pn(v: number): string {
 
 /** Float32 path coordinates need sub-micro-point precision, not binary-tail digits. */
 function pathCoordinate(value: number): string {
+  if (!Number.isFinite(value)) throw new RangeError('PDF content number must be finite')
   if (Number.isInteger(value)) return value.toString()
   const fixed = value.toFixed(6)
   let end = fixed.length - 1

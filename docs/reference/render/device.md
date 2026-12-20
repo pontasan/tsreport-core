@@ -2,7 +2,7 @@
 type: reference
 title: "Resolved device state"
 description: "RenderDeviceParams, transfer functions and render halftones."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Resolved device state

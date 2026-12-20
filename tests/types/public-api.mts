@@ -33,3 +33,155 @@ declare const appData: AppData
 createReport(template, appData)
 createReportFromFile('report.json', appData)
 createReportBook([{ template, data: appData }, { template, data: { rows: [{}], images: {} } }])
+
+import { inferGridMaster, type GridRule, layoutGrid, renderGrid, type GridOptions, type GridPage } from 'tsreport-core'
+const rules: GridRule[] = [0, 40, 80].map(y => ({ x: 0, y, width: 50 }))
+layoutGrid(['item'], { master: inferGridMaster(rules, { width: 50, height: 80 }, 0) })
+const named = layoutGrid(['a'], {
+  master: { width: 50, height: 80, rows: 1, columns: 1 },
+  namedMasters: { chart: (n, side, opening) => ({ width: opening ? 60 : 50, height: n + 80, rows: 1, columns: side === 'left' ? 1 : 2 }) },
+  item: () => ({ masterName: 'chart', breakBefore: 'verso', columnSpan: 'all', rowSpan: 'all' }),
+})
+const resolvedColumns: number = named[1]!.items[0]!.columnSpan
+const chosen: string | undefined = named[0]?.masterName
+const grid: GridOptions<{ label: string }> = {
+  pagination: 'compact',
+  pagePenalty: (page, isLast) => isLast && page.items[0]!.record.label === 'Title' ? 1 : 0,
+  item: r => ({ minWidth: r.label.length * 6, trackLabels: [r.label] as const }),
+  measureHeight: (record, width) => Math.ceil(record.label.length * 10 / width) * 12,
+  master: (number, side) => ({ width: 200, height: 250, rows: number === 1 ? 3 : 4,
+    columns: 2, columnWeights: [2, 1], rowWeights: number === 1 ? [1, 2, 1] : [1, 1, 2, 2], margins: { left: side === 'left' ? 8 : 12 } }),
+}
+const sheets: GridPage<{ label: string }>[] = layoutGrid([{ label: 'Title' }], grid)
+renderGrid(sheets, {
+  content: cell => [{ type: 'text', text: cell.record.label, x: 0, y: 0,
+    fontId: 'body', fontSize: 10, color: '#000000' }],
+})
+
+import { buildSubjectIndex, type IndexMarker, type SubjectIndexEntry } from 'tsreport-core'
+const markers: IndexMarker[] = sheets.flatMap(page =>
+  page.items.map(cell => ({ path: [cell.record.label], reference: page.number })))
+const topics: SubjectIndexEntry[] = buildSubjectIndex(markers, { mergeConsecutive: true })
+void topics
+
+import { layoutStack, type StackLayout, type StackOptions, type StackItem } from 'tsreport-core'
+const boxes: StackItem[] = [{ width: 80, height: 12, baseline: 9, marginBefore: 'auto', marginAfter: 2 }]
+const stackOptions: StackOptions = { width: 160, align: 'baseline', wrap: true }
+const stackPlan: StackLayout = layoutStack(boxes, stackOptions)
+void stackPlan
+
+import { layoutFrames, renderFrames, type FrameOptions, type FramePage } from 'tsreport-core'
+const frameOptions: FrameOptions<number> = {
+  item: () => ({ breakBefore: 'recto' }),
+  columnFill: 'balance-all',
+  master: { width: 100, height: 80, frames: [{ x: 1, y: 3, width: 40, height: 70 }] },
+  measureHeight: h => h,
+}
+const framePages: FramePage<number>[] = layoutFrames([12, 19], frameOptions)
+renderFrames(framePages, { content: ({ record }) => [{ type: 'rect', width: 8, height: record, x: 0, y: 0 }] })
+
+const selectedRegion: import('tsreport-core').ImageDef = {
+  type: 'image', source: 'art', scaleMode: 'cover', x: 0, y: 0, width: 48, height: 24,
+  sourceRect: { x: 0.25, y: 0, width: 0.5, height: 1 }, rotation: 90,
+}
+void selectedRegion
+
+import { layoutTableBands, type TableBandOptions, type TableBand, type BandColumn, type BandCell } from 'tsreport-core'
+const grouping: BandColumn<string> = { width: 8, columnSpan: () => 1, merge: (a, b) => a === b }
+const bandOptions: TableBandOptions<string> = { columns: [grouping], rowHeight: 5, rowSizing: 'uniform' }
+const rowBands: TableBand<string>[] = layoutTableBands(['A', 'A'], bandOptions)
+const firstCell: BandCell<string> = rowBands[0]!.cells[0]!
+const firstColumnCount: number = firstCell.columnSpan
+void firstCell
+
+import { layoutSpreads, renderSpreads, type SpreadOptions, type SpreadMaster, type SpreadPage,
+  type SpreadItem, type SpreadPlacement, type SpreadRenderer } from 'tsreport-core'
+const facingMaster: SpreadMaster = { width: 48, height: 72, columns: [{ x: 6, width: 84 }] }
+const facingOptions: SpreadOptions<number> = {
+  master: facingMaster, item: (): SpreadItem => ({ column: 0 }), measureHeight: n => n,
+}
+const facing: SpreadPage<number>[] = layoutSpreads([20], facingOptions)
+const facingRenderer: SpreadRenderer<number> = {
+  content: (p: SpreadPlacement<number>) => [{ type: 'rect', x: 0, y: 0, width: p.fullWidth, height: p.height }],
+}
+renderSpreads(facing, facingRenderer)
+
+import { layoutMatrix, renderMatrix, type MatrixMaster, type MatrixTrack, type MatrixHeaderLevel, type MatrixHeader, type MatrixEntry, type MatrixCell,
+  type MatrixPlacement, type MatrixOptions, type MatrixPage, type MatrixRenderer } from 'tsreport-core'
+const matrixMaster: MatrixMaster = { width: 80, height: 90 }
+const headerLevels: MatrixHeaderLevel<number>[] = [{ group: key => key, keepTogether: true }]
+const matrixOptions: MatrixOptions<string, string, number> = {
+  master: matrixMaster, repeatStub: false, repeatHeading: true, rowPacking: 'space-between', columnPacking: 'center', columnHeaders: headerLevels, rows: ['A'], columns: [1], rowKey: s => s, columnKey: () => 1,
+  columnWidth: 20, columnGap: 4, rowGap: 2, rowHeight: (_, cells: readonly MatrixCell<string, string, number>[]) => cells.length * 10,
+}
+const matrixSheets: MatrixPage<string, string, number>[] = layoutMatrix(['A'], matrixOptions)
+const matrixFromRecords: MatrixPage<string, string, number>[] = layoutMatrix(['A'], {
+  ...matrixOptions, rowPacking: 'stretch', columnPacking: 'stretch', rows: 'auto', columns: (a, b) => b - a,
+})
+const matrixGroup: MatrixHeader<number> = matrixSheets[0]!.columnHeaders[0]!
+const matrixHeader: MatrixTrack<number> = matrixSheets[0]!.columns[0]!
+const matrixRenderer: MatrixRenderer<string, string, number> = {
+  content: (p: MatrixPlacement<string, string, number>) => p.entries.map((e: MatrixEntry<string>) =>
+    ({ type: 'rect', x: e.index, y: 0, width: matrixHeader.size, height: p.height })),
+}
+renderMatrix(matrixSheets, matrixRenderer)
+
+import {
+  createDxf,
+  dxfRecords,
+  dxfBounds,
+  renderDxfToPage,
+  renderDxfToDocument,
+  dxfToPdf,
+  dxfToSvg,
+  pdfToDxf,
+  renderToDxf,
+  DxfBackend,
+  readDxfSlide,
+  writeDxfSlide,
+  dxfAciHex,
+  dxfJulianToDate,
+  type DxfDocument,
+  type DxfEntity,
+  type DxfRenderOptions,
+  type DxfConvertOptions,
+} from 'tsreport-core'
+import { writeDxf } from 'tsreport-core/browser'
+import { readDxf } from 'tsreport-core/node'
+const dxfLine: DxfEntity = { type: 'LINE', start: [0, 0], end: [1, 2, 3] }
+const drawing: DxfDocument = createDxf({ entities: [dxfLine], version: 'AC1032' })
+dxfRecords(readDxf(writeDxf(drawing, { format: 'binary' })))
+const dxfRenderOpts: DxfRenderOptions = { space: 'model', plotMode: true }
+const dxfPage = renderDxfToPage(drawing, dxfRenderOpts)
+const dxfDocOut = renderDxfToDocument(drawing)
+const dxfPdfBytes: Uint8Array = dxfToPdf(drawing)
+const dxfSvgStr: string = dxfToSvg(drawing)
+const dxfConvOpts: DxfConvertOptions = { units: 'mm', multiPage: 'layouts' }
+const roundTrippedDxf: DxfDocument = pdfToDxf(dxfPdfBytes, dxfConvOpts)
+const renderedDxf: DxfDocument = renderToDxf(dxfDocOut, dxfConvOpts)
+const dxfBackend = new DxfBackend(dxfConvOpts)
+const slideBytes: Uint8Array = writeDxfSlide({ level: 2, width: 320, height: 200, aspectRatio: 1.6, records: [] })
+void [dxfBounds(roundTrippedDxf), renderedDxf, dxfBackend, readDxfSlide(slideBytes), dxfAciHex(1), dxfJulianToDate(2440588), dxfPage, dxfSvgStr]
+// @ts-expect-error A line requires an endpoint.
+createDxf({ entities: [{ type: 'LINE', start: [1, 2] }] })
+
+import {
+  createStep,
+  extractStepModel,
+  renderStepToPage,
+  encodeStepToU3d,
+  stepFromPdf3DScene,
+  decodeU3dScene,
+  type StepDocument,
+  type StepShapeDef,
+  type StepModel,
+} from 'tsreport-core'
+import { writeStep } from 'tsreport-core/browser'
+import { readStep } from 'tsreport-core/node'
+const stepBox: StepShapeDef = { type: 'box', width: 20, depth: 15, height: 10, color: [0.2, 0.5, 0.8] }
+const stepDoc: StepDocument = createStep({ schema: 'AP242', units: 'mm', shapes: [stepBox] })
+const stepModel: StepModel = extractStepModel(readStep(writeStep(stepDoc, { format: 'stpz' })))
+renderStepToPage(stepModel, { view: 'isometric', style: 'shaded-edges' })
+stepFromPdf3DScene(decodeU3dScene(encodeStepToU3d(stepModel)))
+// @ts-expect-error A box shape requires height.
+createStep({ shapes: [{ type: 'box', width: 10, depth: 10 }] })

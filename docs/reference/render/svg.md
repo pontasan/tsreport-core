@@ -2,7 +2,7 @@
 type: reference
 title: "SVG page backend"
 description: "SvgBackend, SvgBackendOptions and getPages."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # SVG page backend

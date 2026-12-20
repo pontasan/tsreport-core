@@ -2,7 +2,7 @@
 type: reference
 title: "Compose paragraphs and special inline text"
 description: "Control line breaks, Japanese spacing, vertical text, figures and footnotes."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Compose paragraphs and special inline text

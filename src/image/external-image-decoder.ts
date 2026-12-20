@@ -69,7 +69,7 @@ function getNodeExecPath(): string {
   return runtime.execPath
 }
 
-function validateExpectedFormat(data: Uint8Array, expectedFormat?: Exclude<ImageFormat, 'svg' | 'unknown'>): void {
+function validateExpectedFormat(data: Uint8Array, expectedFormat?: Exclude<ImageFormat, 'svg' | 'dxf' | 'unknown'>): void {
   if (!expectedFormat) return
   const actual = detectImageFormat(data)
   if (actual !== expectedFormat) {
@@ -326,7 +326,7 @@ function buildExternalInfo(info: SharpInfo): ExternalRasterInfo {
 
 export function readRasterInfoWithExternalDecoder(
   data: Uint8Array,
-  expectedFormat?: Exclude<ImageFormat, 'svg' | 'unknown'>,
+  expectedFormat?: Exclude<ImageFormat, 'svg' | 'dxf' | 'unknown'>,
 ): ExternalRasterInfo {
   validateExpectedFormat(data, expectedFormat)
   const { info } = runSharp('meta', data)
@@ -335,7 +335,7 @@ export function readRasterInfoWithExternalDecoder(
 
 export function decodeRasterWithExternalDecoder(
   data: Uint8Array,
-  expectedFormat?: Exclude<ImageFormat, 'svg' | 'unknown'>,
+  expectedFormat?: Exclude<ImageFormat, 'svg' | 'dxf' | 'unknown'>,
 ): ExternalDecodedImage {
   validateExpectedFormat(data, expectedFormat)
   const { info, raw } = runSharp('decode', data)

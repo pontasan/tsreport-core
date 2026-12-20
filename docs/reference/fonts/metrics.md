@@ -2,7 +2,7 @@
 type: reference
 title: "Metrics, glyphs, shaping and measurement"
 description: "FontLoadOptions, TextMeasurer, ShapeOptions, ShapedGlyph and PathCommand."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Metrics, glyphs, shaping and measurement

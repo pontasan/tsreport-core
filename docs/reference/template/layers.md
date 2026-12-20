@@ -2,7 +2,7 @@
 type: reference
 title: "Optional content and layer visibility"
 description: "OptionalContentDef, groups, membership and visibility configurations."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Optional content and layer visibility

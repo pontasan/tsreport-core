@@ -8,6 +8,7 @@
 * [Canvas surfaces, cache and viewport](canvas.md) - CanvasBackend.renderPage, PdfCanvasViewer, renderPageToPng and CanvasRenderCache.
 * [SVG page backend](svg.md) - SvgBackend, SvgBackendOptions and getPages.
 * [PDF backend and output settings](pdf.md) - PdfBackendOptions, PDF resources, catalog and toUint8Array.
+* [DXF CAD backend](../assets/dxf.md) - DxfBackend, renderToDxf, renderToDxfBytes and renderDxf.
 * [Raster operations and transparency](raster.md) - In-place raster operations, device transfer, stroke adjustment and transparency.
 * [ICC conversion and overprint](color.md) - parseTemplateColor, ICC transforms, overprint plates and transparency analysis.
 * [Drawable geometry, resources and interactive nodes](shapes.md) - RenderLine, RenderRect, RenderPath, RenderImage, SVG and form nodes.

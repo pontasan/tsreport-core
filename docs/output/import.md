@@ -2,7 +2,7 @@
 type: recipe
 title: "Reuse an existing PDF page"
 description: "Choose editable import, retained PDF text or paints, or single-page reconstruction."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Reuse an existing PDF page
@@ -15,6 +15,7 @@ Start with `Uint8Array`. Use `getPdfPageCount(bytes)` for the count, `importPdfP
 | Paint lettering as paths | `input.importPage(index, { outlineText: true })` | Glyph outlines |
 | Retain encoded text | `input.importPage(index, { preserveTextRuns: true })` | Glyph preview and source runs for PDF |
 | Retain native paints | `input.importPage(index, { preserveFormPaints: true })` | Editable frame with source instructions |
+| Convert to CAD entities | `pdfToDxf(bytes, options)` or `dxfFromImportedPage(page)` | [DxfDocument](../reference/assets/dxf.md) with analytical curves, hatches, text, layers and images |
 | Recompile the drawing | `input.rebuildPageDrawing(index)` | Single-page PDF, operation and stream counts |
 
 `preserveFormPaints` implies `preserveTextRuns`. Either conflicts with `outlineText: true`. For display only use the [browser viewer](preview.md).
@@ -43,7 +44,7 @@ export function importSheet(bytes: Uint8Array, index: number) {
 
 ## Retained content
 
-* `preserveTextRuns` needs font outlines. Preserve encoded glyphs, positions, spacing, scale, stroke transform, tint components and source font dictionaries. Text clipping is separate. Searchability still depends on the original character mappings.
+* `preserveTextRuns` needs font outlines. Preserve encoded glyphs, positions, spacing, scale, stroke transform, tint components and source font dictionaries. Text clipping is separate. For a marked span, the first run carries the replacement in `actualText` and subsequent runs carry an empty string to prevent duplicate text on extraction. Otherwise searchability depends on the original character mappings.
 * `preserveFormPaints` retains the page drawing in native coordinates, with annotation appearances separate. Each Form keeps its resources. Preserve typed arrays, `pdfPaint` and `paintScope` in memory. Retained bytes increase memory use and preclude safe [redaction](../advanced/forms.md).
 * Ordinary PDF export replays unchanged groups in render order. Moving an enclosing frame moves its group. Editing children, changing geometry or replacing images can invalidate retained instructions. Unchanged nested groups may still replay. Tagged PDF, PDF/A, PDF/X, inline images, Type 3 glyph procedures and non-PDF backends use editable content for these paints.
 * Eligible DeviceCMYK JPEGs retain source DCT bytes and decode parameters. Color-key masks, explicit masks and applied output profiles affect eligibility. The RGB preview may have a resampled soft mask. PDF can use the original mask stream, dimensions, decode and interpolation. `softMask.pdfSource` retains group bounds and backdrop values for blending.

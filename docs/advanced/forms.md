@@ -2,7 +2,7 @@
 type: recipe
 title: "Inspect forms, add annotations and apply redactions"
 description: "Distinguish typed fields, widgets, annotations, standalone FDF and XFA packets."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Inspect forms, add annotations and apply redactions

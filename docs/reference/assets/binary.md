@@ -2,7 +2,7 @@
 type: reference
 title: "Binary I/O and compressed streams"
 description: "BinaryReader, BinaryWriter, raw DEFLATE, zlib, gzip and Brotli."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Binary I/O and compressed streams

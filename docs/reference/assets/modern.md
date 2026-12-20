@@ -2,7 +2,7 @@
 type: reference
 title: "WebP, AVIF and raster decoders"
 description: "parseWebpInfo, parseAvifInfo, decodeWebp, decodeAvif and RasterImageDecoder."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # WebP, AVIF and raster decoders

@@ -2,7 +2,7 @@
 type: recipe
 title: "Pivot records by two dimensions"
 description: "Use crosstab with field names, measures, subtotals and grand totals."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Pivot records by two dimensions

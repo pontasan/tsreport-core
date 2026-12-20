@@ -2,7 +2,7 @@
 type: reference
 title: "Element union, callbacks and nested data"
 description: "ElementDef, ElementBase, Expression, table cells, subreports and crosstabs."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Element union, callbacks and nested data

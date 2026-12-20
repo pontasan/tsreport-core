@@ -2,7 +2,7 @@
 type: recipe
 title: "Measure PDF pages and inspect media or 3D scenes"
 description: "Select coordinate systems, media fitting and scene decoders by input."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Measure PDF pages and inspect media or 3D scenes

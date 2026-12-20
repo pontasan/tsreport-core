@@ -2,7 +2,7 @@
 type: reference
 title: "Graphite features, glyphs and compression"
 description: "GraphiteFeatTable, shaping options, glyph metadata and LZ4 blocks."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Graphite features, glyphs and compression

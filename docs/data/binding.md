@@ -2,7 +2,7 @@
 type: reference
 title: "Template and data contracts"
 description: "Separate template declarations, run parameters and repeating records."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Template and data contracts

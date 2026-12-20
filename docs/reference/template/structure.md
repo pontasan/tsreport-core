@@ -2,7 +2,7 @@
 type: reference
 title: "Page, band and data definitions"
 description: "ReportTemplate, DataSource, PageSettings, BandDef, groups and variables."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Page, band and data definitions

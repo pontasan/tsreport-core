@@ -2,7 +2,7 @@
 type: troubleshooting
 title: "Trace incorrect output"
 description: "Locate the first failing stage from input through layout to rendering."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Trace incorrect output

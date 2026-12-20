@@ -2,7 +2,7 @@
 type: reference
 title: "Actions, destinations and raw PDF values"
 description: "PdfRawValueDef, PdfActionDef, destinations and annotation targets."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Actions, destinations and raw PDF values

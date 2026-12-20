@@ -2,7 +2,7 @@
 type: reference
 title: "Parse and lay out formulas"
 description: "parseMathLaTeX, MathNode, layoutMathFormula and MathBox."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Parse and lay out formulas

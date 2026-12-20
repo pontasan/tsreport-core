@@ -2,7 +2,7 @@
 type: reference
 title: "PDF color spaces and native shading"
 description: "Process, Separation and DeviceN color spaces and PDF functions."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # PDF color spaces and native shading

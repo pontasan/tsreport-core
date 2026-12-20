@@ -2,7 +2,7 @@
 type: reference
 title: "Parse objects, resolve page trees and merge files"
 description: "parsePdf, parsePdfObject, PdfDocument, page trees and mergePdfFiles."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Parse objects, resolve page trees and merge files

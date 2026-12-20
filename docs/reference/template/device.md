@@ -2,7 +2,7 @@
 type: reference
 title: "Device and halftone definitions"
 description: "Frame deviceParams, blend modes, transfer functions and halftones."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Device and halftone definitions

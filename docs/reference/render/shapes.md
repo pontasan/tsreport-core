@@ -2,7 +2,7 @@
 type: reference
 title: "Drawable geometry, resources and interactive nodes"
 description: "RenderLine, RenderRect, RenderPath, RenderImage, SVG and form nodes."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Drawable geometry, resources and interactive nodes

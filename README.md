@@ -1,6 +1,6 @@
 # tsreport-core
 
-[AI manual](./docs/index.md) (English, OKF) · [1.0.4 API reference](./docs/reference/index.md) · [Flow layout and preflight](./docs/development/index.md) · [Browser PDF viewer](./docs/output/preview.md)
+[AI manual](./docs/index.md) (English, OKF) · [1.1.0 API reference](./docs/reference/index.md) · [Flow layout and preflight](./docs/development/index.md) · [Browser PDF viewer](./docs/output/preview.md)
 
 English | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | [한국어](./README.ko.md) | [Tiếng Việt](./README.vi.md) | [ไทย](./README.th.md) | [Bahasa Indonesia](./README.id.md) | [Deutsch](./README.de.md) | [Français](./README.fr.md) | [Español](./README.es.md) | [Português](./README.pt.md) | [العربية](./README.ar.md) | [עברית](./README.he.md)
 
@@ -73,6 +73,7 @@ Font parsing, text typesetting, PDF generation, DEFLATE compression, encryption,
 - Importing existing PDFs — converting PDF pages into report elements (`ElementDef`), styles, images, and font information
 - Code 39/93/128, EAN, UPC, ITF, Codabar, MSI, QR Code, Data Matrix, PDF417
 - SVG, gradients, clipping, transparency, mathematical typesetting, images
+- 2D DXF drawings and 3D STEP CAD models — read, create, edit, render to PDF/SVG/Canvas, and convert bidirectionally with PDF and 3D PDF (`U3D`/`PRC`)
 - PDF encryption, PDF/A-1b, 2b, and 3b (international standards for long-term archiving), PDF/X-1a (an international standard for print submission), bookmarks, links, forms, annotations
 - TTF, OTF, TTC, OTC, WOFF, WOFF2, EOT, variable fonts (fonts whose weight, width, and other axes vary continuously), and color fonts
 

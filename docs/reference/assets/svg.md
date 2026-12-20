@@ -2,7 +2,7 @@
 type: reference
 title: "SVG parsing, paths and source vectors"
 description: "parseSvg, parseSvgPath, renderSvg and PDF source vectors."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # SVG parsing, paths and source vectors

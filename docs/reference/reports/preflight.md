@@ -2,7 +2,7 @@
 type: reference
 title: "Check the finished layout"
 description: "preflight, LayoutIssueCode, node paths and expectedText."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Check the finished layout

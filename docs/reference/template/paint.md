@@ -2,7 +2,7 @@
 type: reference
 title: "Gradient, mesh and pattern fills"
 description: "FillDef, gradient, mesh, pattern and shading definitions."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Gradient, mesh and pattern fills

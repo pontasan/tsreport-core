@@ -2,7 +2,7 @@
 type: recipe
 title: "Repeat table rows and merge cells"
 description: "Bind nested arrays with table, format values in the correct scope and check page boundaries."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Repeat table rows and merge cells

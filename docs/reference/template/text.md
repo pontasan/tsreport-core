@@ -2,7 +2,7 @@
 type: reference
 title: "Styles, text and form controls"
 description: "StyleDef, StaticTextDef, TextFieldDef, FormFieldDef and shared text properties."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Styles, text and form controls
@@ -250,13 +250,16 @@ interface FormFieldOption {
 }
 ```
 
-### TabStopDef (local to TextProperties)
+### TabStopDef (local to TextProperties and TextLayoutOptions)
+
+See [tab fields](../reports/text.md).
 
 ```text
 // Tab stop definition
 interface TabStopDef {
   position: number; // Tab position (pt)
-  alignment?: 'left' | 'center' | 'right'; // Tab alignment (default: left)
+  alignment?: 'left' | 'center' | 'right' | 'decimal'; // Default left
+  alignOn?: string; // First character to align for a decimal tab. Defaults to a period.
 }
 ```
 

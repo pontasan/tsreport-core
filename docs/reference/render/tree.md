@@ -2,7 +2,7 @@
 type: reference
 title: "Document, page and drawable nodes"
 description: "RenderDocument, RenderPage, RenderNode and RenderGroup traversal."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Document, page and drawable nodes

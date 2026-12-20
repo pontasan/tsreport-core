@@ -2,7 +2,7 @@
 type: reference
 title: "Annotation variants and appearance geometry"
 description: "PdfAnnotation union, subtype, pageIndex, rectangles and appearance data."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Annotation variants and appearance geometry

@@ -2,7 +2,7 @@
 type: reference
 title: "Color glyph paint trees"
 description: "PaintNode variants, ColorLine, ClipBox and palette entries."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Color glyph paint trees

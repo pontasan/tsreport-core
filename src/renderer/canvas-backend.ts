@@ -28,6 +28,7 @@ import { forEachRenderDocumentImageReference } from '../render-image-reference.j
 import { renderPage } from './renderer.js'
 import { parseOpenTypeSvg, parseSvg } from '../svg/svg-parser.js'
 import { renderSvg, renderSvgGlyph } from '../svg/svg-renderer.js'
+import { renderDxf } from '../dxf/render.js'
 import { forEachPackedMeshCell, isComplexPaint, pathCoordsBounds, pathStrokeBounds, tessellateFunctionShading, tessellateMeshGradient, tileIndexRange, type PackedMeshFillCell } from './complex-paint.js'
 import { rasterizePackedMesh } from './packed-mesh-raster.js'
 import { toDisplayColor } from './color.js'
@@ -1544,6 +1545,11 @@ export class CanvasBackend implements RenderBackend {
       // SVG images are always drawn as vectors
       const svgDoc = parseSvg(resolved.data)
       renderSvg(svgDoc, this, x, y, width, height)
+      return
+    }
+    if (resolved.kind === 'dxf') {
+      // DXF drawings are always drawn as vectors
+      renderDxf(resolved.data, this, x, y, width, height, this.fonts ? { fonts: this.fonts } : undefined)
       return
     }
     const mimeType = rasterMimeType(resolved.format)

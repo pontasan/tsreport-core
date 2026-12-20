@@ -29,6 +29,7 @@ import { resolveImageResource, type RasterImageFormat } from './image-resource.j
 import { parseOpenTypeSvg, parseSvg } from '../svg/svg-parser.js'
 import { buildSvgPathD } from '../svg/svg-path-builder.js'
 import { renderSvg, renderSvgGlyph } from '../svg/svg-renderer.js'
+import { renderDxf } from '../dxf/render.js'
 import { isComplexPaint, pathCoordsBounds, pathStrokeBounds, tessellateFunctionShading, tessellateMeshGradient, tileIndexRange } from './complex-paint.js'
 import { toDisplayColor } from './color.js'
 import type { SvgDocument } from '../svg/svg-types.js'
@@ -708,6 +709,11 @@ export class SvgBackend implements RenderBackend {
       // SVG images are always drawn as vectors
       const svgDoc = parseSvg(resolved.data)
       renderSvg(svgDoc, this, x, y, width, height)
+      return
+    }
+    if (resolved.kind === 'dxf') {
+      // DXF drawings are always drawn as vectors
+      renderDxf(resolved.data, this, x, y, width, height, this.fonts ? { fonts: this.fonts } : undefined)
       return
     }
     let dataUri = this.imageDataUris.get(imageId)

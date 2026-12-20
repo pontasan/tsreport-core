@@ -2,7 +2,7 @@
 type: tutorial
 title: "Enable flow layout"
 description: "Set layoutMode on ReportTemplate and verify the resulting paragraph."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Enable flow layout

@@ -2,7 +2,7 @@
 type: reference
 title: "Parse, evaluate and format expressions"
 description: "Expression validation, parsing, evaluation, formatting and caching."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Parse, evaluate and format expressions

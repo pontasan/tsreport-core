@@ -75,6 +75,119 @@ describe('Phase 7: 画像スケーリング', () => {
     })
   })
 
+  describe('sourceRect', () => {
+    const sourceRect = { x: 0.125, y: 0.25, width: 0.5, height: 0.25 }
+    function crop(options: Partial<ImageDef>, width = 200, height = 100) {
+      const doc = createReport(makeTemplate({ sourceRect, ...options }), { rows: [{}] },
+        { resources: { imageSizes: { 'test-img': { width, height } } } })
+      const clips = collectGroups(doc.pages[0]!.children).filter(g => g.clip)
+      expect(clips).toHaveLength(1)
+      return { box: clips[0]!, image: collectImages(clips)[0]! }
+    }
+
+    it('rotates a selected source region into the frame including lazy images', () => {
+      for (const [rotation, x, y, width, height] of [
+        [0, -25, -80, 200, 320], [90, -200, -20, 400, 160],
+        [180, -75, -160, 200, 320], [270, -100, -60, 400, 160],
+      ] as const) {
+        for (const lazy of [false, true]) {
+          const { image } = crop({ scaleMode: 'fillFrame', rotation, lazy, interpolate: true, opacity: 0.6 })
+          expect(image).toMatchObject({ imageId: 'test-img', rotation, x, y, width, height,
+            interpolate: true, opacity: 0.6 })
+        }
+      }
+    })
+
+    it('clips the fitted area even when the frame has free space', () => {
+      const { box, image } = crop({ vAlign: 'middle' })
+      expect(box).toMatchObject({ x: 10, y: 37.5, width: 100, height: 25 })
+      expect(image).toMatchObject({ x: -25, y: -25, width: 200, height: 100 })
+      expect(crop({ rotation: 90, hAlign: 'right' }).box)
+        .toMatchObject({ x: 90, y: 10, width: 20, height: 80 })
+    })
+
+    it('covers using the selected aspect ratio and displayed alignment', () => {
+      const { box, image } = crop({ scaleMode: 'cover', hAlign: 'right' })
+      expect(box).toMatchObject({ width: 100, height: 80 })
+      expect(image).toMatchObject({ x: -300, y: -80, width: 640, height: 320 })
+      const rotated = crop({ scaleMode: 'cover', rotation: 90, vAlign: 'bottom' })
+      expect(rotated.image).toMatchObject({ x: -200, y: -420, width: 400, height: 800 })
+    })
+
+    it('preserves actual size and clips overflow independently on each axis', () => {
+      for (const scaleMode of ['clip', 'realSize'] as const) {
+        const { box, image } = crop({ scaleMode, vAlign: 'bottom', hAlign: 'center' }, 300, 160)
+        expect(box).toMatchObject({ x: 10, y: 50, width: 100, height: 40 })
+        expect(image).toMatchObject({ x: -62.5, y: -40, width: 300, height: 160 })
+      }
+    })
+
+    it('allows out-of-image margins without rescaling the visible portion', () => {
+      const doc = createReport(makeTemplate({ scaleMode: 'fillFrame',
+        sourceRect: { x: -0.5, y: 0, width: 2, height: 1 } }), { rows: [{}] })
+      expect(collectImages(doc.pages[0]!.children)[0]).toMatchObject({ x: 25, y: 0, width: 50, height: 80 })
+    })
+
+    it('rejects ambiguous, degenerate and nonfinite geometry', () => {
+      expect(() => crop({ affineTransform: [1, 0, 0, 1, 0, 0] })).toThrow(/affineTransform/)
+      for (const patch of [{ x: NaN }, { y: Infinity }, { width: 0 }, { height: -1 },
+        { width: Number.MIN_VALUE }, { height: Infinity }]) {
+        expect(() => crop({ scaleMode: 'fillFrame', sourceRect: { ...sourceRect, ...patch } })).toThrow(/sourceRect/)
+      }
+      for (const scaleMode of ['cover', 'retainShape', 'realSize', 'clip'] as const) {
+        expect(() => crop({ scaleMode }, Infinity)).toThrow(/intrinsic/)
+        expect(() => crop({ scaleMode }, 0)).toThrow(/intrinsic/)
+        expect(() => createReport(makeTemplate({ scaleMode, sourceRect }), { rows: [{}] })).toThrow(/intrinsic/)
+      }
+    })
+  })
+
+
+  describe('cover', () => {
+    function compose(size: { width: number; height: number }, options: Partial<ImageDef>) {
+      const doc = createReport(makeTemplate({ scaleMode: 'cover', ...options }), { rows: [{}] },
+        { resources: { imageSizes: { 'test-img': size } } })
+      const nodes = doc.pages[0]!.children
+      expect(collectGroups(nodes).filter(g => g.clip)).toContainEqual(
+        expect.objectContaining({ width: 100, height: 80, children: [expect.objectContaining({ type: 'image' })] }),
+      )
+      return collectImages(nodes)[0]!
+    }
+
+    it('crops a wide photo in frame-local coordinates', () => {
+      const size = { width: 200, height: 100 }
+      for (const [hAlign, x] of [[undefined, 0], ['center', -30], ['right', -60]] as const) {
+        expect(compose(size, { hAlign })).toMatchObject({ x, y: 0, width: 160, height: 80 })
+      }
+    })
+
+    it('enlarges a tall photo and preserves image attributes on the clipped child', () => {
+      for (const [vAlign, y] of [['top', 0], ['middle', -60], ['bottom', -120]] as const) {
+        expect(compose({ width: 20, height: 40 }, { vAlign, opacity: 0.6, interpolate: true }))
+          .toMatchObject({ x: 0, y, width: 100, height: 200, opacity: 0.6, interpolate: true })
+      }
+    })
+
+    it('uses displayed dimensions for quarter turns with lazy images', () => {
+      for (const rotation of [0, 90, 180, 270] as const) {
+        const image = compose({ width: 200, height: 100 }, {
+          rotation, hAlign: 'right', vAlign: 'bottom', lazy: true,
+        })
+        expect(image).toMatchObject(rotation === 90 || rotation === 270
+          ? { rotation, width: 100, height: 200, x: 0, y: -120 }
+          : { rotation, width: 160, height: 80, x: -60, y: 0 })
+      }
+    })
+
+    it('requires real dimensions for proportional cropping', () => {
+      expect(() => createReport(makeTemplate({ scaleMode: 'cover' }), { rows: [{}] }))
+        .toThrow(/positive intrinsic image dimensions/)
+      for (const width of [0, -1, NaN, Infinity]) {
+        expect(() => compose({ width, height: 20 }, {})).toThrow(/positive intrinsic image dimensions/)
+      }
+    })
+  })
+
   describe('retainShape', () => {
     // Verifies a landscape image keeps its aspect ratio and fits inside the element.
     it('横長画像がアスペクト比を維持して要素内に収まる', () => {

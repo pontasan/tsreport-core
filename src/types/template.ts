@@ -873,7 +873,9 @@ export interface TabStopDef {
   /** Tab position (pt) */
   position: number
   /** Tab alignment (default: left) */
-  alignment?: 'left' | 'center' | 'right'
+  alignment?: 'left' | 'center' | 'right' | 'decimal'
+  /** First character to align in the field for decimal tabs. Defaults to a period. */
+  alignOn?: string
 }
 
 /** Paragraph properties common to text elements */
@@ -1120,6 +1122,8 @@ export interface PdfSourceVectorInstanceDef {
 
 /** Original coded text and font resources for a source-backed text run. */
 export interface PdfSourceTextRunDef {
+  /** Replacement text for extraction. Empty on subsequent runs in one marked span. */
+  actualText?: string
   font: Record<string, PdfRawValueDef>
   matrix: [number, number, number, number, number, number]
   size: number
@@ -1175,7 +1179,9 @@ export interface ImageDef extends ElementBase {
   /* Dynamicimageexpression (result: string | Uint8Array | data URI) */
   
   sourceExpression?: Expression
-  scaleMode?: 'clip' | 'fillFrame' | 'retainShape' | 'realSize'
+  /** Fractional source box before rotation. An image spans [0, 1] on each axis. */
+  sourceRect?: { x: number; y: number; width: number; height: number }
+  scaleMode?: 'clip' | 'fillFrame' | 'retainShape' | 'cover' | 'realSize'
   hAlign?: 'left' | 'center' | 'right'
   vAlign?: 'top' | 'middle' | 'bottom'
   onError?: 'error' | 'blank' | 'icon'

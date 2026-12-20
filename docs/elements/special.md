@@ -2,7 +2,7 @@
 type: reference
 title: "Barcodes, math and form fields"
 description: "Choose the value property and resources for machine-readable codes, formulas and interactive PDF fields."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Barcodes, math and form fields

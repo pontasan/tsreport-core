@@ -2,7 +2,7 @@
 type: reference
 title: "Math variants and assemblies"
 description: "MathTable, MathValueRecord, glyph variants and assembly parts."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Math variants and assemblies

@@ -2,7 +2,7 @@
 type: reference
 title: "Importer, pages and font resources"
 description: "PdfImporter.open, importPage, rebuildPageDrawing, ImportedPage and PdfImportOptions."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Importer, pages and font resources

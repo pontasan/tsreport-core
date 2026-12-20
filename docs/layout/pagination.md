@@ -2,7 +2,7 @@
 type: recipe
 title: "Break pages and columns"
 description: "Choose a split policy, force a break and keep following content below growing text."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Break pages and columns

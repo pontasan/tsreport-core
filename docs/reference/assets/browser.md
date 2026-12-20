@@ -2,7 +2,7 @@
 type: reference
 title: "Browser image preparation"
 description: "prepareBrowserPdfImageResources for PDF export with WebP or AVIF."
-package_version: "1.0.4"
+package_version: "1.1.0"
 ---
 
 # Browser image preparation
