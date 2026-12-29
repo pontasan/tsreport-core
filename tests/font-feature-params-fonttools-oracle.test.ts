@@ -1,3 +1,4 @@
+import { testPython as PYTHON } from '../scripts/test-python.mjs'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -34,7 +35,7 @@ describe('OpenType FeatureParams public API', () => {
       const path = resolve(FIXTURES, fileName)
       const bytes = readFileSync(path)
       const font = Font.load(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)
-      const expected = JSON.parse(execFileSync('python3', ['-c', ORACLE, path], { encoding: 'utf8' }))
+      const expected = JSON.parse(execFileSync(PYTHON, ['-c', ORACLE, path], { encoding: 'utf8' }))
       const actual = font.getOpenTypeLayoutFeatures().filter(function (feature) {
         return feature.params !== null
       })

@@ -10,6 +10,10 @@
 npm install tsreport-core
 ```
 
+**ソースからビルドする場合**は、リポジトリ直下で `npm ci`、`npm run build` の順に実行します。Node.js と npm だけでビルドできます。
+
+**全テストを実行する場合**は、Python 3（venv）、CMake、C++ コンパイラ、Brotli 開発ライブラリを用意し、初回に `npm run setup:tests` を実行します。以降は `npm test` で検証できます。テスト用の fontTools と Brotli はリポジトリ内の `.venv` に入り、仮想環境の有効化や PATH の変更は不要です。[検証環境と公開手順](./docs/development/build.md)
+
 このREADMEには、最初のPDF生成から全16帳票要素・縦書き・多言語組版・フォントの埋込みとアウトライン化・ブラウザプレビューまで、コピーしてそのまま動かせるサンプルを揃えています。帳票ツールが初めての方は[帳票レイアウトの基本](#帳票レイアウトの基本)で考え方をつかんでから、チュートリアルで最初のPDFを作ってみてください。
 
 ## tsreport-editorで帳票をWYSIWYGデザイン

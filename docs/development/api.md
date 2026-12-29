@@ -1,13 +1,19 @@
 ---
 type: reference
 title: "Version guide"
-description: "Check which features and fixes are available in 1.0.2 through 1.1.0."
-package_version: "1.1.0"
+description: "Check which features and fixes are available in 1.0.2 through 1.2.0."
+package_version: "1.2.0"
 ---
 
 # Version guide
 
 Run `npm ls tsreport-core` in the consumer. The [contracts](../reference/index.md) include the features and fixes below.
+
+## Features in 1.2.0
+
+* [Shapes](../reference/template/graphics.md) - Set `fill` or `stroke` to `null` to disable that paint. Omitted properties inherit the rectangle style and remain unset for ellipses and paths.
+* [Tables](../reference/reports/tables.md) - Omit a cell background to inherit the column background, set `backcolor: null` to clear it, or use a color to override it.
+* [Colors](../reference/render/color.md) - PDF, SVG, Canvas and DXF validate template color expressions. Use `transparent` as a display mode only.
 
 ## Features in 1.1.0
 

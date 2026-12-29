@@ -1,6 +1,6 @@
 # tsreport-core
 
-[AI manual](./docs/index.md) (English, OKF) · [1.1.0 API reference](./docs/reference/index.md) · [Flow layout and preflight](./docs/development/index.md) · [Browser PDF viewer](./docs/output/preview.md)
+[AI manual](./docs/index.md) (English, OKF) · [API reference](./docs/reference/index.md) · [Flow layout and preflight](./docs/development/index.md) · [Browser PDF viewer](./docs/output/preview.md)
 
 English | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | [한국어](./README.ko.md) | [Tiếng Việt](./README.vi.md) | [ไทย](./README.th.md) | [Bahasa Indonesia](./README.id.md) | [Deutsch](./README.de.md) | [Français](./README.fr.md) | [Español](./README.es.md) | [Português](./README.pt.md) | [العربية](./README.ar.md) | [עברית](./README.he.md)
 
@@ -13,6 +13,8 @@ The code samples in this document intentionally use Japanese business data (quot
 ```bash
 npm install tsreport-core
 ```
+
+**Building from source?** Run `npm ci` and `npm run build` in the repository with Node.js and npm. For the full test suite, run `npm run setup:tests` once, then `npm test`. See [test dependencies and release checks](./docs/development/build.md).
 
 This README is full of samples you can copy and run as-is, covering everything from your first PDF generation to all 16 report elements, vertical writing, multilingual typesetting, font embedding and converting text to outlines, and browser preview. If report tools are new to you, start with **Report layout basics** to get a feel for the concepts, then build your first PDF with the tutorial.
 

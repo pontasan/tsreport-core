@@ -1,3 +1,4 @@
+import { testPython as PYTHON } from '../scripts/test-python.mjs'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -96,7 +97,7 @@ describe('real CFF2 variable font oracle', function () {
 
     for (let locationIndex = 0; locationIndex < LOCATIONS.length; locationIndex++) {
       const location = LOCATIONS[locationIndex]!
-      const oracle = JSON.parse(execFileSync('python3', [
+      const oracle = JSON.parse(execFileSync(PYTHON, [
         '-c', PYTHON_ORACLE, FONT_PATH, JSON.stringify(location), JSON.stringify(CODE_POINTS),
       ], { encoding: 'utf8' })) as OracleGlyph[]
       font.setVariation(location)
@@ -127,7 +128,7 @@ describe('real CFF2 variable font oracle', function () {
     expect(subset.isCff).toBe(true)
     expect(subset.isCff2).toBe(false)
     expect(subset.isVariable).toBe(false)
-    const oracle = JSON.parse(execFileSync('python3', [
+    const oracle = JSON.parse(execFileSync(PYTHON, [
       '-c', PYTHON_ORACLE, SUBSET_PATH, '{}', JSON.stringify(codePoints),
     ], { encoding: 'utf8' })) as OracleGlyph[]
     for (let i = 0; i < source.length; i++) {
@@ -154,7 +155,7 @@ describe('real CFF2 variable font oracle', function () {
       const normalized = font.getNormalizedVariationCoordinates()
       if (normalized === null) throw new Error('CFF2 variation coordinates were not selected')
       const actual = getCff2PrivateDictEntries(cff2, glyphId, normalized)
-      const oracle = JSON.parse(execFileSync('python3', [
+      const oracle = JSON.parse(execFileSync(PYTHON, [
         '-c', PYTHON_PRIVATE_ORACLE, FONT_PATH, JSON.stringify(location),
       ], { encoding: 'utf8' })) as Record<string, number[]>
       expectRounded(actual.get(6), oracle.BlueValues)

@@ -1,3 +1,4 @@
+import { testPython as PYTHON } from '../scripts/test-python.mjs'
 import { describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
@@ -52,7 +53,7 @@ describe.skipIf(!available)('vertical OpenType feature oracle', function () {
       '  "origins": [records.get(gid, vorg.defaultVertOriginY) for gid in range(len(order))],',
       '}))',
     ].join('\n')
-    const expected = JSON.parse(execFileSync('python3', ['-c', script, FONT_PATH], {
+    const expected = JSON.parse(execFileSync(PYTHON, ['-c', script, FONT_PATH], {
       encoding: 'utf8',
       maxBuffer: 4 * 1024 * 1024,
     })) as FontToolsVerticalMetrics

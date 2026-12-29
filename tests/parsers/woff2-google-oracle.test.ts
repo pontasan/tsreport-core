@@ -1,3 +1,4 @@
+import { testPython as PYTHON } from '../../scripts/test-python.mjs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -5,7 +6,6 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Font, wrapWoff2Collection } from '../../src/index.js'
 
-const PYTHON = process.env.PYTHON ?? 'python3'
 const CMAKE = process.env.CMAKE ?? 'cmake'
 const REFERENCE_SOURCE = resolve(__dirname, '../fixtures/google-woff2')
 const fontToolsAvailable = spawnSync(PYTHON, ['-c', 'from fontTools.ttLib import TTCollection, TTFont']).status === 0

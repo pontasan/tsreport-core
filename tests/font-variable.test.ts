@@ -1,3 +1,4 @@
+import { testPython as PYTHON } from '../scripts/test-python.mjs'
 import { describe, it, expect } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, existsSync } from 'node:fs'
@@ -538,7 +539,7 @@ describe('gvar interpolation matches the reference instancer', () => {
       '  result.append(rows)',
       'print(json.dumps(result))',
     ].join('\n')
-    const expected = JSON.parse(execFileSync('python3', [
+    const expected = JSON.parse(execFileSync(PYTHON, [
       '-c', script, VF_PATH, JSON.stringify(locations), JSON.stringify(codePoints),
     ], { encoding: 'utf8' })) as number[][][]
     const font = Font.load(readFileSync(VF_PATH).buffer as ArrayBuffer)

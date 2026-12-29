@@ -58,6 +58,8 @@
   "scripts": {
     "build": "tsup && tsc -p tsconfig.dts.json --declaration --emitDeclarationOnly --outDir dist && npm run test:types",
     "test:types": "tsc --noEmit --strict --exactOptionalPropertyTypes --module nodenext --target es2022 tests/types/public-api.mts",
+    "setup:tests": "node scripts/setup-test-env.mjs",
+    "pretest": "node scripts/check-test-env.mjs",
     "test": "vitest run",
     "benchmark:brotli": "node scripts/benchmark-brotli.mjs",
     "benchmark:renderer": "vite-node scripts/benchmark-rendering.ts",

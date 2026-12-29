@@ -1,21 +1,15 @@
+import { testPython as PYTHON } from '../../scripts/test-python.mjs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { Font } from '../../src/index.js'
 
-const PYTHON = process.env.PYTHON ?? 'python3'
-const PYTHON_ADAPTER = resolve(__dirname, '../python')
-const PYTHON_ENV = {
-  ...process.env,
-  PYTHONPATH: [PYTHON_ADAPTER, process.env.PYTHONPATH].filter(Boolean).join(delimiter),
-  TSREPORT_NODE: process.execPath,
-}
-const PROBE = 'import brotli; from fontTools.ttLib import TTFont'
-const FONTTOOLS_WOFF2_AVAILABLE = spawnSync(PYTHON, ['-c', PROBE], { env: PYTHON_ENV }).status === 0
+const PROBE = 'from brotli import Decompressor; from fontTools.ttLib import TTFont'
+const FONTTOOLS_WOFF2_AVAILABLE = spawnSync(PYTHON, ['-c', PROBE]).status === 0
 
-if (!FONTTOOLS_WOFF2_AVAILABLE) throw new Error('WOFF2 conformance requires Python fontTools; Brotli is supplied by tests/python/brotli.py')
+if (!FONTTOOLS_WOFF2_AVAILABLE) throw new Error('WOFF2 conformance requires Python fontTools and Brotli. Run npm run setup:tests.')
 
 const FIXTURES = [
   resolve(__dirname, '../fixtures/fonts/Roboto-Regular.ttf'),
@@ -57,7 +51,7 @@ describe('WOFF2 fontTools oracle', function () {
         'font = TTFont(sys.argv[1], recalcTimestamp=False)',
         "font.flavor = 'woff2'",
         'font.save(sys.argv[2], reorderTables=False)',
-      ].join('\n'), fixture, oracleWoff2], { env: PYTHON_ENV })
+      ].join('\n'), fixture, oracleWoff2])
       expectSameSemantics(loadFile(oracleWoff2), loadFile(fixture))
     })
 
@@ -74,7 +68,7 @@ describe('WOFF2 fontTools oracle', function () {
         'assert font.flavor == "woff2"',
         'font.flavor = None',
         'font.save(sys.argv[2], reorderTables=False)',
-      ].join('\n'), encodedPath, oracleSfnt], { env: PYTHON_ENV })
+      ].join('\n'), encodedPath, oracleSfnt])
       expectSameSemantics(loadFile(oracleSfnt), source)
     }, 30_000)
   }

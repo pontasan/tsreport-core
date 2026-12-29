@@ -1,3 +1,4 @@
+import { testPython as PYTHON } from '../../../scripts/test-python.mjs'
 import { afterAll, describe, expect, it } from 'vitest'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -10,7 +11,6 @@ import { getTableReader } from '../../../src/parsers/sfnt-parser.js'
 import { parsePost } from '../../../src/parsers/tables/post.js'
 import { buildSfntFromTables } from '../../../src/subset/ttf-subset.js'
 
-const PYTHON = process.env['PYTHON'] ?? 'python3'
 const FONTTOOLS_AVAILABLE = spawnSync(PYTHON, ['-c', 'from fontTools.ttLib import TTFont']).status === 0
 if (process.env['CONFORMANCE'] === '1' && !FONTTOOLS_AVAILABLE) {
   throw new Error('OpenType conformance requires Python fontTools')

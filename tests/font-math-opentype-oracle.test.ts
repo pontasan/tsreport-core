@@ -1,3 +1,4 @@
+import { testPython as PYTHON } from '../scripts/test-python.mjs'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -71,7 +72,7 @@ describe.skipIf(!existsSync(FONT_PATH))('OpenType MATH fontTools oracle', () => 
   })
 
   it('matches every constant, glyph-info value, variant, and assembly record', () => {
-    const expected = JSON.parse(execFileSync('python3', ['-c', SCRIPT, FONT_PATH], {
+    const expected = JSON.parse(execFileSync(PYTHON, ['-c', SCRIPT, FONT_PATH], {
       encoding: 'utf8',
       maxBuffer: 8 * 1024 * 1024,
     })) as MathOracle

@@ -1,10 +1,10 @@
 ---
 okf_version: "0.3"
 title: "tsreport-core AI manual"
-description: "Choose a 1.1.0 API by input, generate typed code and check the result."
+description: "Choose a 1.2.0 API by input, generate typed code and check the result."
 ---
 
-# tsreport-core 1.1.0
+# tsreport-core 1.2.0
 
 * [Version scope](development/api.md) - Check the installed version before choosing a feature.
 * [Select an API](start/choose.md) - Match the input and output. Check the [entry point](reference/lookup.md) before importing.

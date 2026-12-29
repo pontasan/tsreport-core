@@ -1,3 +1,4 @@
+import { testPython as PYTHON } from '../scripts/test-python.mjs'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -41,7 +42,7 @@ describe('required OpenType tables match fontTools', function () {
       const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
       const font = Font.load(buffer)
       const manager = new SfntTableManager(parseFont(buffer))
-      const expected = JSON.parse(execFileSync('python3', ['-c', ORACLE, path], { encoding: 'utf8' })) as CoreOracle
+      const expected = JSON.parse(execFileSync(PYTHON, ['-c', ORACLE, path], { encoding: 'utf8' })) as CoreOracle
 
       const head = font.fontHeader
       expect({

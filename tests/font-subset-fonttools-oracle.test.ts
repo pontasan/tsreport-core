@@ -1,3 +1,4 @@
+import { testPython as PYTHON } from '../scripts/test-python.mjs'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -42,7 +43,7 @@ describe('compact subset fontTools oracle', function () {
     const referencePath = join(directory, 'reference.ttf')
     const oursPath = join(directory, 'ours.ttf')
     const text = 'office affine Åé'
-    execFileSync('python3', ['-c', PYTHON_SUBSET, sourcePath, referencePath, text])
+    execFileSync(PYTHON, ['-c', PYTHON_SUBSET, sourcePath, referencePath, text])
 
     const sourceBytes = readFileSync(sourcePath)
     const source = Font.load(toArrayBuffer(sourceBytes))
@@ -83,7 +84,7 @@ describe('compact subset fontTools oracle', function () {
     const sourcePath = resolve(FIXTURES, 'NotoColorEmoji-CBDT-subset.ttf')
     const referencePath = join(directory, 'reference-color.ttf')
     const text = String.fromCodePoint(0x1F600)
-    execFileSync('python3', ['-c', PYTHON_SUBSET, sourcePath, referencePath, text])
+    execFileSync(PYTHON, ['-c', PYTHON_SUBSET, sourcePath, referencePath, text])
     const sourceBytes = readFileSync(sourcePath)
     const source = Font.load(toArrayBuffer(sourceBytes))
     const oursResult = source.subsetWithMapping(text)

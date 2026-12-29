@@ -1,7 +1,7 @@
 # tsreport-core public API
 
 * [Import rules](lookup.md) - Shared, Node, browser and worker entries. Resolve nested types through their owners.
-* [Version scope](../development/api.md) - Features and fixes by version through 1.1.0.
+* [Version scope](../development/api.md) - Features and fixes by version through 1.2.0.
 * [Runtime names](runtime.md) - Functions, classes, constants and enums.
 * [Type-only names](types.md) - Interfaces, aliases and unions.
 
