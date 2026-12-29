@@ -1148,8 +1148,8 @@ Este exemplo é uma linha horizontal de altura 0. `lineStyle` aceita `dashed` e 
 | `type` | `'rectangle'` | ✓ | Tipo do elemento |
 | `radius` | number |  | Raio dos cantos (pt, compartilhado por todos os cantos) |
 | `cornerRadii` | { topLeft?, topRight?, bottomRight?, bottomLeft?: number } |  | Raio por canto (pt) |
-| `fill` | FillDef |  | Preenchimento (veja **`FillDef`** na seção de propriedades comuns). Padrão: o `backcolor` do estilo (quando não é `transparent`) |
-| `stroke` | string |  | Cor da borda. Padrão: o `forecolor` do estilo |
+| `fill` | FillDef \| null |  | Preenchimento (veja **`FillDef`** na seção de propriedades comuns). Padrão: o `backcolor` do estilo · `null` → sem preenchimento |
+| `stroke` | string \| null |  | Cor da borda. Padrão: o `forecolor` do estilo · `null` → sem traço |
 | `strokeWidth` | number |  | Largura da borda (pt). Padrão: 1 |
 
 ### Desenhando um círculo ou elipse — `ellipse`
@@ -1171,8 +1171,8 @@ Desenha uma elipse inscrita na largura e na altura do elemento.
 | Propriedade | Tipo / valores permitidos | Obrigatória | Descrição |
 | --- | --- | --- | --- |
 | `type` | `'ellipse'` | ✓ | Tipo do elemento. Desenha a elipse inscrita na caixa delimitadora do elemento (centro `(x+width/2, y+height/2)`, raios `width/2` × `height/2`) |
-| `fill` | FillDef |  | Preenchimento (veja **`FillDef`** na seção de propriedades comuns). Sem preenchimento quando omitido |
-| `stroke` | string |  | Cor da borda. Sem borda quando omitido |
+| `fill` | FillDef \| null |  | Preenchimento (veja **`FillDef`** na seção de propriedades comuns). Sem preenchimento quando omitido · `null` → sem preenchimento |
+| `stroke` | string \| null |  | Cor da borda. Sem borda quando omitido · `null` → sem traço |
 | `strokeWidth` | number |  | Largura da borda (pt). Padrão: 1 (quando `stroke` está definido) |
 
 ### Desenhando uma forma vetorial arbitrária — `path`
@@ -1200,10 +1200,10 @@ Coloque a sintaxe de caminho SVG em `d` e seu sistema de coordenadas em `viewBox
 | `pdfSourceVector` | PdfSourceVectorDef |  | Produzido pela importação de PDF para preservar uma forma que aparece repetidamente (símbolos de mapa etc.) como "uma definição + N posicionamentos" (veja **`PdfSourceVectorDef`** adiante). Quando definido, `d` não é analisado. Desnecessário em templates escritos à mão |
 | `affineTransform` | [number, number, number, number, number, number] |  | Matriz de transformação afim que mapeia as coordenadas do caminho para as coordenadas locais do elemento antes do desenho. `[a, b, c, d, e, f]` dá `x' = a·x + c·y + e`, `y' = b·x + d·y + f` |
 | `viewBox` | [number, number, number, number] |  | `[minX, minY, width, height]`. As coordenadas do caminho são escaladas dessa região para a largura e a altura do elemento |
-| `fill` | FillDef |  | Preenchimento (veja **`FillDef`** na seção de propriedades comuns). Sem preenchimento quando omitido |
+| `fill` | FillDef \| null |  | Preenchimento (veja **`FillDef`** na seção de propriedades comuns). Sem preenchimento quando omitido · `null` → sem preenchimento |
 | `fillRule` | `'nonzero'` (padrão) / `'evenodd'` |  | Regra que decide quais regiões contam como "interior" em caminhos autointersectantes ou aninhados. Para abrir um furo estilo rosquinha, `'evenodd'` é a escolha confiável |
 | `fillOpacity` | number |  | Opacidade do preenchimento (0.0–1.0) |
-| `stroke` | FillDef |  | Traço (cores sólidas, bem como gradientes e mais). Sem traço quando omitido |
+| `stroke` | FillDef \| null |  | Traço (cores sólidas, bem como gradientes e mais). Sem traço quando omitido · `null` → sem traço |
 | `strokeWidth` | number |  | Largura do traço (pt). Padrão: 1 (quando `stroke` está definido) |
 | `strokeOpacity` | number |  | Opacidade do traço (0.0–1.0) |
 | `strokeLinecap` | `'butt'` = corte na extremidade / `'round'` = extremidade arredondada / `'square'` = extremidade quadrada (estendida em metade da largura da linha) |  | Forma da extremidade da linha |
@@ -1438,7 +1438,7 @@ Dados de exemplo (cada elemento de `items` vira uma linha de detalhe da tabela):
 | `hAlign` | `'left'` = alinhado à esquerda / `'center'` = centralizado / `'right'` = alinhado à direita |  | Alinhamento horizontal do texto |
 | `vAlign` | `'top'` = alinhado ao topo / `'middle'` = centralizado / `'bottom'` = alinhado à base |  | Alinhamento vertical do texto |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | Rotação do texto (graus). Padrão: 0 |
-| `backcolor` | string |  | Cor de fundo da célula |
+| `backcolor` | string \| null |  | Cor de fundo da célula · Se omitido, herda o fundo da coluna · `null` → sem fundo |
 | `forecolor` | string |  | Cor do texto. Padrão: `#000000` |
 | `fontId` | string |  | ID da fonte. Padrão: `'default'` |
 | `fontSize` | number |  | Tamanho da fonte (pt). Padrão: 10 |
@@ -2160,7 +2160,7 @@ Os estilos são definidos no array `styles` do template e referenciados por `nam
 | `underline` | boolean |  | Sublinhado. Padrão: `false` |
 | `strikethrough` | boolean |  | Tachado. Padrão: `false` |
 | `forecolor` | string |  | Cor de primeiro plano (`#RRGGBB` ou `#RRGGBBAA`). Padrão: `#000000` |
-| `backcolor` | string |  | Cor de fundo. Padrão: `transparent` |
+| `backcolor` | string |  | Cor de fundo indefinida por padrão. Use `transparent` apenas em `mode`, nunca como cor |
 | `hAlign` | `'left'` = alinhado à esquerda / `'center'` = centralizado / `'right'` = alinhado à direita / `'justify'` = justificado |  | Alinhamento horizontal. Padrão: `left` |
 | `vAlign` | `'top'` = alinhado ao topo / `'middle'` = alinhado ao centro / `'bottom'` = alinhado à base |  | Alinhamento vertical. Padrão: `top` |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | Rotação do texto (graus) |

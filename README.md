@@ -1151,8 +1151,8 @@ This example is a horizontal line of height 0. `lineStyle` accepts `dashed` and 
 | `type` | `'rectangle'` | ✓ | Element type |
 | `radius` | number |  | Corner radius (pt, shared by all corners) |
 | `cornerRadii` | { topLeft?, topRight?, bottomRight?, bottomLeft?: number } |  | Per-corner radius (pt) |
-| `fill` | FillDef |  | Fill (see **`FillDef`** in the common properties section). Default: the style's `backcolor` (when it is not `transparent`) |
-| `stroke` | string |  | Border color. Default: the style's `forecolor` |
+| `fill` | FillDef \| null |  | Fill (see **`FillDef`** in the common properties section). Default: the style's `backcolor` · `null` → no fill |
+| `stroke` | string \| null |  | Border color. Default: the style's `forecolor` · `null` → no stroke |
 | `strokeWidth` | number |  | Border width (pt). Default: 1 |
 
 ### Drawing a circle or ellipse — `ellipse`
@@ -1174,8 +1174,8 @@ Draws an ellipse inscribed in the element's width and height.
 | Property | Type / allowed values | Required | Description |
 | --- | --- | --- | --- |
 | `type` | `'ellipse'` | ✓ | Element type. Draws the ellipse inscribed in the element's bounding box (center `(x+width/2, y+height/2)`, radii `width/2` × `height/2`) |
-| `fill` | FillDef |  | Fill (see **`FillDef`** in the common properties section). No fill when omitted |
-| `stroke` | string |  | Border color. No border when omitted |
+| `fill` | FillDef \| null |  | Fill (see **`FillDef`** in the common properties section). No fill when omitted · `null` → no fill |
+| `stroke` | string \| null |  | Border color. No border when omitted · `null` → no stroke |
 | `strokeWidth` | number |  | Border width (pt). Default: 1 (when `stroke` is set) |
 
 ### Drawing an arbitrary vector shape — `path`
@@ -1203,10 +1203,10 @@ Put SVG path syntax in `d` and its coordinate system in `viewBox`. The shape is 
 | `pdfSourceVector` | PdfSourceVectorDef |  | Produced by PDF import to preserve a shape that appears repeatedly (map symbols, etc.) as "one definition + N placements" (see **`PdfSourceVectorDef`** later). When set, `d` is not parsed. Not needed in hand-written templates |
 | `affineTransform` | [number, number, number, number, number, number] |  | Affine transform matrix mapping path coordinates into element-local coordinates before drawing. `[a, b, c, d, e, f]` gives `x' = a·x + c·y + e`, `y' = b·x + d·y + f` |
 | `viewBox` | [number, number, number, number] |  | `[minX, minY, width, height]`. Path coordinates are scaled from this region to the element's width and height |
-| `fill` | FillDef |  | Fill (see **`FillDef`** in the common properties section). No fill when omitted |
+| `fill` | FillDef \| null |  | Fill (see **`FillDef`** in the common properties section). No fill when omitted · `null` → no fill |
 | `fillRule` | `'nonzero'` (default) / `'evenodd'` |  | Rule deciding which regions count as "inside" for self-intersecting or nested paths. To punch a donut-style hole, `'evenodd'` is the reliable choice |
 | `fillOpacity` | number |  | Fill opacity (0.0–1.0) |
-| `stroke` | FillDef |  | Stroke (solid colors as well as gradients and more). No stroke when omitted |
+| `stroke` | FillDef \| null |  | Stroke (solid colors as well as gradients and more). No stroke when omitted · `null` → no stroke |
 | `strokeWidth` | number |  | Stroke width (pt). Default: 1 (when `stroke` is set) |
 | `strokeOpacity` | number |  | Stroke opacity (0.0–1.0) |
 | `strokeLinecap` | `'butt'` = cut at the end / `'round'` = rounded cap / `'square'` = square cap (extended by half the line width) |  | Line cap shape |
@@ -1441,7 +1441,7 @@ Sample data (each element of `items` becomes one detail row of the table):
 | `hAlign` | `'left'` = left-aligned / `'center'` = centered / `'right'` = right-aligned |  | Horizontal text alignment |
 | `vAlign` | `'top'` = top-aligned / `'middle'` = centered / `'bottom'` = bottom-aligned |  | Vertical text alignment |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | Text rotation (degrees). Default: 0 |
-| `backcolor` | string |  | Cell background color |
+| `backcolor` | string \| null |  | Cell background color · Omit to inherit the column background · `null` → no background |
 | `forecolor` | string |  | Text color. Default: `#000000` |
 | `fontId` | string |  | Font ID. Default: `'default'` |
 | `fontSize` | number |  | Font size (pt). Default: 10 |
@@ -2163,7 +2163,7 @@ Styles are defined in the template's `styles` array and referenced by `name` fro
 | `underline` | boolean |  | Underline. Default: `false` |
 | `strikethrough` | boolean |  | Strikethrough. Default: `false` |
 | `forecolor` | string |  | Foreground color (`#RRGGBB` or `#RRGGBBAA`). Default: `#000000` |
-| `backcolor` | string |  | Background color. Default: `transparent` |
+| `backcolor` | string |  | Background color, unset by default. Use `transparent` only as a `mode`, never as a color |
 | `hAlign` | `'left'` = left-aligned / `'center'` = centered / `'right'` = right-aligned / `'justify'` = justified |  | Horizontal alignment. Default: `left` |
 | `vAlign` | `'top'` = top-aligned / `'middle'` = middle-aligned / `'bottom'` = bottom-aligned |  | Vertical alignment. Default: `top` |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | Text rotation (degrees) |

@@ -1148,8 +1148,8 @@ const template = {
 | `type` | `'rectangle'` | ✓ | 要素種別 |
 | `radius` | number |  | 角丸半径（pt。全角共通） |
 | `cornerRadii` | { topLeft?, topRight?, bottomRight?, bottomLeft?: number } |  | 角ごとの角丸半径（pt） |
-| `fill` | FillDef |  | 塗り（共通プロパティ節の**`FillDef`**参照）。既定: スタイルの`backcolor`（`transparent`以外のとき） |
-| `stroke` | string |  | 枠線色。既定: スタイルの`forecolor` |
+| `fill` | FillDef \| null |  | 塗り（共通プロパティ節の**`FillDef`**参照）。既定: スタイルの`backcolor` · `null` → 塗りなし |
+| `stroke` | string \| null |  | 枠線色。既定: スタイルの`forecolor` · `null` → 線なし |
 | `strokeWidth` | number |  | 枠線幅（pt）。既定: 1 |
 
 ### 円・楕円を描きたい — `ellipse`
@@ -1171,8 +1171,8 @@ const template = {
 | プロパティ | 型・設定可能な値 | 必須 | 説明 |
 | --- | --- | --- | --- |
 | `type` | `'ellipse'` | ✓ | 要素種別。要素の境界ボックスに内接する楕円（中心`(x+width/2, y+height/2)`、半径`width/2`×`height/2`）を描画する |
-| `fill` | FillDef |  | 塗り（共通プロパティ節の**`FillDef`**参照）。未指定時は塗りなし |
-| `stroke` | string |  | 枠線色。未指定時は枠線なし |
+| `fill` | FillDef \| null |  | 塗り（共通プロパティ節の**`FillDef`**参照）。未指定時は塗りなし · `null` → 塗りなし |
+| `stroke` | string \| null |  | 枠線色。未指定時は枠線なし · `null` → 線なし |
 | `strokeWidth` | number |  | 枠線幅（pt）。既定: 1（`stroke`指定時） |
 
 ### 任意のベクター図形を描きたい — `path`
@@ -1200,10 +1200,10 @@ const template = {
 | `pdfSourceVector` | PdfSourceVectorDef |  | PDF取込みが、繰り返し現れる同一図形（地図記号など）を「定義1回＋配置N回」の形で保全したもの（後述の**`PdfSourceVectorDef`**参照）。指定時は`d`のパース処理を行わない。手書きテンプレートでは指定不要 |
 | `affineTransform` | [number, number, number, number, number, number] |  | 描画前にパス座標を要素ローカル座標へ写すアフィン変換行列。`[a, b, c, d, e, f]`で`x' = a·x + c·y + e、y' = b·x + d·y + f` |
 | `viewBox` | [number, number, number, number] |  | `[minX, minY, 幅, 高さ]`。パス座標をこの領域から要素の幅・高さへスケーリングする |
-| `fill` | FillDef |  | 塗り（共通プロパティ節の**`FillDef`**参照）。未指定時は塗りなし |
+| `fill` | FillDef \| null |  | 塗り（共通プロパティ節の**`FillDef`**参照）。未指定時は塗りなし · `null` → 塗りなし |
 | `fillRule` | `'nonzero'`（既定） / `'evenodd'` |  | 自己交差するパスや入れ子になったパスで、どこを「内側」として塗るかの判定規則。ドーナツ状に穴を抜きたい場合は`'evenodd'`が確実 |
 | `fillOpacity` | number |  | 塗りの不透明度（0.0〜1.0） |
-| `stroke` | FillDef |  | ストローク（単色のほかグラデーション等も指定可能）。未指定時はストロークなし |
+| `stroke` | FillDef \| null |  | ストローク（単色のほかグラデーション等も指定可能）。未指定時はストロークなし · `null` → 線なし |
 | `strokeWidth` | number |  | ストローク幅（pt）。既定: 1（`stroke`指定時） |
 | `strokeOpacity` | number |  | ストロークの不透明度（0.0〜1.0） |
 | `strokeLinecap` | `'butt'`＝端で切る / `'round'`＝丸端 / `'square'`＝角端（線幅の半分だけ延長） |  | 線端形状 |
@@ -1438,7 +1438,7 @@ const template = {
 | `hAlign` | `'left'`＝左揃え / `'center'`＝中央揃え / `'right'`＝右揃え |  | 水平方向の文字揃え |
 | `vAlign` | `'top'`＝上揃え / `'middle'`＝中央揃え / `'bottom'`＝下揃え |  | 垂直方向の文字揃え |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | テキスト回転（度）。既定: 0 |
-| `backcolor` | string |  | セル背景色 |
+| `backcolor` | string \| null |  | セル背景色 · 省略時は列の背景を継承 · `null` → 背景なし |
 | `forecolor` | string |  | 文字色。既定: `#000000` |
 | `fontId` | string |  | フォントID。既定: `'default'` |
 | `fontSize` | number |  | フォントサイズ（pt）。既定: 10 |
@@ -2161,7 +2161,7 @@ PDFを開いた人が入力できるフォームフィールドを配置しま�
 | `underline` | boolean |  | 下線。既定: `false` |
 | `strikethrough` | boolean |  | 取り消し線。既定: `false` |
 | `forecolor` | string |  | 前景色（`#RRGGBB`または`#RRGGBBAA`）。既定: `#000000` |
-| `backcolor` | string |  | 背景色。既定: `transparent` |
+| `backcolor` | string |  | 背景色は既定で未指定。`transparent` は `mode` の値であり、色には指定不可 |
 | `hAlign` | `'left'`＝左揃え / `'center'`＝中央揃え / `'right'`＝右揃え / `'justify'`＝両端揃え |  | 水平方向の配置。既定: `left` |
 | `vAlign` | `'top'`＝上揃え / `'middle'`＝中央揃え / `'bottom'`＝下揃え |  | 垂直方向の配置。既定: `top` |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | テキスト回転（度） |

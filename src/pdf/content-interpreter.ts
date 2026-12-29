@@ -4826,8 +4826,8 @@ function collectTileGraphics(elements: ElementDef[], uncoloredHex: string | null
   for (let i = 0; i < elements.length; i++) {
     const element = elements[i]!
     if (element.type === 'path') {
-      let fill = element.fill
-      let stroke = element.stroke
+      let fill = element.fill ?? undefined
+      let stroke = element.stroke ?? undefined
       if (uncoloredHex !== null) {
         // Uncolored pattern (PaintType 2): every painted shape takes the scn color
         if (fill !== undefined) fill = uncoloredHex

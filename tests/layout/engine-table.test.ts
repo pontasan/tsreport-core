@@ -46,6 +46,24 @@ function collectGroups(nodes: RenderNode[]): RenderGroup[] {
 // ─── Tests ───
 
 describe('Table element integration', () => {
+  it('distinguishes inherited, disabled and explicit cell backgrounds after serialization', () => {
+    const template: ReportTemplate = {
+      page: { width: 200, height: 100, margins: { top: 0, bottom: 0, left: 0, right: 0 } },
+      bands: { details: [{ height: 80, elements: [{
+        type: 'table', x: 0, y: 0, width: 150, height: 80,
+        columns: [{ width: 150, style: { backcolor: '#123456' } }],
+        detailRows: [
+          { height: 20, cells: [{}] },
+          { height: 20, cells: [{ backcolor: null }] },
+          { height: 20, cells: [{ backcolor: '' }] },
+          { height: 20, cells: [{ backcolor: '#FFFFFF' }] },
+        ],
+      }] }] },
+    }
+    const page = createReport(JSON.parse(JSON.stringify(template)), { rows: [{}] }).pages[0]!
+    expect(collectRects(page.children).map(rect => rect.fill)).toEqual(['#123456', '#FFFFFF'])
+  })
+
   // Verifies that a table element produces text nodes for header cells and every detail data row.
   it('renders a simple table with header and detail rows', () => {
     const template: ReportTemplate = {

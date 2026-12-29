@@ -50,6 +50,24 @@ function collectLayerNames(doc: ReturnType<typeof createDxf>): string[] {
 }
 
 describe('PDF / RenderDocument -> DXF analytical conversion and bidirectional round-trips', () => {
+  it('uses template RGB values for DXF true color and checks intermediate gradient stops', () => {
+    const backend = new DxfBackend()
+    backend.beginDocument()
+    backend.beginPage(100, 100)
+    backend.drawLine(0, 0, 1, 1, 1, '#abc8')
+    backend.drawLine(0, 1, 1, 2, 1, 'cmyk(0,100,100,0)')
+    expect(() => backend.drawPathWithPaints(
+      Uint8Array.of(0, 1, 1, 3), Float32Array.of(0, 0, 20, 0, 20, 20),
+      { fill: { type: 'linear-gradient', x1: 0, y1: 0, x2: 20, y2: 0, stops: [
+        { offset: 0, color: '#000' }, { offset: 0.3, color: 'none' }, { offset: 1, color: '#fff' },
+      ] } },
+    )).toThrow('Invalid template color')
+    backend.endPage()
+    backend.endDocument()
+    const lines = dxfRecords(backend.toDxfDocument()).filter(record => record.type === 'LINE')
+    expect(lines.map(line => line.groups.find(group => group.code === 420)?.value)).toEqual([0xaabbcc, 0xff0000])
+  })
+
   it('converts RenderDocument via DxfBackend / renderToDxf preserving rounded rects, circles, ellipses, splines, gradients, text, images, and multi-page layouts', () => {
     const backend = new DxfBackend({ units: 'mm', multiPage: 'layouts' })
     backend.beginDocument()

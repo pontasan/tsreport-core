@@ -3274,7 +3274,7 @@ export class LayoutEngine {
     const opacity = elem.opacity ?? style.opacity
 
     const hasBorder = border !== undefined
-    const hasBackground = isOpaque && backcolor && backcolor !== 'transparent'
+    const hasBackground = isOpaque && backcolor !== undefined && backcolor !== ''
     const hasOpacity = opacity !== undefined && opacity < 1
 
     // A group already provides exactly the compositing boundary required by
@@ -3317,7 +3317,7 @@ export class LayoutEngine {
 
       // Background color (inserted at the front of children)
       if (hasBackground) {
-        wrapper.children.unshift(buildBackgroundRect(decoWidth, decoHeight, backcolor!))
+        wrapper.children.unshift(buildBackgroundRect(decoWidth, decoHeight, backcolor))
       }
 
       // Border (appended at the end of children)
@@ -3859,6 +3859,8 @@ export class LayoutEngine {
 
   private renderRect(elem: ElementDef & { type: 'rectangle' }): RenderNode {
     const style = this.getStyle(elem)
+    const fill = elem.fill === undefined ? style.backcolor : elem.fill
+    const stroke = elem.stroke === undefined ? style.forecolor : elem.stroke
     return {
       type: 'rect',
       x: elem.x,
@@ -3867,8 +3869,8 @@ export class LayoutEngine {
       height: elem.height,
       radius: elem.radius,
       cornerRadii: elem.cornerRadii,
-      fill: resolveFillPaint(elem.fill ?? (style.backcolor !== 'transparent' ? style.backcolor : undefined), elem.x, elem.y, elem.width, elem.height),
-      stroke: elem.stroke ?? style.forecolor,
+      fill: resolveFillPaint(fill, elem.x, elem.y, elem.width, elem.height),
+      stroke: stroke === null || stroke === '' ? undefined : stroke,
       strokeWidth: elem.strokeWidth ?? 1,
       blendMode: elem.blendMode,
       overprintFill: elem.overprintFill,
@@ -3885,7 +3887,7 @@ export class LayoutEngine {
       rx: elem.width / 2,
       ry: elem.height / 2,
       fill: resolveFillPaint(elem.fill, elem.x, elem.y, elem.width, elem.height),
-      stroke: elem.stroke,
+      stroke: elem.stroke === null || elem.stroke === '' ? undefined : elem.stroke,
       strokeWidth: elem.strokeWidth,
       blendMode: elem.blendMode,
       overprintFill: elem.overprintFill,
@@ -5451,7 +5453,7 @@ interface ResolvedStyle {
   underline: boolean
   strikethrough: boolean
   forecolor: string
-  backcolor: string
+  backcolor?: string
   hAlign: 'left' | 'center' | 'right' | 'justify'
   vAlign: 'top' | 'middle' | 'bottom'
   rotation?: 0 | 90 | 180 | 270
@@ -5488,7 +5490,6 @@ const DEFAULT_STYLE: ResolvedStyle = {
   underline: false,
   strikethrough: false,
   forecolor: '#000000',
-  backcolor: 'transparent',
   hAlign: 'left',
   vAlign: 'top',
 }

@@ -1148,8 +1148,8 @@ const template = {
 | `type` | `'rectangle'` | ✓ | 元素種別 |
 | `radius` | number |  | 圓角半徑（pt。四角共通） |
 | `cornerRadii` | { topLeft?, topRight?, bottomRight?, bottomLeft?: number } |  | 各角的圓角半徑（pt） |
-| `fill` | FillDef |  | 填色（參照共通屬性一節的 **`FillDef`**）。預設: 樣式的 `backcolor`（非 `transparent` 時） |
-| `stroke` | string |  | 框線色。預設: 樣式的 `forecolor` |
+| `fill` | FillDef \| null |  | 填色（參照共通屬性一節的 **`FillDef`**）。預設: 樣式的 `backcolor` · `null` → 不填色 |
+| `stroke` | string \| null |  | 框線色。預設: 樣式的 `forecolor` · `null` → 無描邊 |
 | `strokeWidth` | number |  | 框線寬（pt）。預設: 1 |
 
 ### 想畫圓、橢圓 — `ellipse`
@@ -1171,8 +1171,8 @@ const template = {
 | 屬性 | 型別、可設定的值 | 必填 | 說明 |
 | --- | --- | --- | --- |
 | `type` | `'ellipse'` | ✓ | 元素種別。繪製內接於元素邊界框的橢圓（中心 `(x+width/2, y+height/2)`、半徑 `width/2`×`height/2`） |
-| `fill` | FillDef |  | 填色（參照共通屬性一節的 **`FillDef`**）。未指定時不填色 |
-| `stroke` | string |  | 框線色。未指定時無框線 |
+| `fill` | FillDef \| null |  | 填色（參照共通屬性一節的 **`FillDef`**）。未指定時不填色 · `null` → 不填色 |
+| `stroke` | string \| null |  | 框線色。未指定時無框線 · `null` → 無描邊 |
 | `strokeWidth` | number |  | 框線寬（pt）。預設: 1（指定 `stroke` 時） |
 
 ### 想畫任意向量圖形 — `path`
@@ -1200,10 +1200,10 @@ const template = {
 | `pdfSourceVector` | PdfSourceVectorDef |  | PDF 匯入將反覆出現的相同圖形（地圖符號等）以「定義 1 次＋配置 N 次」的形式保全的資料（參照後述的 **`PdfSourceVectorDef`**）。指定時不剖析 `d`。手寫範本不需指定 |
 | `affineTransform` | [number, number, number, number, number, number] |  | 繪製前將路徑座標映射到元素區域座標的仿射變換矩陣。`[a, b, c, d, e, f]` 表示 `x' = a·x + c·y + e、y' = b·x + d·y + f` |
 | `viewBox` | [number, number, number, number] |  | `[minX, minY, 寬, 高]`。將路徑座標從此區域縮放到元素的寬、高 |
-| `fill` | FillDef |  | 填色（參照共通屬性一節的 **`FillDef`**）。未指定時不填色 |
+| `fill` | FillDef \| null |  | 填色（參照共通屬性一節的 **`FillDef`**）。未指定時不填色 · `null` → 不填色 |
 | `fillRule` | `'nonzero'`（預設） / `'evenodd'` |  | 對自我相交或巢狀的路徑，判定何處為「內側」而填色的規則。要挖出甜甜圈狀的孔時，用 `'evenodd'` 較為可靠 |
 | `fillOpacity` | number |  | 填色的不透明度（0.0〜1.0） |
-| `stroke` | FillDef |  | 描邊（除單色外也可指定漸層等）。未指定時無描邊 |
+| `stroke` | FillDef \| null |  | 描邊（除單色外也可指定漸層等）。未指定時無描邊 · `null` → 無描邊 |
 | `strokeWidth` | number |  | 描邊寬（pt）。預設: 1（指定 `stroke` 時） |
 | `strokeOpacity` | number |  | 描邊的不透明度（0.0〜1.0） |
 | `strokeLinecap` | `'butt'`＝端點截平 / `'round'`＝圓端 / `'square'`＝方端（延長線寬的一半） |  | 線端形狀 |
@@ -1438,7 +1438,7 @@ const template = {
 | `hAlign` | `'left'`＝靠左 / `'center'`＝置中 / `'right'`＝靠右 |  | 水平方向的文字對齊 |
 | `vAlign` | `'top'`＝靠上 / `'middle'`＝置中 / `'bottom'`＝靠下 |  | 垂直方向的文字對齊 |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | 文字旋轉（度）。預設: 0 |
-| `backcolor` | string |  | 儲存格背景色 |
+| `backcolor` | string \| null |  | 儲存格背景色 · 省略時繼承欄背景 · `null` → 無背景 |
 | `forecolor` | string |  | 文字色。預設: `#000000` |
 | `fontId` | string |  | 字型 ID。預設: `'default'` |
 | `fontSize` | number |  | 字型大小（pt）。預設: 10 |
@@ -2161,7 +2161,7 @@ fonts.math = math
 | `underline` | boolean |  | 底線。預設: `false` |
 | `strikethrough` | boolean |  | 刪除線。預設: `false` |
 | `forecolor` | string |  | 前景色（`#RRGGBB` 或 `#RRGGBBAA`）。預設: `#000000` |
-| `backcolor` | string |  | 背景色。預設: `transparent` |
+| `backcolor` | string |  | 背景色預設未指定。`transparent` 僅用於 `mode`，不能作為顏色 |
 | `hAlign` | `'left'`＝靠左 / `'center'`＝置中 / `'right'`＝靠右 / `'justify'`＝左右對齊 |  | 水平方向的配置。預設: `left` |
 | `vAlign` | `'top'`＝靠上 / `'middle'`＝置中 / `'bottom'`＝靠下 |  | 垂直方向的配置。預設: `top` |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | 文字旋轉（度） |

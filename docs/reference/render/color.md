@@ -42,6 +42,10 @@ function parseIccProfile(data: Uint8Array): IccTransform | null;
 
 ### parseTemplateColor
 
+Accepts RGB and RGBA hexadecimal strings with 3, 4, 6 or 8 digits, optionally prefixed by #. Print colors use cmyk(C,M,Y,K), spot(Name,C,M,Y,K) or devicen(Names;Tints;C,M,Y,K) with percentages from 0 through 100. DeviceN requires one tint per nonempty name. Calibrated colors use calgray, calrgb or lab with a positive white point and positive gamma where applicable. Numeric arguments must be complete finite decimal values. Invalid colors throw an error containing the input. Disable paint in the template with null, not a color string.
+
+PDF, Canvas, SVG and DXF use the template color grammar. The strings `none` and `transparent` are invalid colors. Use `null` for a disabled shape fill, stroke or table cell background. For an element's background, omit the color and use `mode: 'transparent'`. DXF uses the RGB approximation for true color and the nearest indexed color for ACI.
+
 ```text
 function parseTemplateColor(color: string): TemplateColor;
 ```

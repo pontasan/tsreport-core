@@ -1148,8 +1148,8 @@ Ví dụ này là đường ngang với chiều cao 0. `lineStyle` chấp nhận
 | `type` | `'rectangle'` | ✓ | Loại phần tử |
 | `radius` | number |  | Bán kính bo góc (pt, chung cho mọi góc) |
 | `cornerRadii` | { topLeft?, topRight?, bottomRight?, bottomLeft?: number } |  | Bán kính theo từng góc (pt) |
-| `fill` | FillDef |  | Tô màu (xem **`FillDef`** ở phần thuộc tính chung). Mặc định: `backcolor` của style (khi nó không phải `transparent`) |
-| `stroke` | string |  | Màu viền. Mặc định: `forecolor` của style |
+| `fill` | FillDef \| null |  | Tô màu (xem **`FillDef`** ở phần thuộc tính chung). Mặc định: `backcolor` của style · `null` → không tô màu |
+| `stroke` | string \| null |  | Màu viền. Mặc định: `forecolor` của style · `null` → không có nét |
 | `strokeWidth` | number |  | Độ rộng viền (pt). Mặc định: 1 |
 
 ### Vẽ hình tròn hoặc elip — `ellipse`
@@ -1171,8 +1171,8 @@ Vẽ elip nội tiếp trong chiều rộng và chiều cao của phần tử.
 | Thuộc tính | Kiểu / giá trị cho phép | Bắt buộc | Mô tả |
 | --- | --- | --- | --- |
 | `type` | `'ellipse'` | ✓ | Loại phần tử. Vẽ elip nội tiếp trong hộp bao của phần tử (tâm `(x+width/2, y+height/2)`, bán kính `width/2` × `height/2`) |
-| `fill` | FillDef |  | Tô màu (xem **`FillDef`** ở phần thuộc tính chung). Không tô khi bỏ trống |
-| `stroke` | string |  | Màu viền. Không viền khi bỏ trống |
+| `fill` | FillDef \| null |  | Tô màu (xem **`FillDef`** ở phần thuộc tính chung). Không tô khi bỏ trống · `null` → không tô màu |
+| `stroke` | string \| null |  | Màu viền. Không viền khi bỏ trống · `null` → không có nét |
 | `strokeWidth` | number |  | Độ rộng viền (pt). Mặc định: 1 (khi `stroke` được đặt) |
 
 ### Vẽ hình vector tùy ý — `path`
@@ -1200,10 +1200,10 @@ Vẽ elip nội tiếp trong chiều rộng và chiều cao của phần tử.
 | `pdfSourceVector` | PdfSourceVectorDef |  | Do tính năng nhập PDF sinh ra để bảo toàn hình lặp lại nhiều lần (ký hiệu bản đồ, v.v.) dưới dạng "một định nghĩa + N lần đặt" (xem **`PdfSourceVectorDef`** phía sau). Khi được đặt, `d` không được phân tích. Không cần trong template viết tay |
 | `affineTransform` | [number, number, number, number, number, number] |  | Ma trận biến đổi affine ánh xạ tọa độ path vào tọa độ cục bộ của phần tử trước khi vẽ. `[a, b, c, d, e, f]` cho `x' = a·x + c·y + e`, `y' = b·x + d·y + f` |
 | `viewBox` | [number, number, number, number] |  | `[minX, minY, width, height]`. Tọa độ path được co giãn từ vùng này sang chiều rộng và chiều cao của phần tử |
-| `fill` | FillDef |  | Tô màu (xem **`FillDef`** ở phần thuộc tính chung). Không tô khi bỏ trống |
+| `fill` | FillDef \| null |  | Tô màu (xem **`FillDef`** ở phần thuộc tính chung). Không tô khi bỏ trống · `null` → không tô màu |
 | `fillRule` | `'nonzero'` (mặc định) / `'evenodd'` |  | Quy tắc quyết định vùng nào được tính là "bên trong" với path tự cắt hoặc lồng nhau. Để đục lỗ kiểu bánh donut, `'evenodd'` là lựa chọn chắc chắn |
 | `fillOpacity` | number |  | Độ mờ của tô màu (0.0–1.0) |
-| `stroke` | FillDef |  | Nét vẽ (màu đơn sắc lẫn gradient và hơn thế). Không vẽ nét khi bỏ trống |
+| `stroke` | FillDef \| null |  | Nét vẽ (màu đơn sắc lẫn gradient và hơn thế). Không vẽ nét khi bỏ trống · `null` → không có nét |
 | `strokeWidth` | number |  | Độ rộng nét (pt). Mặc định: 1 (khi `stroke` được đặt) |
 | `strokeOpacity` | number |  | Độ mờ của nét (0.0–1.0) |
 | `strokeLinecap` | `'butt'` = cắt ngay đầu mút / `'round'` = đầu tròn / `'square'` = đầu vuông (kéo dài thêm nửa độ rộng nét) |  | Hình dạng đầu mút nét |
@@ -1438,7 +1438,7 @@ Dữ liệu mẫu (mỗi phần tử của `items` trở thành một dòng chi 
 | `hAlign` | `'left'` = canh trái / `'center'` = canh giữa / `'right'` = canh phải |  | Canh chữ theo chiều ngang |
 | `vAlign` | `'top'` = canh trên / `'middle'` = canh giữa / `'bottom'` = canh dưới |  | Canh chữ theo chiều dọc |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | Xoay chữ (độ). Mặc định: 0 |
-| `backcolor` | string |  | Màu nền ô |
+| `backcolor` | string \| null |  | Màu nền ô · Nếu bỏ qua, ô kế thừa nền của cột · `null` → không có nền |
 | `forecolor` | string |  | Màu chữ. Mặc định: `#000000` |
 | `fontId` | string |  | ID font. Mặc định: `'default'` |
 | `fontSize` | number |  | Cỡ chữ (pt). Mặc định: 10 |
@@ -2160,7 +2160,7 @@ Style được định nghĩa trong mảng `styles` của template và được 
 | `underline` | boolean |  | Gạch chân. Mặc định: `false` |
 | `strikethrough` | boolean |  | Gạch ngang. Mặc định: `false` |
 | `forecolor` | string |  | Màu tiền cảnh (`#RRGGBB` hoặc `#RRGGBBAA`). Mặc định: `#000000` |
-| `backcolor` | string |  | Màu nền. Mặc định: `transparent` |
+| `backcolor` | string |  | Mặc định chưa đặt màu nền. `transparent` chỉ dùng cho `mode`, không phải giá trị màu |
 | `hAlign` | `'left'` = canh trái / `'center'` = canh giữa / `'right'` = canh phải / `'justify'` = canh đều |  | Canh lề ngang. Mặc định: `left` |
 | `vAlign` | `'top'` = canh trên / `'middle'` = canh giữa / `'bottom'` = canh dưới |  | Canh lề dọc. Mặc định: `top` |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | Xoay văn bản (độ) |

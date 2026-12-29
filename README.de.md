@@ -1148,8 +1148,8 @@ Mit `cornerRadii` lässt sich jede Ecke einzeln abrunden.
 | `type` | `'rectangle'` | ✓ | Elementtyp |
 | `radius` | number |  | Eckenradius (pt, von allen Ecken geteilt) |
 | `cornerRadii` | { topLeft?, topRight?, bottomRight?, bottomLeft?: number } |  | Radius pro Ecke (pt) |
-| `fill` | FillDef |  | Füllung (siehe **`FillDef`** im Abschnitt über die gemeinsamen Eigenschaften). Standard: das `backcolor` des Stils (sofern es nicht `transparent` ist) |
-| `stroke` | string |  | Rahmenfarbe. Standard: das `forecolor` des Stils |
+| `fill` | FillDef \| null |  | Füllung (siehe **`FillDef`** im Abschnitt über die gemeinsamen Eigenschaften). Standard: das `backcolor` des Stils · `null` → keine Füllung |
+| `stroke` | string \| null |  | Rahmenfarbe. Standard: das `forecolor` des Stils · `null` → keine Kontur |
 | `strokeWidth` | number |  | Rahmenbreite (pt). Standard: 1 |
 
 ### Einen Kreis oder eine Ellipse zeichnen — `ellipse`
@@ -1171,8 +1171,8 @@ Zeichnet eine Ellipse, die der Breite und Höhe des Elements einbeschrieben ist.
 | Eigenschaft | Typ / zulässige Werte | Pflicht | Beschreibung |
 | --- | --- | --- | --- |
 | `type` | `'ellipse'` | ✓ | Elementtyp. Zeichnet die Ellipse, die dem Begrenzungsrahmen des Elements einbeschrieben ist (Mittelpunkt `(x+width/2, y+height/2)`, Radien `width/2` × `height/2`) |
-| `fill` | FillDef |  | Füllung (siehe **`FillDef`** im Abschnitt über die gemeinsamen Eigenschaften). Ohne Angabe keine Füllung |
-| `stroke` | string |  | Rahmenfarbe. Ohne Angabe kein Rahmen |
+| `fill` | FillDef \| null |  | Füllung (siehe **`FillDef`** im Abschnitt über die gemeinsamen Eigenschaften). Ohne Angabe keine Füllung · `null` → keine Füllung |
+| `stroke` | string \| null |  | Rahmenfarbe. Ohne Angabe kein Rahmen · `null` → keine Kontur |
 | `strokeWidth` | number |  | Rahmenbreite (pt). Standard: 1 (wenn `stroke` gesetzt ist) |
 
 ### Eine beliebige Vektorform zeichnen — `path`
@@ -1200,10 +1200,10 @@ Schreiben Sie SVG-Pfadsyntax in `d` und ihr Koordinatensystem in `viewBox`. Die 
 | `pdfSourceVector` | PdfSourceVectorDef |  | Wird vom PDF-Import erzeugt, um eine wiederholt auftretende Form (Kartensymbole usw.) als „eine Definition + N Platzierungen“ zu erhalten (siehe **`PdfSourceVectorDef`** weiter unten). Wenn gesetzt, wird `d` nicht geparst. In handgeschriebenen Vorlagen nicht nötig |
 | `affineTransform` | [number, number, number, number, number, number] |  | Affine Transformationsmatrix, die Pfadkoordinaten vor dem Zeichnen in elementlokale Koordinaten abbildet. `[a, b, c, d, e, f]` ergibt `x' = a·x + c·y + e`, `y' = b·x + d·y + f` |
 | `viewBox` | [number, number, number, number] |  | `[minX, minY, width, height]`. Pfadkoordinaten werden aus dieser Region auf Breite und Höhe des Elements skaliert |
-| `fill` | FillDef |  | Füllung (siehe **`FillDef`** im Abschnitt über die gemeinsamen Eigenschaften). Ohne Angabe keine Füllung |
+| `fill` | FillDef \| null |  | Füllung (siehe **`FillDef`** im Abschnitt über die gemeinsamen Eigenschaften). Ohne Angabe keine Füllung · `null` → keine Füllung |
 | `fillRule` | `'nonzero'` (Standard) / `'evenodd'` |  | Regel, die bei selbstschneidenden oder verschachtelten Pfaden entscheidet, welche Regionen als „innen“ gelten. Um ein Donut-artiges Loch auszustanzen, ist `'evenodd'` die verlässliche Wahl |
 | `fillOpacity` | number |  | Deckkraft der Füllung (0.0–1.0) |
-| `stroke` | FillDef |  | Kontur (Volltonfarben ebenso wie Verläufe und mehr). Ohne Angabe keine Kontur |
+| `stroke` | FillDef \| null |  | Kontur (Volltonfarben ebenso wie Verläufe und mehr). Ohne Angabe keine Kontur · `null` → keine Kontur |
 | `strokeWidth` | number |  | Konturbreite (pt). Standard: 1 (wenn `stroke` gesetzt ist) |
 | `strokeOpacity` | number |  | Deckkraft der Kontur (0.0–1.0) |
 | `strokeLinecap` | `'butt'` = am Ende abgeschnitten / `'round'` = runde Kappe / `'square'` = quadratische Kappe (um die halbe Linienbreite verlängert) |  | Form der Linienenden |
@@ -1438,7 +1438,7 @@ Beispieldaten (jedes Element von `items` wird zu einer Detailzeile der Tabelle):
 | `hAlign` | `'left'` = linksbündig / `'center'` = zentriert / `'right'` = rechtsbündig |  | Horizontale Textausrichtung |
 | `vAlign` | `'top'` = oben ausgerichtet / `'middle'` = zentriert / `'bottom'` = unten ausgerichtet |  | Vertikale Textausrichtung |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | Textdrehung (Grad). Standard: 0 |
-| `backcolor` | string |  | Hintergrundfarbe der Zelle |
+| `backcolor` | string \| null |  | Hintergrundfarbe der Zelle · Ohne Angabe wird der Spaltenhintergrund übernommen · `null` → kein Hintergrund |
 | `forecolor` | string |  | Textfarbe. Standard: `#000000` |
 | `fontId` | string |  | Schriftart-ID. Standard: `'default'` |
 | `fontSize` | number |  | Schriftgröße (pt). Standard: 10 |
@@ -2160,7 +2160,7 @@ Stile werden im `styles`-Array der Vorlage definiert und über `name` aus der `s
 | `underline` | boolean |  | Unterstreichung. Standard: `false` |
 | `strikethrough` | boolean |  | Durchstreichung. Standard: `false` |
 | `forecolor` | string |  | Vordergrundfarbe (`#RRGGBB` oder `#RRGGBBAA`). Standard: `#000000` |
-| `backcolor` | string |  | Hintergrundfarbe. Standard: `transparent` |
+| `backcolor` | string |  | Hintergrundfarbe, standardmäßig nicht gesetzt. `transparent` ist nur für `mode` zulässig, nicht als Farbe |
 | `hAlign` | `'left'` = linksbündig / `'center'` = zentriert / `'right'` = rechtsbündig / `'justify'` = Blocksatz |  | Horizontale Ausrichtung. Standard: `left` |
 | `vAlign` | `'top'` = oben ausgerichtet / `'middle'` = mittig ausgerichtet / `'bottom'` = unten ausgerichtet |  | Vertikale Ausrichtung. Standard: `top` |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | Textdrehung (Grad) |

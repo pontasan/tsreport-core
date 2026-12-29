@@ -57,8 +57,8 @@ export interface TableCellStyleDef {
   vAlign?: 'top' | 'middle' | 'bottom'
   /** Rotation */
   rotation?: 0 | 90 | 180 | 270
-  /** Background color */
-  backcolor?: string
+  /** Background color. Omit to inherit the column background, null to disable it. */
+  backcolor?: string | null
   /** Foreground color */
   forecolor?: string
   /** Font ID */
@@ -193,11 +193,12 @@ type BorderRole = 'top' | 'bottom' | 'left' | 'right'
 
 function resolveTableCellStyle(column: TableColumnDef, cell: TableCellStyleDef): ResolvedTableCellStyle {
   const columnStyle = column.style
+  const backcolor = cell.backcolor === undefined ? columnStyle?.backcolor : cell.backcolor
   return {
     hAlign: cell.hAlign ?? columnStyle?.hAlign,
     vAlign: cell.vAlign ?? columnStyle?.vAlign,
     rotation: cell.rotation ?? columnStyle?.rotation,
-    backcolor: cell.backcolor ?? columnStyle?.backcolor,
+    backcolor: backcolor === null || backcolor === '' ? undefined : backcolor,
     forecolor: cell.forecolor ?? columnStyle?.forecolor,
     fontId: cell.fontId ?? columnStyle?.fontId,
     fontSize: cell.fontSize ?? columnStyle?.fontSize,
@@ -529,7 +530,7 @@ export function layoutTableRows(
       const cellChildren: RenderNode[] | null = hasCellOpacity ? [] : null
 
       // Cell background
-      if (resolvedStyle.backcolor) {
+      if (resolvedStyle.backcolor !== undefined) {
         const bgRect: RenderNode = {
           type: 'rect',
           x: hasCellOpacity ? 0 : cellX, y: 0,

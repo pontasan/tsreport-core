@@ -23,7 +23,7 @@ import {
   type TextDrawOptions,
   type TransparencyGroupOptions,
 } from '../renderer/backend.js'
-import { toDisplayColor } from '../renderer/color.js'
+import { parseTemplateColor } from '../renderer/color.js'
 import { resolveImageResource } from '../renderer/image-resource.js'
 import { render } from '../renderer/renderer.js'
 import { parseSvgPath } from '../svg/svg-path-parser.js'
@@ -54,7 +54,6 @@ import { renderDxf } from './render.js'
 import {
   dxfNearestAci,
   dxfNearestLineWeight,
-  dxfParseHexColor,
 } from './styles.js'
 import type { DxfLineType } from './symbols.js'
 import type { DxfTextStyle } from './textstyle.js'
@@ -237,24 +236,10 @@ function importedElementRotation(
   }
 }
 
-function parseColorInfo(color: string | undefined): { trueColor: number; aci: number } | null {
-  if (!color) return null
-  const trimmed = color.trim()
-  if (!trimmed || trimmed === 'none' || trimmed === 'transparent') return null
-  const display = toDisplayColor(trimmed)
-  const parsedHex = dxfParseHexColor(display)
-  if (parsedHex !== null) {
-    return { trueColor: parsedHex, aci: dxfNearestAci(parsedHex) }
-  }
-  const m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(display)
-  if (m) {
-    const r = Math.min(255, Number(m[1]))
-    const g = Math.min(255, Number(m[2]))
-    const b = Math.min(255, Number(m[3]))
-    const rgb = (r << 16) | (g << 8) | b
-    return { trueColor: rgb, aci: dxfNearestAci(rgb) }
-  }
-  return { trueColor: 0x000000, aci: 7 }
+function parseColorInfo(color: string): { trueColor: number; aci: number } {
+  const { r, g, b } = parseTemplateColor(color)
+  const trueColor = (Math.round(r * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(b * 255)
+  return { trueColor, aci: dxfNearestAci(trueColor) }
 }
 
 /** Recover orthogonal principal semi-axes (major vector and minor/major ratio) from conjugate ellipse vectors U and V. */
@@ -625,8 +610,8 @@ export class DxfBackend implements RenderBackend {
     lineWeight?: number
     lineType?: string
   } | null {
+    if (colorStr === undefined) return null
     const col = parseColorInfo(colorStr)
-    if (!col) return null
     const attrs: {
       layer: string
       color: number
@@ -892,7 +877,9 @@ export class DxfBackend implements RenderBackend {
     if (typeof paint === 'string') return paint
     if (paint.type === 'pdfSpecialColor') return paint.displayColor
     if (paint.type === 'linear-gradient' || paint.type === 'radial-gradient') {
-      return paint.stops[0]?.color ?? '#000000'
+      // DXF represents only selected stops, but every supplied color must be valid.
+      for (let i = 1; i < paint.stops.length; i++) parseTemplateColor(paint.stops[i]!.color)
+      return paint.stops[0]?.color
     }
     return '#808080'
   }
@@ -903,8 +890,8 @@ export class DxfBackend implements RenderBackend {
     if (paint.stops.length === 0) return undefined
     const first = paint.stops[0]!
     const last = paint.stops[paint.stops.length - 1]!
-    const c0 = parseColorInfo(first.color) ?? { trueColor: 0x000000, aci: 7 }
-    const c1 = parseColorInfo(last.color) ?? c0
+    const c0 = parseColorInfo(first.color)
+    const c1 = parseColorInfo(last.color)
     if (paint.type === 'radial-gradient') {
       return {
         active: true,
@@ -925,9 +912,9 @@ export class DxfBackend implements RenderBackend {
     if (angle < 0) angle += 2 * Math.PI
     // Detect symmetric 3-stop cylinder gradient [c0, c1, c0]
     const isCylinder = paint.stops.length === 3 &&
-      Math.abs((paint.stops[1]?.offset ?? 0) - 0.5) < 0.05 &&
-      parseColorInfo(paint.stops[0]?.color)?.trueColor === parseColorInfo(paint.stops[2]?.color)?.trueColor
-    const mid = isCylinder ? (parseColorInfo(paint.stops[1]?.color) ?? c1) : c1
+      Math.abs(paint.stops[1]!.offset - 0.5) < 0.05 &&
+      c0.trueColor === c1.trueColor
+    const mid = isCylinder ? parseColorInfo(paint.stops[1]!.color) : c1
     return {
       active: true,
       name: isCylinder ? 'CYLINDER' : 'LINEAR',
@@ -1549,7 +1536,7 @@ export function renderToDxfBytes(doc: RenderDocument, options: DxfConvertOptions
   return writeDxf(dxfDoc, { format: options.format ?? 'ascii' })
 }
 
-function fillDefToPaint(fill: FillDef | undefined): PaintValue | undefined {
+function fillDefToPaint(fill: FillDef | null | undefined): PaintValue | undefined {
   if (!fill) return undefined
   if (typeof fill === 'string') return fill
   if (fill.type === 'pdfSpecialColor') return fill

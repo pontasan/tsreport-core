@@ -1149,8 +1149,8 @@ const template = {
 | `type` | `'rectangle'` | ✓ | 元素种类 |
 | `radius` | number |  | 圆角半径（pt。四角通用） |
 | `cornerRadii` | { topLeft?, topRight?, bottomRight?, bottomLeft?: number } |  | 每个角各自的圆角半径（pt） |
-| `fill` | FillDef |  | 填充（参见通用属性一节的 **`FillDef`**）。默认: 样式的 `backcolor`（非 `transparent` 时） |
-| `stroke` | string |  | 边框色。默认: 样式的 `forecolor` |
+| `fill` | FillDef \| null |  | 填充（参见通用属性一节的 **`FillDef`**）。默认: 样式的 `backcolor` · `null` → 无填充 |
+| `stroke` | string \| null |  | 边框色。默认: 样式的 `forecolor` · `null` → 无描边 |
 | `strokeWidth` | number |  | 边框宽（pt）。默认: 1 |
 
 ### 想画圆、椭圆 — `ellipse`
@@ -1172,8 +1172,8 @@ const template = {
 | 属性 | 类型・可设置的值 | 必需 | 说明 |
 | --- | --- | --- | --- |
 | `type` | `'ellipse'` | ✓ | 元素种类。绘制内接于元素边界框的椭圆（中心 `(x+width/2, y+height/2)`，半径 `width/2`×`height/2`） |
-| `fill` | FillDef |  | 填充（参见通用属性一节的 **`FillDef`**）。未指定时不填充 |
-| `stroke` | string |  | 边框色。未指定时无边框 |
+| `fill` | FillDef \| null |  | 填充（参见通用属性一节的 **`FillDef`**）。未指定时不填充 · `null` → 无填充 |
+| `stroke` | string \| null |  | 边框色。未指定时无边框 · `null` → 无描边 |
 | `strokeWidth` | number |  | 边框宽（pt）。默认: 1（指定 `stroke` 时） |
 
 ### 想画任意矢量图形 — `path`
@@ -1201,10 +1201,10 @@ const template = {
 | `pdfSourceVector` | PdfSourceVectorDef |  | PDF 导入以「定义 1 次＋放置 N 次」的形式保全反复出现的同一图形（地图符号等）的产物（参见后述的 **`PdfSourceVectorDef`**）。指定时不执行 `d` 的解析处理。手写模板无需指定 |
 | `affineTransform` | [number, number, number, number, number, number] |  | 绘制前把路径坐标映射到元素局部坐标的仿射变换矩阵。`[a, b, c, d, e, f]` 表示 `x' = a·x + c·y + e、y' = b·x + d·y + f` |
 | `viewBox` | [number, number, number, number] |  | `[minX, minY, 宽, 高]`。把路径坐标从该区域缩放到元素的宽、高 |
-| `fill` | FillDef |  | 填充（参见通用属性一节的 **`FillDef`**）。未指定时不填充 |
+| `fill` | FillDef \| null |  | 填充（参见通用属性一节的 **`FillDef`**）。未指定时不填充 · `null` → 无填充 |
 | `fillRule` | `'nonzero'`（默认） / `'evenodd'` |  | 自相交路径或嵌套路径中判定哪里算「内侧」并填充的规则。想挖出甜甜圈状的孔时用 `'evenodd'` 更稳妥 |
 | `fillOpacity` | number |  | 填充的不透明度（0.0〜1.0） |
-| `stroke` | FillDef |  | 描边（除单色外也可指定渐变等）。未指定时无描边 |
+| `stroke` | FillDef \| null |  | 描边（除单色外也可指定渐变等）。未指定时无描边 · `null` → 无描边 |
 | `strokeWidth` | number |  | 描边宽（pt）。默认: 1（指定 `stroke` 时） |
 | `strokeOpacity` | number |  | 描边的不透明度（0.0〜1.0） |
 | `strokeLinecap` | `'butt'`＝端点截断 / `'round'`＝圆端 / `'square'`＝方端（延长线宽的一半） |  | 线端形状 |
@@ -1439,7 +1439,7 @@ const template = {
 | `hAlign` | `'left'`＝左对齐 / `'center'`＝居中 / `'right'`＝右对齐 |  | 水平方向的文字对齐 |
 | `vAlign` | `'top'`＝顶对齐 / `'middle'`＝居中 / `'bottom'`＝底对齐 |  | 垂直方向的文字对齐 |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | 文本旋转（度）。默认: 0 |
-| `backcolor` | string |  | 单元格背景色 |
+| `backcolor` | string \| null |  | 单元格背景色 · 省略时继承列背景 · `null` → 无背景 |
 | `forecolor` | string |  | 文字色。默认: `#000000` |
 | `fontId` | string |  | 字体 ID。默认: `'default'` |
 | `fontSize` | number |  | 字号（pt）。默认: 10 |
@@ -2162,7 +2162,7 @@ fonts.math = math
 | `underline` | boolean |  | 下划线。默认: `false` |
 | `strikethrough` | boolean |  | 删除线。默认: `false` |
 | `forecolor` | string |  | 前景色（`#RRGGBB` 或 `#RRGGBBAA`）。默认: `#000000` |
-| `backcolor` | string |  | 背景色。默认: `transparent` |
+| `backcolor` | string |  | 背景色默认未指定。`transparent` 仅用于 `mode`，不能作为颜色 |
 | `hAlign` | `'left'`＝左对齐 / `'center'`＝居中 / `'right'`＝右对齐 / `'justify'`＝两端对齐 |  | 水平方向的对齐。默认: `left` |
 | `vAlign` | `'top'`＝顶对齐 / `'middle'`＝居中 / `'bottom'`＝底对齐 |  | 垂直方向的对齐。默认: `top` |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | 文本旋转（度） |

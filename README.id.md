@@ -1148,8 +1148,8 @@ Contoh ini adalah garis horizontal dengan tinggi 0. `lineStyle` menerima `dashed
 | `type` | `'rectangle'` | ✓ | Tipe elemen |
 | `radius` | number |  | Radius sudut (pt, berlaku untuk semua sudut) |
 | `cornerRadii` | { topLeft?, topRight?, bottomRight?, bottomLeft?: number } |  | Radius per sudut (pt) |
-| `fill` | FillDef |  | Isian (lihat **`FillDef`** di bagian properti umum). Default: `backcolor` milik gaya (bila bukan `transparent`) |
-| `stroke` | string |  | Warna garis tepi. Default: `forecolor` milik gaya |
+| `fill` | FillDef \| null |  | Isian (lihat **`FillDef`** di bagian properti umum). Default: `backcolor` milik gaya · `null` → tanpa isian |
+| `stroke` | string \| null |  | Warna garis tepi. Default: `forecolor` milik gaya · `null` → tanpa garis |
 | `strokeWidth` | number |  | Lebar garis tepi (pt). Default: 1 |
 
 ### Menggambar lingkaran atau elips — `ellipse`
@@ -1171,8 +1171,8 @@ Menggambar elips yang terpatri di dalam lebar dan tinggi elemen.
 | Properti | Tipe / nilai yang diizinkan | Wajib | Deskripsi |
 | --- | --- | --- | --- |
 | `type` | `'ellipse'` | ✓ | Tipe elemen. Menggambar elips yang terpatri dalam kotak pembatas elemen (pusat `(x+width/2, y+height/2)`, radius `width/2` × `height/2`) |
-| `fill` | FillDef |  | Isian (lihat **`FillDef`** di bagian properti umum). Tanpa isian jika dihilangkan |
-| `stroke` | string |  | Warna garis tepi. Tanpa garis tepi jika dihilangkan |
+| `fill` | FillDef \| null |  | Isian (lihat **`FillDef`** di bagian properti umum). Tanpa isian jika dihilangkan · `null` → tanpa isian |
+| `stroke` | string \| null |  | Warna garis tepi. Tanpa garis tepi jika dihilangkan · `null` → tanpa garis |
 | `strokeWidth` | number |  | Lebar garis tepi (pt). Default: 1 (saat `stroke` diatur) |
 
 ### Menggambar bentuk vektor sembarang — `path`
@@ -1200,10 +1200,10 @@ Tuliskan sintaks path SVG di `d` dan sistem koordinatnya di `viewBox`. Bentuk di
 | `pdfSourceVector` | PdfSourceVectorDef |  | Dihasilkan oleh impor PDF untuk mempertahankan bentuk yang muncul berulang kali (simbol peta, dsb.) sebagai "satu definisi + N penempatan" (lihat **`PdfSourceVectorDef`** nanti). Saat diatur, `d` tidak di-parse. Tidak diperlukan pada template yang ditulis tangan |
 | `affineTransform` | [number, number, number, number, number, number] |  | Matriks transformasi affine yang memetakan koordinat path ke koordinat lokal elemen sebelum digambar. `[a, b, c, d, e, f]` memberikan `x' = a·x + c·y + e`, `y' = b·x + d·y + f` |
 | `viewBox` | [number, number, number, number] |  | `[minX, minY, width, height]`. Koordinat path diskalakan dari wilayah ini ke lebar dan tinggi elemen |
-| `fill` | FillDef |  | Isian (lihat **`FillDef`** di bagian properti umum). Tanpa isian jika dihilangkan |
+| `fill` | FillDef \| null |  | Isian (lihat **`FillDef`** di bagian properti umum). Tanpa isian jika dihilangkan · `null` → tanpa isian |
 | `fillRule` | `'nonzero'` (default) / `'evenodd'` |  | Aturan yang menentukan wilayah mana yang dihitung sebagai "bagian dalam" untuk path yang berpotongan sendiri atau bersarang. Untuk melubangi bentuk seperti donat, `'evenodd'` adalah pilihan yang andal |
 | `fillOpacity` | number |  | Opasitas isian (0.0–1.0) |
-| `stroke` | FillDef |  | Goresan (warna solid maupun gradien dan lainnya). Tanpa goresan jika dihilangkan |
+| `stroke` | FillDef \| null |  | Goresan (warna solid maupun gradien dan lainnya). Tanpa goresan jika dihilangkan · `null` → tanpa garis |
 | `strokeWidth` | number |  | Lebar goresan (pt). Default: 1 (saat `stroke` diatur) |
 | `strokeOpacity` | number |  | Opasitas goresan (0.0–1.0) |
 | `strokeLinecap` | `'butt'` = terpotong di ujung / `'round'` = ujung membulat / `'square'` = ujung persegi (diperpanjang setengah lebar garis) |  | Bentuk ujung garis |
@@ -1438,7 +1438,7 @@ Data contoh (setiap elemen `items` menjadi satu baris rincian tabel):
 | `hAlign` | `'left'` = rata kiri / `'center'` = tengah / `'right'` = rata kanan |  | Perataan teks horizontal |
 | `vAlign` | `'top'` = rata atas / `'middle'` = tengah / `'bottom'` = rata bawah |  | Perataan teks vertikal |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | Rotasi teks (derajat). Default: 0 |
-| `backcolor` | string |  | Warna latar sel |
+| `backcolor` | string \| null |  | Warna latar sel · Jika dihilangkan, latar belakang kolom diwarisi · `null` → tanpa latar belakang |
 | `forecolor` | string |  | Warna teks. Default: `#000000` |
 | `fontId` | string |  | ID font. Default: `'default'` |
 | `fontSize` | number |  | Ukuran font (pt). Default: 10 |
@@ -2160,7 +2160,7 @@ Style didefinisikan dalam larik `styles` milik template dan dirujuk berdasarkan 
 | `underline` | boolean |  | Garis bawah. Default: `false` |
 | `strikethrough` | boolean |  | Coretan. Default: `false` |
 | `forecolor` | string |  | Warna latar depan (`#RRGGBB` atau `#RRGGBBAA`). Default: `#000000` |
-| `backcolor` | string |  | Warna latar belakang. Default: `transparent` |
+| `backcolor` | string |  | Warna latar belakang secara default tidak ditetapkan. `transparent` hanya untuk `mode`, bukan warna |
 | `hAlign` | `'left'` = rata kiri / `'center'` = rata tengah / `'right'` = rata kanan / `'justify'` = rata kiri-kanan |  | Perataan horizontal. Default: `left` |
 | `vAlign` | `'top'` = rata atas / `'middle'` = rata tengah / `'bottom'` = rata bawah |  | Perataan vertikal. Default: `top` |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | Rotasi teks (derajat) |

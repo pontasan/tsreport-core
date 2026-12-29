@@ -5,8 +5,8 @@ import { parseSvgPath } from '../svg/svg-path-parser.js'
 
 const IDENTITY: PaintMatrix = [1, 0, 0, 1, 0, 0]
 
-export function resolveFillPaint(def: FillDef | undefined, x: number, y: number, width: number, height: number): PaintValue | undefined {
-  if (def === undefined) return undefined
+export function resolveFillPaint(def: FillDef | null | undefined, x: number, y: number, width: number, height: number): PaintValue | undefined {
+  if (def == null || def === '') return undefined
   if (typeof def === 'string') return def
   if (def.type === 'pdfSpecialColor') return def
   if (def.type === 'meshGradient') return resolveMeshPaint(def, x, y)

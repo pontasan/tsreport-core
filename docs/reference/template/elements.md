@@ -40,7 +40,7 @@ interface ElementBase {
   isPrintWhenDetailOverflows?: boolean; // Reprints this element on each page/column the band overflows onto.
   mode?: 'opaque' | 'transparent';
   forecolor?: string;
-  backcolor?: string;
+  backcolor?: string; // Unset by default. 'transparent' is a mode, not a color.
   border?: BorderDef;
   padding?: Padding;
   blendMode?: BlendModeDef; // Blend mode used while drawing this element
@@ -252,7 +252,7 @@ interface TableCellStyleDef {
   hAlign?: 'left' | 'center' | 'right';
   vAlign?: 'top' | 'middle' | 'bottom';
   rotation?: 0 | 90 | 180 | 270;
-  backcolor?: string;
+  backcolor?: string | null; // Omit to inherit the column background. Null disables it.
   forecolor?: string;
   fontId?: string;
   fontSize?: number;

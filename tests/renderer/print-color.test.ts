@@ -5,8 +5,35 @@ import { describe, expect, it } from 'vitest'
 import { PdfBackend, SvgBackend } from '../../src/index.js'
 import { isPrintColor, parseTemplateColor, toDisplayColor } from '../../src/renderer/color.js'
 import { pdfToText } from './pdf-test-utils.js'
+import { parseHexColor } from '../../src/renderer/complex-paint.js'
 
 describe('template color parsing', () => {
+  it('validates every digit of mesh colors before unpacking them', () => {
+    expect(parseHexColor('#abc')).toEqual([170, 187, 204])
+    expect(parseHexColor('#112233')).toEqual([17, 34, 51])
+    expect(() => parseHexColor('#1z2345')).toThrow('Mesh gradient color')
+  })
+
+  it.each(['', 'transparent', 'none', '#1z2345', '#12345', '#112233Z0', '#ff0000ffx',
+    'cmyk(0,.,0,0)', 'cmyk(0,1.2.3,0,0)', 'cmyk(101,0,0,0)', 'cmyk(0,1e999,0,0)',
+    'spot(Ink,0,20%,0,0)', 'spot(Ink,0,,0,0)', 'devicen(A,B;20;0,0,0,0)',
+    'devicen(A,;25,10;0,0,0,0)', 'devicen(A;10x;0,0,0,0)', 'devicen(A;101;0,0,0,0)',
+    'calgray(0.5x,1,1,1,1)', 'calgray(0.5,1,1,1,0)', 'calrgb(1,0,0,1,1,1,1,1,1x)',
+    'lab(0,0,0,0.96,1,0.82tail)', 'lab(0,0,0,0,1,1)', 'lab(0,0,0,1,1,1,100,-100,0,10)',
+  ])('rejects the complete invalid color %j', value => {
+    expect(isPrintColor(value)).toBe(false)
+    expect(() => parseTemplateColor(value)).toThrow('Invalid template color: ' + JSON.stringify(value))
+  })
+
+  it.each(['#a2f', '#a2f0', '#aa22ff', '#aa22ff00', 'aa22ff', 'AA22FF00'])('parses all digits in %s', value => {
+    expect(parseTemplateColor(value)).toMatchObject({ r: 10 / 15, g: 2 / 15, b: 1, alpha: value.endsWith('0') ? 0 : 1 })
+  })
+
+  it('accepts complete signed and exponential components', () => {
+    expect(parseTemplateColor(' CMYK(.5,1e-2,+25,100) ').cmyk).toEqual([0.005, 0.0001, 0.25, 1])
+    expect(parseTemplateColor('lab(20,-10.5,+7,0.9,1,0.8)').calibrated).toMatchObject({ components: [20, -10.5, 7] })
+  })
+
   it('parses cmyk() with percent components and derives the RGB approximation', () => {
     const color = parseTemplateColor('cmyk(0,100,100,0)')
     expect(color.cmyk).toEqual([0, 1, 1, 0])

@@ -26,6 +26,8 @@ interface LineDef extends ElementBase {
 
 ### RectangleDef
 
+Omitted fill and stroke inherit the style background and foreground. Use null to disable either paint explicitly. This controls the shape itself, independently of the opaque element background. Ellipses and paths have no inherited paint when omitted. For all three shapes an empty string is the legacy spelling of no paint. A zero stroke width or zero opacity does not remove the paint declaration.
+
 ```text
 interface RectangleDef extends ElementBase {
   type: 'rectangle';
@@ -37,8 +39,8 @@ interface RectangleDef extends ElementBase {
     bottomRight?: number;
     bottomLeft?: number;
   };
-  fill?: FillDef;
-  stroke?: string;
+  fill?: FillDef | null;
+  stroke?: string | null;
   strokeWidth?: number; // Stroke width (pt)
 }
 ```
@@ -48,8 +50,8 @@ interface RectangleDef extends ElementBase {
 ```text
 interface EllipseDef extends ElementBase {
   type: 'ellipse';
-  fill?: FillDef;
-  stroke?: string;
+  fill?: FillDef | null;
+  stroke?: string | null;
   strokeWidth?: number; // Stroke width (pt)
 }
 ```
@@ -63,10 +65,10 @@ interface PathDef extends ElementBase {
   pdfSourceVector?: PdfSourceVectorDef; // Compact shared vector definitions retained from an immutable PDF paint run.
   affineTransform?: [number, number, number, number, number, number]; // Maps path coordinates into element-local coordinates before painting.
   viewBox?: [number, number, number, number];
-  fill?: FillDef;
+  fill?: FillDef | null;
   fillRule?: 'nonzero' | 'evenodd';
   fillOpacity?: number;
-  stroke?: FillDef;
+  stroke?: FillDef | null;
   strokeWidth?: number;
   strokeOpacity?: number;
   strokeLinecap?: 'butt' | 'round' | 'square';

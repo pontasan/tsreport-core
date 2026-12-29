@@ -5,6 +5,20 @@ import type { PdfBackendOptions } from 'tsreport-core/browser'
 import type {} from 'tsreport-core/pdf-image-worker'
 import { createReport, createReportBook, type DataSource, type ReportTemplate } from 'tsreport-core'
 import { createReportFromFile } from 'tsreport-core/node'
+import type { RectangleDef, EllipseDef, PathDef, TableCellStyleDef } from 'tsreport-core'
+
+const bounds = { x: 0, y: 0, width: 10, height: 10 }
+const noPaint = { fill: null, stroke: null }
+const rectangle: RectangleDef = { type: 'rectangle', ...bounds, ...noPaint }
+const ellipse: EllipseDef = { type: 'ellipse', ...bounds, ...noPaint }
+const path: PathDef = { type: 'path', d: 'M0 0 L10 10', ...bounds, ...noPaint }
+const backgrounds: TableCellStyleDef[] = [{}, { backcolor: null }, { backcolor: '#fff' }]
+// @ts-expect-error Omit the property to inherit the fill.
+const invalidFill: RectangleDef = { ...rectangle, fill: undefined }
+// @ts-expect-error Omit the property to inherit the stroke.
+const invalidStroke: RectangleDef = { ...rectangle, stroke: undefined }
+// @ts-expect-error Omit the property to inherit the column background.
+const invalidBackground: TableCellStyleDef = { backcolor: undefined }
 
 declare const reader: PdfImporter
 const imported = reader.importCollection()

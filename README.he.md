@@ -1148,8 +1148,8 @@ const template = {
 | `type` | `'rectangle'` | ✓ | סוג הרכיב |
 | `radius` | number |  | רדיוס פינה (pt, משותף לכל הפינות) |
 | `cornerRadii` | { topLeft?, topRight?, bottomRight?, bottomLeft?: number } |  | רדיוס לכל פינה (pt) |
-| `fill` | FillDef |  | מילוי (ראו **`FillDef`** בפרק הפרופרטי המשותפים). ברירת מחדל: ה-`backcolor` של הסגנון (כשהוא אינו `transparent`) |
-| `stroke` | string |  | צבע מסגרת. ברירת מחדל: ה-`forecolor` של הסגנון |
+| `fill` | FillDef \| null |  | מילוי (ראו **`FillDef`** בפרק הפרופרטי המשותפים). ברירת מחדל: ה-`backcolor` של הסגנון · `null` → ללא מילוי |
+| `stroke` | string \| null |  | צבע מסגרת. ברירת מחדל: ה-`forecolor` של הסגנון · `null` → ללא קו |
 | `strokeWidth` | number |  | עובי מסגרת (pt). ברירת מחדל: 1 |
 
 ### ציור עיגול או אליפסה — `ellipse`
@@ -1171,8 +1171,8 @@ const template = {
 | פרופרטי | טיפוס / ערכים מותרים | חובה | תיאור |
 | --- | --- | --- | --- |
 | `type` | `'ellipse'` | ✓ | סוג הרכיב. מצייר את האליפסה החסומה בתיבת התוחם של הרכיב (מרכז `(x+width/2, y+height/2)`, רדיוסים `width/2` × `height/2`) |
-| `fill` | FillDef |  | מילוי (ראו **`FillDef`** בפרק הפרופרטי המשותפים). ללא מילוי כשמושמט |
-| `stroke` | string |  | צבע מסגרת. ללא מסגרת כשמושמט |
+| `fill` | FillDef \| null |  | מילוי (ראו **`FillDef`** בפרק הפרופרטי המשותפים). ללא מילוי כשמושמט · `null` → ללא מילוי |
+| `stroke` | string \| null |  | צבע מסגרת. ללא מסגרת כשמושמט · `null` → ללא קו |
 | `strokeWidth` | number |  | עובי מסגרת (pt). ברירת מחדל: 1 (כאשר `stroke` מוגדר) |
 
 ### ציור צורה וקטורית שרירותית — `path`
@@ -1200,10 +1200,10 @@ const template = {
 | `pdfSourceVector` | PdfSourceVectorDef |  | מופק על ידי ייבוא PDF כדי לשמר צורה החוזרת שוב ושוב (סמלי מפה וכדומה) כ"הגדרה אחת + N מיקומים" (ראו **`PdfSourceVectorDef`** בהמשך). כשמוגדר, ‏`d` אינו מנותח. אין בו צורך בתבניות הנכתבות ידנית |
 | `affineTransform` | [number, number, number, number, number, number] |  | מטריצת טרנספורמציה אפינית הממפה את קואורדינטות הנתיב לקואורדינטות מקומיות לרכיב לפני הציור. ‏`[a, b, c, d, e, f]` נותן `x' = a·x + c·y + e`, ‏`y' = b·x + d·y + f` |
 | `viewBox` | [number, number, number, number] |  | `[minX, minY, width, height]`. קואורדינטות הנתיב מותאמות בקנה מידה מאזור זה לרוחב ולגובה של הרכיב |
-| `fill` | FillDef |  | מילוי (ראו **`FillDef`** בפרק הפרופרטי המשותפים). ללא מילוי כשמושמט |
+| `fill` | FillDef \| null |  | מילוי (ראו **`FillDef`** בפרק הפרופרטי המשותפים). ללא מילוי כשמושמט · `null` → ללא מילוי |
 | `fillRule` | `'nonzero'` (ברירת מחדל) / `'evenodd'` |  | הכלל המכריע אילו אזורים נחשבים "בפנים" בנתיבים החוצים את עצמם או מקוננים. כדי לנקב חור בסגנון דונאט, ‏`'evenodd'` הוא הבחירה האמינה |
 | `fillOpacity` | number |  | אטימות המילוי (0.0–1.0) |
-| `stroke` | FillDef |  | קו מתאר (צבעים אחידים וגם מעברי צבע ועוד). ללא קו מתאר כשמושמט |
+| `stroke` | FillDef \| null |  | קו מתאר (צבעים אחידים וגם מעברי צבע ועוד). ללא קו מתאר כשמושמט · `null` → ללא קו |
 | `strokeWidth` | number |  | עובי קו המתאר (pt). ברירת מחדל: 1 (כאשר `stroke` מוגדר) |
 | `strokeOpacity` | number |  | אטימות קו המתאר (0.0–1.0) |
 | `strokeLinecap` | `'butt'` = חיתוך בקצה / `'round'` = קצה מעוגל / `'square'` = קצה מרובע (מוארך בחצי עובי הקו) |  | צורת קצה הקו |
@@ -1438,7 +1438,7 @@ const template = {
 | `hAlign` | `'left'` = יישור לשמאל / `'center'` = מרכוז / `'right'` = יישור לימין |  | יישור טקסט אופקי |
 | `vAlign` | `'top'` = יישור לראש / `'middle'` = מרכוז / `'bottom'` = יישור לתחתית |  | יישור טקסט אנכי |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | סיבוב טקסט (מעלות). ברירת מחדל: 0 |
-| `backcolor` | string |  | צבע רקע התא |
+| `backcolor` | string \| null |  | צבע רקע התא · בהשמטה התא יורש את רקע העמודה · `null` → ללא רקע |
 | `forecolor` | string |  | צבע הטקסט. ברירת מחדל: ‏`#000000` |
 | `fontId` | string |  | מזהה גופן. ברירת מחדל: ‏`'default'` |
 | `fontSize` | number |  | גודל גופן (pt). ברירת מחדל: 10 |
@@ -2160,7 +2160,7 @@ fonts.math = math
 | `underline` | boolean |  | קו תחתי. ברירת מחדל: ‏`false` |
 | `strikethrough` | boolean |  | קו חוצה. ברירת מחדל: ‏`false` |
 | `forecolor` | string |  | צבע קדמה (`#RRGGBB` או `#RRGGBBAA`). ברירת מחדל: ‏`#000000` |
-| `backcolor` | string |  | צבע רקע. ברירת מחדל: ‏`transparent` |
+| `backcolor` | string |  | צבע הרקע אינו מוגדר כברירת מחדל. הערך `transparent` מיועד רק עבור `mode` ואינו צבע |
 | `hAlign` | `'left'` = יישור לשמאל / `'center'` = מרכוז / `'right'` = יישור לימין / `'justify'` = יישור לשני הצדדים |  | יישור אופקי. ברירת מחדל: ‏`left` |
 | `vAlign` | `'top'` = יישור לראש / `'middle'` = יישור לאמצע / `'bottom'` = יישור לתחתית |  | יישור אנכי. ברירת מחדל: ‏`top` |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | סיבוב הטקסט (מעלות) |

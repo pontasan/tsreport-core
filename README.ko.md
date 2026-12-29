@@ -1149,8 +1149,8 @@ const template = {
 | `type` | `'rectangle'` | ✓ | 요소 종별 |
 | `radius` | number |  | 둥근 모서리 반지름(pt. 네 모서리 공통) |
 | `cornerRadii` | { topLeft?, topRight?, bottomRight?, bottomLeft?: number } |  | 모서리별 둥근 모서리 반지름(pt) |
-| `fill` | FillDef |  | 채우기(공통 프로퍼티 절의 **`FillDef`** 참조). 기본: 스타일의 `backcolor`(`transparent` 이외일 때) |
-| `stroke` | string |  | 테두리 색. 기본: 스타일의 `forecolor` |
+| `fill` | FillDef \| null |  | 채우기(공통 프로퍼티 절의 **`FillDef`** 참조). 기본: 스타일의 `backcolor` · `null` → 채우기 없음 |
+| `stroke` | string \| null |  | 테두리 색. 기본: 스타일의 `forecolor` · `null` → 선 없음 |
 | `strokeWidth` | number |  | 테두리 너비(pt). 기본: 1 |
 
 ### 원·타원을 그리고 싶다 — `ellipse`
@@ -1172,8 +1172,8 @@ const template = {
 | 프로퍼티 | 타입·설정 가능한 값 | 필수 | 설명 |
 | --- | --- | --- | --- |
 | `type` | `'ellipse'` | ✓ | 요소 종별. 요소의 경계 박스에 내접하는 타원(중심 `(x+width/2, y+height/2)`, 반지름 `width/2`×`height/2`)을 그림 |
-| `fill` | FillDef |  | 채우기(공통 프로퍼티 절의 **`FillDef`** 참조). 미지정 시는 채우기 없음 |
-| `stroke` | string |  | 테두리 색. 미지정 시는 테두리 없음 |
+| `fill` | FillDef \| null |  | 채우기(공통 프로퍼티 절의 **`FillDef`** 참조). 미지정 시는 채우기 없음 · `null` → 채우기 없음 |
+| `stroke` | string \| null |  | 테두리 색. 미지정 시는 테두리 없음 · `null` → 선 없음 |
 | `strokeWidth` | number |  | 테두리 너비(pt). 기본: 1(`stroke` 지정 시) |
 
 ### 임의의 벡터 도형을 그리고 싶다 — `path`
@@ -1201,10 +1201,10 @@ const template = {
 | `pdfSourceVector` | PdfSourceVectorDef |  | PDF 가져오기가, 반복해서 나타나는 동일 도형(지도 기호 등)을 "정의 1회+배치 N회"의 형태로 보전한 것(뒤에 나오는 **`PdfSourceVectorDef`** 참조). 지정 시는 `d`의 파싱 처리를 하지 않음. 손으로 쓰는 템플릿에서는 지정 불필요 |
 | `affineTransform` | [number, number, number, number, number, number] |  | 그리기 전에 패스 좌표를 요소 로컬 좌표로 옮기는 아핀 변환 행렬. `[a, b, c, d, e, f]`로 `x' = a·x + c·y + e, y' = b·x + d·y + f` |
 | `viewBox` | [number, number, number, number] |  | `[minX, minY, 너비, 높이]`. 패스 좌표를 이 영역에서 요소의 너비·높이로 스케일링 |
-| `fill` | FillDef |  | 채우기(공통 프로퍼티 절의 **`FillDef`** 참조). 미지정 시는 채우기 없음 |
+| `fill` | FillDef \| null |  | 채우기(공통 프로퍼티 절의 **`FillDef`** 참조). 미지정 시는 채우기 없음 · `null` → 채우기 없음 |
 | `fillRule` | `'nonzero'`(기본) / `'evenodd'` |  | 자기 교차하는 패스나 중첩된 패스에서 어디를 "안쪽"으로 하여 채울지의 판정 규칙. 도넛 모양으로 구멍을 뚫고 싶은 경우는 `'evenodd'`가 확실 |
 | `fillOpacity` | number |  | 채우기의 불투명도(0.0〜1.0) |
-| `stroke` | FillDef |  | 스트로크(단색 외에 그라디언트 등도 지정 가능). 미지정 시는 스트로크 없음 |
+| `stroke` | FillDef \| null |  | 스트로크(단색 외에 그라디언트 등도 지정 가능). 미지정 시는 스트로크 없음 · `null` → 선 없음 |
 | `strokeWidth` | number |  | 스트로크 너비(pt). 기본: 1(`stroke` 지정 시) |
 | `strokeOpacity` | number |  | 스트로크의 불투명도(0.0〜1.0) |
 | `strokeLinecap` | `'butt'`=끝에서 자름 / `'round'`=둥근 끝 / `'square'`=사각 끝(선 너비의 절반만큼 연장) |  | 선 끝 형상 |
@@ -1439,7 +1439,7 @@ const template = {
 | `hAlign` | `'left'`=왼쪽 정렬 / `'center'`=가운데 정렬 / `'right'`=오른쪽 정렬 |  | 수평 방향의 문자 정렬 |
 | `vAlign` | `'top'`=위 정렬 / `'middle'`=가운데 정렬 / `'bottom'`=아래 정렬 |  | 수직 방향의 문자 정렬 |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | 텍스트 회전(도). 기본: 0 |
-| `backcolor` | string |  | 셀 배경색 |
+| `backcolor` | string \| null |  | 셀 배경색 · 생략하면 열 배경 상속 · `null` → 배경 없음 |
 | `forecolor` | string |  | 문자 색. 기본: `#000000` |
 | `fontId` | string |  | 폰트 ID. 기본: `'default'` |
 | `fontSize` | number |  | 폰트 크기(pt). 기본: 10 |
@@ -2162,7 +2162,7 @@ PDF를 연 사람이 입력할 수 있는 폼 필드를 배치합니다. `fieldT
 | `underline` | boolean |  | 밑줄. 기본: `false` |
 | `strikethrough` | boolean |  | 취소선. 기본: `false` |
 | `forecolor` | string |  | 전경색(`#RRGGBB` 또는 `#RRGGBBAA`). 기본: `#000000` |
-| `backcolor` | string |  | 배경색. 기본: `transparent` |
+| `backcolor` | string |  | 배경색은 기본적으로 미지정. `transparent`는 `mode`에만 사용하며 색상으로 지정할 수 없음 |
 | `hAlign` | `'left'`=왼쪽 정렬 / `'center'`=가운데 정렬 / `'right'`=오른쪽 정렬 / `'justify'`=양끝 정렬 |  | 수평 방향의 배치. 기본: `left` |
 | `vAlign` | `'top'`=위 정렬 / `'middle'`=가운데 정렬 / `'bottom'`=아래 정렬 |  | 수직 방향의 배치. 기본: `top` |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | 텍스트 회전(도) |

@@ -31,7 +31,7 @@ import { buildSvgPathD } from '../svg/svg-path-builder.js'
 import { renderSvg, renderSvgGlyph } from '../svg/svg-renderer.js'
 import { renderDxf } from '../dxf/render.js'
 import { isComplexPaint, pathCoordsBounds, pathStrokeBounds, tessellateFunctionShading, tessellateMeshGradient, tileIndexRange } from './complex-paint.js'
-import { toDisplayColor } from './color.js'
+import { templateDisplayColor as toDisplayColor } from './color.js'
 import type { SvgDocument } from '../svg/svg-types.js'
 import type { OverprintMode, RenderingIntent, RenderCalculatorFunction, RenderTransferFunction } from '../types/render.js'
 import { BackendImageResources } from '../image-resource-map.js'
@@ -544,7 +544,7 @@ export class SvgBackend implements RenderBackend {
     const fill = fillValue ? this.resolvePaintValue(fillValue as string | GradientPaint) : undefined
     const stroke = options.stroke ? this.resolvePaintValue(options.stroke as string | GradientPaint) : undefined
     if (!fill && !stroke) return
-    const attrs = this.paintAttrs(options, fill, stroke)
+    const attrs = this.paintAttrs(options, fill, stroke, true)
     this.sink.body.push(`<path d="${buildSvgPathD(commands, coords)}"${attrs}/>`)
   }
 
@@ -809,9 +809,10 @@ export class SvgBackend implements RenderBackend {
     options: ShapeDrawOptions | PathPaintOptions | undefined,
     fill: string | undefined,
     stroke: string | undefined,
+    resolved = false,
   ): string {
-    if (fill !== undefined) fill = toDisplayColor(fill)
-    if (stroke !== undefined) stroke = toDisplayColor(stroke)
+    if (!resolved && fill) fill = toDisplayColor(fill)
+    if (!resolved && stroke) stroke = toDisplayColor(stroke)
     let attrs: string
     if (fill) {
       attrs = ` fill="${escapeXmlAttr(fill)}"`

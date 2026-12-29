@@ -1148,8 +1148,8 @@ Cet exemple est une ligne horizontale de hauteur 0. `lineStyle` accepte `dashed`
 | `type` | `'rectangle'` | ✓ | Type d'élément |
 | `radius` | number |  | Rayon des coins (pt, partagé par tous les coins) |
 | `cornerRadii` | { topLeft?, topRight?, bottomRight?, bottomLeft?: number } |  | Rayon par coin (pt) |
-| `fill` | FillDef |  | Remplissage (voir **`FillDef`** dans la section des propriétés communes). Défaut : le `backcolor` du style (lorsqu'il n'est pas `transparent`) |
-| `stroke` | string |  | Couleur de bordure. Défaut : le `forecolor` du style |
+| `fill` | FillDef \| null |  | Remplissage (voir **`FillDef`** dans la section des propriétés communes). Défaut : le `backcolor` du style · `null` → sans remplissage |
+| `stroke` | string \| null |  | Couleur de bordure. Défaut : le `forecolor` du style · `null` → sans contour |
 | `strokeWidth` | number |  | Épaisseur de bordure (pt). Défaut : 1 |
 
 ### Dessiner un cercle ou une ellipse — `ellipse`
@@ -1171,8 +1171,8 @@ Dessine une ellipse inscrite dans la largeur et la hauteur de l'élément.
 | Propriété | Type / valeurs admises | Requis | Description |
 | --- | --- | --- | --- |
 | `type` | `'ellipse'` | ✓ | Type d'élément. Dessine l'ellipse inscrite dans le rectangle englobant de l'élément (centre `(x+width/2, y+height/2)`, rayons `width/2` × `height/2`) |
-| `fill` | FillDef |  | Remplissage (voir **`FillDef`** dans la section des propriétés communes). Aucun remplissage si omis |
-| `stroke` | string |  | Couleur de bordure. Aucune bordure si omis |
+| `fill` | FillDef \| null |  | Remplissage (voir **`FillDef`** dans la section des propriétés communes). Aucun remplissage si omis · `null` → sans remplissage |
+| `stroke` | string \| null |  | Couleur de bordure. Aucune bordure si omis · `null` → sans contour |
 | `strokeWidth` | number |  | Épaisseur de bordure (pt). Défaut : 1 (lorsque `stroke` est défini) |
 
 ### Dessiner une forme vectorielle arbitraire — `path`
@@ -1200,10 +1200,10 @@ Placez une syntaxe de chemin SVG dans `d` et son système de coordonnées dans `
 | `pdfSourceVector` | PdfSourceVectorDef |  | Produit par l'import PDF pour conserver une forme qui apparaît de façon répétée (symboles cartographiques, etc.) sous la forme "une définition + N placements" (voir **`PdfSourceVectorDef`** plus loin). Lorsqu'il est défini, `d` n'est pas analysé. Inutile dans les modèles écrits à la main |
 | `affineTransform` | [number, number, number, number, number, number] |  | Matrice de transformation affine projetant les coordonnées du chemin dans les coordonnées locales de l'élément avant le dessin. `[a, b, c, d, e, f]` donne `x' = a·x + c·y + e`, `y' = b·x + d·y + f` |
 | `viewBox` | [number, number, number, number] |  | `[minX, minY, width, height]`. Les coordonnées du chemin sont mises à l'échelle de cette région vers la largeur et la hauteur de l'élément |
-| `fill` | FillDef |  | Remplissage (voir **`FillDef`** dans la section des propriétés communes). Aucun remplissage si omis |
+| `fill` | FillDef \| null |  | Remplissage (voir **`FillDef`** dans la section des propriétés communes). Aucun remplissage si omis · `null` → sans remplissage |
 | `fillRule` | `'nonzero'` (défaut) / `'evenodd'` |  | Règle déterminant quelles régions comptent comme "intérieur" pour les chemins auto-intersectants ou imbriqués. Pour percer un trou en anneau, `'evenodd'` est le choix fiable |
 | `fillOpacity` | number |  | Opacité du remplissage (0.0–1.0) |
-| `stroke` | FillDef |  | Trait (couleurs unies mais aussi dégradés et plus). Aucun trait si omis |
+| `stroke` | FillDef \| null |  | Trait (couleurs unies mais aussi dégradés et plus). Aucun trait si omis · `null` → sans contour |
 | `strokeWidth` | number |  | Épaisseur du trait (pt). Défaut : 1 (lorsque `stroke` est défini) |
 | `strokeOpacity` | number |  | Opacité du trait (0.0–1.0) |
 | `strokeLinecap` | `'butt'` = coupé à l'extrémité / `'round'` = extrémité arrondie / `'square'` = extrémité carrée (prolongée d'une demi-épaisseur de trait) |  | Forme des extrémités de ligne |
@@ -1438,7 +1438,7 @@ Données d'exemple (chaque élément d'`items` devient une ligne de détail du t
 | `hAlign` | `'left'` = aligné à gauche / `'center'` = centré / `'right'` = aligné à droite |  | Alignement horizontal du texte |
 | `vAlign` | `'top'` = aligné en haut / `'middle'` = centré / `'bottom'` = aligné en bas |  | Alignement vertical du texte |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | Rotation du texte (degrés). Défaut : 0 |
-| `backcolor` | string |  | Couleur d'arrière-plan de la cellule |
+| `backcolor` | string \| null |  | Couleur d'arrière-plan de la cellule · Si la valeur est omise, le fond de la colonne est hérité · `null` → sans fond |
 | `forecolor` | string |  | Couleur du texte. Défaut : `#000000` |
 | `fontId` | string |  | ID de police. Défaut : `'default'` |
 | `fontSize` | number |  | Taille de police (pt). Défaut : 10 |
@@ -2160,7 +2160,7 @@ Les styles se définissent dans le tableau `styles` du modèle et se référence
 | `underline` | boolean |  | Souligné. Défaut : `false` |
 | `strikethrough` | boolean |  | Barré. Défaut : `false` |
 | `forecolor` | string |  | Couleur de premier plan (`#RRGGBB` ou `#RRGGBBAA`). Défaut : `#000000` |
-| `backcolor` | string |  | Couleur d'arrière-plan. Défaut : `transparent` |
+| `backcolor` | string |  | Couleur de fond non définie par défaut. `transparent` est réservé à `mode` et ne désigne pas une couleur |
 | `hAlign` | `'left'` = aligné à gauche / `'center'` = centré / `'right'` = aligné à droite / `'justify'` = justifié |  | Alignement horizontal. Défaut : `left` |
 | `vAlign` | `'top'` = aligné en haut / `'middle'` = aligné au milieu / `'bottom'` = aligné en bas |  | Alignement vertical. Défaut : `top` |
 | `rotation` | 0 \| 90 \| 180 \| 270 |  | Rotation du texte (degrés) |

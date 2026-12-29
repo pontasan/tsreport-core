@@ -172,19 +172,10 @@ const PACKED_CELL_SIZE_PT = 8
 
 /** Parses #RGB / #RRGGBB (mesh colors are always hex; the importer emits hex). */
 export function parseHexColor(color: string): [number, number, number] {
-  if (color.length === 4 && color[0] === '#') {
-    const r = parseInt(color[1]! + color[1]!, 16)
-    const g = parseInt(color[2]! + color[2]!, 16)
-    const b = parseInt(color[3]! + color[3]!, 16)
-    if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) return [r, g, b]
-  }
-  if (color.length === 7 && color[0] === '#') {
-    const r = parseInt(color.substring(1, 3), 16)
-    const g = parseInt(color.substring(3, 5), 16)
-    const b = parseInt(color.substring(5, 7), 16)
-    if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) return [r, g, b]
-  }
-  throw new Error(`Mesh gradient color must be #RGB or #RRGGBB: ${color}`)
+  if (!/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color)) throw new Error(`Mesh gradient color must be #RGB or #RRGGBB: ${color}`)
+  const rgb = parseInt(color.slice(1), 16)
+  if (color.length === 4) return [(rgb >>> 8) * 17, ((rgb >>> 4) & 15) * 17, (rgb & 15) * 17]
+  return [rgb >>> 16, (rgb >>> 8) & 255, rgb & 255]
 }
 
 const hexBytes = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'))

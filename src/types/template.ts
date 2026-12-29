@@ -1073,16 +1073,18 @@ export interface RectangleDef extends ElementBase {
     bottomRight?: number
     bottomLeft?: number
   }
-  fill?: FillDef
-  stroke?: string
+  /** Omit to inherit the style background. Null disables the shape fill. */
+  fill?: FillDef | null
+  /** Omit to inherit the style foreground. Null disables the outline. */
+  stroke?: string | null
   /** Stroke width (pt) */
   strokeWidth?: number
 }
 
 export interface EllipseDef extends ElementBase {
   type: 'ellipse'
-  fill?: FillDef
-  stroke?: string
+  fill?: FillDef | null
+  stroke?: string | null
   /** Stroke width (pt) */
   strokeWidth?: number
 }
@@ -1095,10 +1097,10 @@ export interface PathDef extends ElementBase {
   /** Maps path coordinates into element-local coordinates before painting. */
   affineTransform?: [number, number, number, number, number, number]
   viewBox?: [number, number, number, number]
-  fill?: FillDef
+  fill?: FillDef | null
   fillRule?: 'nonzero' | 'evenodd'
   fillOpacity?: number
-  stroke?: FillDef
+  stroke?: FillDef | null
   strokeWidth?: number
   strokeOpacity?: number
   strokeLinecap?: 'butt' | 'round' | 'square'
@@ -1617,7 +1619,8 @@ export interface TableCellStyleDef {
   hAlign?: 'left' | 'center' | 'right'
   vAlign?: 'top' | 'middle' | 'bottom'
   rotation?: 0 | 90 | 180 | 270
-  backcolor?: string
+  /** Omit to inherit the column background. Null disables it. */
+  backcolor?: string | null
   forecolor?: string
   fontId?: string
   fontSize?: number

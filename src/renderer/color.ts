@@ -56,57 +56,40 @@ export interface TemplateColor {
   alpha: number
 }
 
-const CMYK_PATTERN = /^cmyk\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*\)$/i
-const SPOT_PATTERN = /^spot\(\s*([^,()]*?)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*\)$/i
-const DEVICEN_PATTERN = /^devicen\(\s*([^;()]+?)\s*;\s*([^;()]+?)\s*;\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*\)$/i
+const HEX = /^#?(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
+const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/
 
-function clamp01(value: number): number {
-  return value < 0 ? 0 : value > 1 ? 1 : value
-}
-
-function cmykToRgb(c: number, m: number, y: number, k: number): [number, number, number] {
-  return [(1 - c) * (1 - k), (1 - m) * (1 - k), (1 - y) * (1 - k)]
-}
-
-function percentList(value: string): number[] {
-  return value.split(',').map(function (part) {
-    return clamp01(parseFloat(part.trim()) / 100)
-  })
-}
-
-function cmykPercentArgs(values: RegExpExecArray, offset: number): [number, number, number, number] {
-  return [
-    clamp01(parseFloat(values[offset]!) / 100),
-    clamp01(parseFloat(values[offset + 1]!) / 100),
-    clamp01(parseFloat(values[offset + 2]!) / 100),
-    clamp01(parseFloat(values[offset + 3]!) / 100),
-  ]
-}
-
-function parseFunctionArgs(value: string, name: string): number[] | null {
-  const prefix = name + '('
-  if (!value.toLowerCase().startsWith(prefix) || !value.endsWith(')')) return null
-  const body = value.slice(prefix.length, -1).trim()
-  if (body.length === 0) return []
-  return body.split(',').map(function (part) {
-    const n = parseFloat(part.trim())
-    if (!Number.isFinite(n)) throw new Error(`Invalid ${name}() color component: ${part}`)
-    return n
-  })
-}
-
-function positive(value: number, fallback: number): number {
-  return value > 0 ? value : fallback
-}
-
-function whitePoint(args: number[], offset: number): [number, number, number] {
-  const wx = args[offset]!
-  const wy = args[offset + 1]!
-  const wz = args[offset + 2]!
-  if (!(wx > 0) || !(wy > 0) || !(wz > 0)) {
-    throw new Error('Calibrated color WhitePoint values must be positive')
+function numericList(body: string): number[] | null {
+  const parts = body.split(',')
+  const values = new Array<number>(parts.length)
+  for (let i = 0; i < parts.length; i++) {
+    const token = parts[i]!.trim()
+    if (!NUMBER.test(token)) return null
+    const value = Number(token)
+    if (!Number.isFinite(value)) return null
+    values[i] = value
   }
-  return [wx, wy, wz]
+  return values
+}
+
+function percentages(body: string): number[] | null {
+  const values = numericList(body)
+  if (values === null) return null
+  for (let i = 0; i < values.length; i++) {
+    const value = values[i]!
+    if (value < 0 || value > 100) return null
+    values[i] = value / 100
+  }
+  return values
+}
+
+function inUnitRange(value: number): boolean {
+  return value >= 0 && value <= 1
+}
+
+function whitePoint(args: number[], offset: number): [number, number, number] | null {
+  const x = args[offset]!, y = args[offset + 1]!, z = args[offset + 2]!
+  return x > 0 && y > 0 && z > 0 ? [x, y, z] : null
 }
 
 function labToRgb(l: number, a: number, b: number, wp: [number, number, number]): [number, number, number] {
@@ -139,172 +122,132 @@ function calrgbToRgb(
   return xyzWithWhitePointToSrgb(x, y, z, white)
 }
 
+function parsePrintColor(value: string): TemplateColor | null {
+  if (!value.endsWith(')')) return null
+  const start = value.indexOf('(')
+  if (start < 0) return null
+  const name = value.slice(0, start).toLowerCase()
+  const body = value.slice(start + 1, -1)
+  if (name === 'cmyk' || name === 'spot' || name === 'devicen') {
+    let spotName: string | null = null
+    let deviceN: DeviceNColor | null = null
+    let process = body
+    if (name === 'spot') {
+      const comma = body.indexOf(',')
+      if (comma < 0) return null
+      // The editor represents a spot awaiting its name as a process color.
+      spotName = body.slice(0, comma).trim() || null
+      if (spotName && /[()]/.test(spotName)) return null
+      process = body.slice(comma + 1)
+    }
+    const parts = name === 'devicen' ? body.split(';') : null
+    if (parts !== null) {
+      if (parts.length !== 3) return null
+      process = parts[2]!
+    }
+    const channels = percentages(process)
+    if (channels === null || channels.length !== 4) return null
+    const cmyk: [number, number, number, number] = [channels[0]!, channels[1]!, channels[2]!, channels[3]!]
+    if (parts !== null) {
+      const names = parts[0]!.split(',')
+      const tints = percentages(parts[1]!)
+      if (tints === null || names.length !== tints.length) return null
+      for (let i = 0; i < names.length; i++) {
+        const ink = names[i]!.trim()
+        if (!ink || /[()]/.test(ink)) return null
+        names[i] = ink
+      }
+      deviceN = { names, tints, alternateCmyk: cmyk }
+    }
+    const scale = 1 - cmyk[3]
+    return {
+      r: (1 - cmyk[0]) * scale, g: (1 - cmyk[1]) * scale, b: (1 - cmyk[2]) * scale,
+      cmyk: deviceN === null ? cmyk : null, spotName, deviceN, calibrated: null, alpha: 1,
+    }
+  }
+  if (name !== 'calgray' && name !== 'calrgb' && name !== 'lab') return null
+  const args = numericList(body)
+  if (args === null) return null
+  const wp = whitePoint(args, name === 'calgray' ? 1 : 3)
+  if (wp === null) return null
+  let calibrated: CalibratedColor
+  let rgb: [number, number, number]
+  if (name === 'calgray') {
+    const gray = args[0]!, gamma = args[4]!
+    if (args.length !== 5 || !inUnitRange(gray) || gamma <= 0) return null
+    const y = Math.pow(gray, gamma)
+    rgb = xyzWithWhitePointToSrgb(y * wp[0], y * wp[1], y * wp[2], wp)
+    calibrated = { kind: 'calgray', gray, whitePoint: wp, gamma }
+  } else if (name === 'calrgb') {
+    if (args.length !== 9 && args.length !== 18) return null
+    const components: [number, number, number] = [args[0]!, args[1]!, args[2]!]
+    const gamma: [number, number, number] = [args[6]!, args[7]!, args[8]!]
+    for (let i = 0; i < 3; i++) if (!inUnitRange(components[i]!) || gamma[i]! <= 0) return null
+    const matrix: [number, number, number, number, number, number, number, number, number] = args.length === 18
+      ? [args[9]!, args[10]!, args[11]!, args[12]!, args[13]!, args[14]!, args[15]!, args[16]!, args[17]!]
+      : [1, 0, 0, 0, 1, 0, 0, 0, 1]
+    rgb = calrgbToRgb(components, wp, gamma, matrix)
+    calibrated = { kind: 'calrgb', components, whitePoint: wp, gamma, matrix }
+  } else {
+    if (args.length !== 6 && args.length !== 10) return null
+    const range: [number, number, number, number] = args.length === 10
+      ? [args[6]!, args[7]!, args[8]!, args[9]!] : [-100, 100, -100, 100]
+    const l = args[0]!, a = args[1]!, b = args[2]!
+    if (l < 0 || l > 100 || a < range[0] || a > range[1] || b < range[2] || b > range[3]) return null
+    rgb = labToRgb(l, a, b, wp)
+    calibrated = { kind: 'lab', components: [l, a, b], whitePoint: wp, range }
+  }
+  if (!rgb.every(Number.isFinite)) return null
+  return { r: rgb[0], g: rgb[1], b: rgb[2], cmyk: null, spotName: null, deviceN: null, calibrated, alpha: 1 }
+}
+
+function requirePrintColor(value: string): TemplateColor {
+  const parsed = parsePrintColor(value)
+  if (parsed === null) throw new Error('Invalid template color: ' + JSON.stringify(value))
+  return parsed
+}
+
 export function parseTemplateColor(color: string): TemplateColor {
   const trimmed = color.trim()
-  const cmyk = CMYK_PATTERN.exec(trimmed)
-  if (cmyk !== null) {
-    const comps = cmykPercentArgs(cmyk, 1)
-    const [r, g, b] = cmykToRgb(comps[0], comps[1], comps[2], comps[3])
-    return { r, g, b, cmyk: comps, spotName: null, deviceN: null, calibrated: null, alpha: 1 }
-  }
-  const spot = SPOT_PATTERN.exec(trimmed)
-  if (spot !== null) {
-    const comps = cmykPercentArgs(spot, 2)
-    const [r, g, b] = cmykToRgb(comps[0], comps[1], comps[2], comps[3])
-    // A spot() with an empty name (transient editing state) behaves as a
-    // plain process color until the name is filled in
-    const spotName = spot[1]!.length > 0 ? spot[1]! : null
-    return { r, g, b, cmyk: comps, spotName, deviceN: null, calibrated: null, alpha: 1 }
-  }
-  const deviceN = DEVICEN_PATTERN.exec(trimmed)
-  if (deviceN !== null) {
-    const names = deviceN[1]!.split(',').map(part => part.trim()).filter(part => part.length > 0)
-    const tints = percentList(deviceN[2]!)
-    if (names.length === 0 || names.length !== tints.length) {
-      throw new Error('devicen() expects the same number of names and tint values')
-    }
-    const alternateCmyk = cmykPercentArgs(deviceN, 3)
-    const [r, g, b] = cmykToRgb(alternateCmyk[0], alternateCmyk[1], alternateCmyk[2], alternateCmyk[3])
-    return {
-      r, g, b,
-      cmyk: null,
-      spotName: null,
-      deviceN: { names, tints, alternateCmyk },
-      calibrated: null,
-      alpha: 1,
-    }
-  }
-  const calgray = parseFunctionArgs(trimmed, 'calgray')
-  if (calgray !== null) {
-    if (calgray.length !== 5) throw new Error('calgray() expects G, WhitePoint[3], Gamma')
-    const gray = clamp01(calgray[0]!)
-    const wp = whitePoint(calgray, 1)
-    const gamma = positive(calgray[4]!, 1)
-    const y = Math.pow(gray, gamma)
-    const [r, g, b] = xyzWithWhitePointToSrgb(y * wp[0], y * wp[1], y * wp[2], wp)
-    return {
-      r, g, b,
-      cmyk: null,
-      spotName: null,
-      deviceN: null,
-      calibrated: { kind: 'calgray', gray, whitePoint: wp, gamma },
-      alpha: 1,
-    }
-  }
-  const calrgb = parseFunctionArgs(trimmed, 'calrgb')
-  if (calrgb !== null) {
-    if (calrgb.length !== 9 && calrgb.length !== 18) {
-      throw new Error('calrgb() expects RGB, WhitePoint[3], Gamma[3], and optional Matrix[9]')
-    }
-    const comps: [number, number, number] = [clamp01(calrgb[0]!), clamp01(calrgb[1]!), clamp01(calrgb[2]!)]
-    const wp = whitePoint(calrgb, 3)
-    const gamma: [number, number, number] = [
-      positive(calrgb[6]!, 1),
-      positive(calrgb[7]!, 1),
-      positive(calrgb[8]!, 1),
-    ]
-    const matrix: [number, number, number, number, number, number, number, number, number] = calrgb.length === 18
-      ? [
-          calrgb[9]!, calrgb[10]!, calrgb[11]!,
-          calrgb[12]!, calrgb[13]!, calrgb[14]!,
-          calrgb[15]!, calrgb[16]!, calrgb[17]!,
-        ]
-      : [1, 0, 0, 0, 1, 0, 0, 0, 1]
-    const [r, g, b] = calrgbToRgb(comps, wp, gamma, matrix)
-    return {
-      r, g, b,
-      cmyk: null,
-      spotName: null,
-      deviceN: null,
-      calibrated: { kind: 'calrgb', components: comps, whitePoint: wp, gamma, matrix },
-      alpha: 1,
-    }
-  }
-  const lab = parseFunctionArgs(trimmed, 'lab')
-  if (lab !== null) {
-    if (lab.length !== 6 && lab.length !== 10) throw new Error('lab() expects Lab, WhitePoint[3], and optional Range[4]')
-    const wp = whitePoint(lab, 3)
-    const range: [number, number, number, number] = lab.length === 10
-      ? [lab[6]!, lab[7]!, lab[8]!, lab[9]!]
-      : [-100, 100, -100, 100]
-    const comps: [number, number, number] = [
-      Math.max(0, Math.min(100, lab[0]!)),
-      Math.max(range[0], Math.min(range[1], lab[1]!)),
-      Math.max(range[2], Math.min(range[3], lab[2]!)),
-    ]
-    const [r, g, b] = labToRgb(comps[0], comps[1], comps[2], wp)
-    return {
-      r, g, b,
-      cmyk: null,
-      spotName: null,
-      deviceN: null,
-      calibrated: { kind: 'lab', components: comps, whitePoint: wp, range },
-      alpha: 1,
-    }
-  }
-  const h = trimmed.startsWith('#') ? trimmed.slice(1) : trimmed
-  if (h.length === 3 || h.length === 4) {
-    return {
-      r: parseInt(h[0]! + h[0]!, 16) / 255,
-      g: parseInt(h[1]! + h[1]!, 16) / 255,
-      b: parseInt(h[2]! + h[2]!, 16) / 255,
-      cmyk: null,
-      spotName: null,
-      deviceN: null,
-      calibrated: null,
-      alpha: h.length === 4 ? parseInt(h[3]! + h[3]!, 16) / 255 : 1,
-    }
-  }
+  if (!HEX.test(trimmed)) return requirePrintColor(trimmed)
+  const hex = trimmed.startsWith('#') ? trimmed.slice(1) : trimmed
+  const short = hex.length <= 4
+  const bits = short ? 4 : 8
+  const mask = (1 << bits) - 1
+  const hasAlpha = hex.length === 4 || hex.length === 8
+  const packed = parseInt(hex, 16)
+  const rgb = hasAlpha ? packed >>> bits : packed
   return {
-    r: parseInt(h.substring(0, 2), 16) / 255,
-    g: parseInt(h.substring(2, 4), 16) / 255,
-    b: parseInt(h.substring(4, 6), 16) / 255,
-    cmyk: null,
-    spotName: null,
-    deviceN: null,
-    calibrated: null,
-    alpha: h.length >= 8 ? parseInt(h.substring(6, 8), 16) / 255 : 1,
+    r: (rgb >>> (2 * bits)) / mask,
+    g: ((rgb >>> bits) & mask) / mask,
+    b: (rgb & mask) / mask,
+    alpha: hasAlpha ? (packed & mask) / mask : 1,
+    cmyk: null, spotName: null, deviceN: null, calibrated: null,
   }
 }
 
-/** True when the string uses a native PDF color form beyond device RGB. */
+/** True only for complete, valid native print color expressions. */
 export function isPrintColor(color: string): boolean {
-  const c = color.trim()
-  if (c.length === 0) return false
-  switch (c.charCodeAt(0) | 0x20) {
-    case 0x63: // c
-      if (startsWithAsciiIgnoreCase(c, 'cmyk(')) return CMYK_PATTERN.test(c)
-      if (startsWithAsciiIgnoreCase(c, 'calgray(')) return parseFunctionArgs(c, 'calgray') !== null
-      return startsWithAsciiIgnoreCase(c, 'calrgb(') && parseFunctionArgs(c, 'calrgb') !== null
-    case 0x64: // d
-      return startsWithAsciiIgnoreCase(c, 'devicen(') && DEVICEN_PATTERN.test(c)
-    case 0x6c: // l
-      return startsWithAsciiIgnoreCase(c, 'lab(') && parseFunctionArgs(c, 'lab') !== null
-    case 0x73: // s
-      return startsWithAsciiIgnoreCase(c, 'spot(') && SPOT_PATTERN.test(c)
-    default:
-      return false
-  }
+  return parsePrintColor(color.trim()) !== null
 }
 
-function startsWithAsciiIgnoreCase(value: string, prefix: string): boolean {
-  if (value.length < prefix.length) return false
-  for (let i = 0; i < prefix.length; i++) {
-    if ((value.charCodeAt(i) | 0x20) !== prefix.charCodeAt(i)) return false
-  }
-  return true
+function displayByte(value: number): string {
+  return Math.round(value * 255).toString(16).padStart(2, '0')
 }
 
-/**
- * Converts a print color to its #RRGGBB approximation for CSS/SVG contexts;
- * every other string passes through unchanged.
- */
+function displayHex(parsed: TemplateColor): string {
+  return '#' + displayByte(parsed.r) + displayByte(parsed.g) + displayByte(parsed.b)
+}
+
+/** Converts a print color to its #RRGGBB approximation, preserving arbitrary CSS. */
 export function toDisplayColor(color: string): string {
-  if (!isPrintColor(color)) return color
-  const parsed = parseTemplateColor(color)
-  const hex = function (v: number): string {
-    const b = Math.max(0, Math.min(255, Math.round(v * 255)))
-    return (b < 16 ? '0' : '') + b.toString(16)
-  }
-  return '#' + hex(parsed.r) + hex(parsed.g) + hex(parsed.b)
+  const parsed = parsePrintColor(color.trim())
+  return parsed === null ? color : displayHex(parsed)
+}
+
+/** Backend colors follow the template grammar, unlike CSS passed to toDisplayColor. */
+export function templateDisplayColor(color: string): string {
+  const value = color.trim()
+  if (HEX.test(value)) return value.startsWith('#') ? value : '#' + value
+  return displayHex(requirePrintColor(value))
 }

@@ -82,7 +82,7 @@ interface TableCellStyleDef {
   hAlign?: 'left' | 'center' | 'right';
   vAlign?: 'top' | 'middle' | 'bottom';
   rotation?: 0 | 90 | 180 | 270;
-  backcolor?: string; // Background color
+  backcolor?: string | null; // Omit to inherit the column background. Null disables it.
   forecolor?: string; // Foreground color
   fontId?: string;
   fontSize?: number; // Font size (pt)

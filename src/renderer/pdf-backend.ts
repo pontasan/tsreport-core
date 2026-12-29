@@ -83,7 +83,7 @@ import { parseOpenTypeSvg, parseSvg } from '../svg/svg-parser.js'
 import { renderSvg, renderSvgGlyph } from '../svg/svg-renderer.js'
 import { renderDxf } from '../dxf/render.js'
 import { coonsInteriorPoints, isComplexPaint, multiplyPaintMatrix, transformMeshPaint, type PaintMatrix } from './complex-paint.js'
-import { isPrintColor, parseTemplateColor, type CalibratedColor, type DeviceNColor, type TemplateColor } from './color.js'
+import { parseTemplateColor, type CalibratedColor, type DeviceNColor, type TemplateColor } from './color.js'
 import type { SvgDocument } from '../svg/svg-types.js'
 import { prepareBitmapGlyph } from './bitmap-glyph.js'
 import { validateRenderDeviceParams } from './device-raster.js'
@@ -13907,26 +13907,9 @@ function encodePdfNameBody(name: string): string {
   return result
 }
 
-function parseColor(hex: string): [number, number, number] {
-  if (isPrintColor(hex)) {
-    // Contexts without a native CMYK path (gradient stops, mesh vertex
-    // colors) use the same RGB approximation as the display backends
-    const parsed = parseTemplateColor(hex)
-    return [parsed.r, parsed.g, parsed.b]
-  }
-  const h = hex.startsWith('#') ? hex.slice(1) : hex
-  if (h.length === 3) {
-    return [
-      parseInt(h[0]! + h[0]!, 16) / 255,
-      parseInt(h[1]! + h[1]!, 16) / 255,
-      parseInt(h[2]! + h[2]!, 16) / 255,
-    ]
-  }
-  return [
-    parseInt(h.substring(0, 2), 16) / 255,
-    parseInt(h.substring(2, 4), 16) / 255,
-    parseInt(h.substring(4, 6), 16) / 255,
-  ]
+function parseColor(color: string): [number, number, number] {
+  const { r, g, b } = parseTemplateColor(color)
+  return [r, g, b]
 }
 
 interface PdfTextPaint {
