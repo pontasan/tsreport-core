@@ -38,14 +38,14 @@ interface JpegComponent {
   blocks: Int16Array
   pred: number
   /** Decoded spatial samples (one per block row of 8) */
-  output: Int32Array
+  output: Int32Array | Uint8Array
   outputWidth: number
   outputHeight: number
 }
 
 interface HuffmanTable {
-  /** Flat lookup: maxCode/valPtr decoding per bit length */
-  codes: Int32Array
+  /** Packed length and symbol for codes that fit in the next byte. */
+  prefix: Uint16Array
   values: Uint8Array
   minCode: Int32Array
   maxCode: Int32Array
@@ -332,7 +332,7 @@ function expandHierarchicalReference(reference: JpegHierarchyReference, horizont
   return reference
 }
 
-function expandHierarchicalPlaneHorizontal(source: Int32Array, width: number, height: number): Int32Array {
+function expandHierarchicalPlaneHorizontal(source: Int32Array | Uint8Array, width: number, height: number): Int32Array {
   const target = new Int32Array(width * 2 * height)
   for (let y = 0; y < height; y++) {
     expandHierarchicalLine(source, y * width, 1, target, y * width * 2, 1, width)
@@ -340,7 +340,7 @@ function expandHierarchicalPlaneHorizontal(source: Int32Array, width: number, he
   return target
 }
 
-function expandHierarchicalPlaneVertical(source: Int32Array, width: number, height: number): Int32Array {
+function expandHierarchicalPlaneVertical(source: Int32Array | Uint8Array, width: number, height: number): Int32Array {
   const target = new Int32Array(width * height * 2)
   for (let x = 0; x < width; x++) {
     expandHierarchicalLine(source, x, width, target, x, width, height)
@@ -349,7 +349,7 @@ function expandHierarchicalPlaneVertical(source: Int32Array, width: number, heig
 }
 
 function expandHierarchicalLine(
-  source: Int32Array,
+  source: Int32Array | Uint8Array,
   sourceStart: number,
   sourceStep: number,
   target: Int32Array,
@@ -670,6 +670,7 @@ export function debugJpegRawSamples(data: Uint8Array, x: number, y: number): { s
 }
 
 function buildHuffmanTable(counts: Uint8Array, values: Uint8Array): HuffmanTable {
+  const prefix = new Uint16Array(256)
   const minCode = new Int32Array(17)
   const maxCode = new Int32Array(17).fill(-1)
   const valPtr = new Int32Array(17)
@@ -678,12 +679,18 @@ function buildHuffmanTable(counts: Uint8Array, values: Uint8Array): HuffmanTable
   for (let length = 1; length <= 16; length++) {
     valPtr[length] = k
     minCode[length] = code
+    if (length <= 8) {
+      const shift = 8 - length
+      for (let i = 0; i < counts[length - 1]!; i++) {
+        prefix.fill((length << 8) | values[k + i]!, (code + i) << shift, (code + i + 1) << shift)
+      }
+    }
     code += counts[length - 1]!
     k += counts[length - 1]!
     maxCode[length] = counts[length - 1]! > 0 ? code - 1 : -1
     code <<= 1
   }
-  return { codes: new Int32Array(0), values, minCode, maxCode, valPtr }
+  return { prefix, values, minCode, maxCode, valPtr }
 }
 
 interface BitReader {
@@ -720,6 +727,18 @@ function readBit(reader: BitReader): number {
 }
 
 function decodeHuffman(reader: BitReader, table: HuffmanTable): number {
+  // Never prefetch a marker or consume a stuffed byte ahead of its scan.
+  if (reader.bitCount < 8 && reader.pos < reader.end && reader.data[reader.pos] !== 0xff) {
+    reader.bitBuffer = (reader.bitBuffer << 8) | reader.data[reader.pos++]!
+    reader.bitCount += 8
+  }
+  if (reader.bitCount >= 8) {
+    const entry = table.prefix[(reader.bitBuffer >>> (reader.bitCount - 8)) & 255]!
+    if (entry) {
+      reader.bitCount -= entry >>> 8
+      return entry & 255
+    }
+  }
   let code = 0
   for (let length = 1; length <= 16; length++) {
     code = (code << 1) | readBit(reader)
@@ -732,12 +751,15 @@ function decodeHuffman(reader: BitReader, table: HuffmanTable): number {
 
 function receiveAndExtend(reader: BitReader, bits: number): number {
   if (bits === 0) return 0
-  let value = 0
-  for (let i = 0; i < bits; i++) value = (value << 1) | readBit(reader)
+  const value = receiveBits(reader, bits)
   return value < (1 << (bits - 1)) ? value - (1 << bits) + 1 : value
 }
 
 function receiveBits(reader: BitReader, bits: number): number {
+  if (bits <= reader.bitCount) {
+    reader.bitCount -= bits
+    return (reader.bitBuffer >>> reader.bitCount) & ((1 << bits) - 1)
+  }
   let value = 0
   for (let i = 0; i < bits; i++) value = (value << 1) | readBit(reader)
   return value
@@ -1813,7 +1835,10 @@ function dequantizeAndIdct(
   if (quant === null) throw new Error('JPEG decode error: missing quantization table')
   const outputWidth = component.blocksPerLine * 8
   const outputHeight = component.blocksPerColumn * 8
-  const output = new Int32Array(outputWidth * outputHeight)
+  // Non-hierarchical eight-bit samples are clamped before storing them.
+  const output = precision === 8 && !differential && !preservePrecision
+    ? new Uint8Array(outputWidth * outputHeight)
+    : new Int32Array(outputWidth * outputHeight)
   // Level shift and clamp at the frame precision (F.1.1.3 / A.3.1).
   const levelShift = 1 << (precision - 1)
   const maxValue = (1 << precision) - 1
@@ -1881,10 +1906,14 @@ function idctPass(input: Float32Array, output: Float32Array): void {
       for (let x = 0; x < 64; x += 8) output[x + y] = dc / 2
       continue
     }
-    for (let x = 0; x < 64; x += 8) {
-      output[x + y] = (dc + a * IDCT_COS[x + 1]! + b * IDCT_COS[x + 2]!
-        + c * IDCT_COS[x + 3]! + d * IDCT_COS[x + 4]! + e * IDCT_COS[x + 5]!
-        + f * IDCT_COS[x + 6]! + g * IDCT_COS[x + 7]!) / 2
+    // Mirrored columns share the even terms and negate the odd terms.
+    // Keep the original addition order on both sides for exact rounding.
+    for (let x = 0; x < 32; x += 8) {
+      const t1 = a * IDCT_COS[x + 1]!, t2 = b * IDCT_COS[x + 2]!, t3 = c * IDCT_COS[x + 3]!
+      const t4 = d * IDCT_COS[x + 4]!, t5 = e * IDCT_COS[x + 5]!, t6 = f * IDCT_COS[x + 6]!
+      const t7 = g * IDCT_COS[x + 7]!
+      output[x + y] = (dc + t1 + t2 + t3 + t4 + t5 + t6 + t7) / 2
+      output[56 - x + y] = (dc - t1 + t2 - t3 + t4 - t5 + t6 - t7) / 2
     }
   }
 }

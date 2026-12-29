@@ -147,14 +147,26 @@ function findMatch(
   let bestDist = 0
   let chainCount = maxChain
   const minPos = pos > WINDOW_SIZE ? pos - WINDOW_SIZE : 0
+  const first = pos + 4 <= dataLen ? words.getUint32(pos) : 0
 
   while (chainIdx >= minPos && chainCount-- > 0) {
     // Compare the tail byte first for early termination
     if (data[chainIdx + bestLen] === data[pos + bestLen]) {
-      let len = 0
-      // Compare complete words before locating the exact first unequal byte.
-      while (len + 4 <= maxLen && words.getUint32(chainIdx + len) === words.getUint32(pos + len)) len += 4
-      while (len < maxLen && data[chainIdx + len] === data[pos + len]) len++
+      let len: number
+      if (maxLen >= 4) {
+        const delta = first ^ words.getUint32(chainIdx)
+        len = Math.clz32(delta) >>> 3
+        if (len === 4) {
+          while (len + 4 <= maxLen) {
+            const diff = words.getUint32(chainIdx + len) ^ words.getUint32(pos + len)
+            if (diff) break
+            len += 4
+          }
+          while (len < maxLen && data[chainIdx + len] === data[pos + len]) len++
+        }
+      } else {
+        len = data[pos] === data[chainIdx] && data[pos + 1] === data[chainIdx + 1] ? 3 : 0
+      }
       if (len > bestLen) {
         bestLen = len
         bestDist = pos - chainIdx
@@ -761,4 +773,32 @@ export function zlibDeflate(data: Uint8Array, maxChain: number = DEFAULT_CHAIN_L
   result[1] = 0x01 // FCHECK, no preset dictionary
   new DataView(result.buffer).setUint32(result.length - 4, adler32(data))
   return result
+}
+
+/** A single zlib member with bounded LZ77 workspaces across raster strips. */
+export class RasterDeflater {
+  private readonly writer = new BitWriter(65536)
+  private checksum = 1
+
+  constructor(private readonly maxChain: number) {
+    this.writer.writeByte(0x78)
+    this.writer.writeByte(0x01)
+  }
+
+  append(data: Uint8Array, last: boolean): void {
+    this.checksum = adler32(data, this.checksum)
+    for (let offset = 0; offset < data.length;) {
+      const end = Math.min(data.length, offset + (this.maxChain ? MAX_REUSABLE_TOKEN_COUNT : 65535))
+      const final = last && end === data.length
+      if (this.maxChain === 0) writeStoredBlock(this.writer, data, offset, end - offset, final)
+      else writeDynamicBlock(this.writer, lz77Compress(data.subarray(offset, end), this.maxChain), final)
+      offset = end
+    }
+  }
+
+  finish(): Uint8Array {
+    this.writer.flushBits()
+    for (let shift = 24; shift >= 0; shift -= 8) this.writer.writeByte(this.checksum >>> shift)
+    return this.writer.toUint8Array()
+  }
 }

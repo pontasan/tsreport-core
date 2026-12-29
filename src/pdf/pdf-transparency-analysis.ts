@@ -53,7 +53,7 @@ export function analyzePdfPageTransparency(
   pageIndex: number,
   options: PdfTransparencyAnalysisOptions = {},
 ): PdfPageTransparencyAnalysis {
-  const doc = parsePdf(pdf, options.password === undefined ? {} : { password: options.password })
+  const doc = parsePdf(pdf, { validationMode: 'structural', password: options.password })
   return analyzeParsedPdfPageTransparency(doc, pageIndex)
 }
 

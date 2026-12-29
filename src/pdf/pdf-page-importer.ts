@@ -1,5 +1,6 @@
 import type { ElementDef, FrameDef, HyperlinkDef, PdfActionDef, PdfActionSubtypeDef, PdfDestinationDef, PdfDestinationFitDef, PdfEmbeddedTargetDef, PdfEmbeddedTargetSelectorDef, PdfLaunchPlatformParametersDef, PdfOptionalContentPropertiesDef, PdfOptionalContentStateDef, PdfPageTransitionDef, PdfRawValueDef, PdfStructureDestinationDef, PdfWindowsLaunchParametersDef, StyleDef } from '../types/template.js'
-import { parsePdf, PdfDocument, PdfName, PdfRef, PdfStream, PdfString, type PdfDict, type PdfValue } from './pdf-parser.js'
+import { PdfInput, type PdfByteSource } from './pdf-input.js'
+import { parseInput, PdfDocument, PdfName, PdfRef, PdfStream, PdfString, type PdfDict, type PdfParseOptions, type PdfValue } from './pdf-parser.js'
 import { collectPdfPages, rebuildPageDrawing, type CollectedPage } from './pdf-import.js'
 import { PdfContentInterpreter } from './content-interpreter.js'
 import { PdfContentLexer } from './content-lexer.js'
@@ -909,26 +910,49 @@ export interface ImportedPageBoxes {
 export const canvasImport = Symbol('canvasImport')
 
 export class PdfImporter {
-  private readonly doc: PdfDocument
-  private readonly pages: CollectedPage[]
+  private state: { doc: PdfDocument, pages: CollectedPage[], source?: PdfByteSource } | undefined
 
-  private constructor(doc: PdfDocument, pages: CollectedPage[]) {
-    this.doc = doc
-    this.pages = pages
+  private constructor(doc: PdfDocument, pages: CollectedPage[], source?: PdfByteSource) {
+    this.state = { doc, pages, source }
   }
 
-  static open(bytes: Uint8Array, options: Pick<PdfImportOptions, 'password' | 'recipient' | 'onProgress'> = {}): PdfImporter {
-    reportProgress(options.onProgress, 'open-parse', 0, bytes.length)
-    const parseOptions: { password?: string, recipient?: PubSecCredential } = {}
-    if (options.password !== undefined) parseOptions.password = options.password
-    if (options.recipient !== undefined) parseOptions.recipient = options.recipient
-    const doc = parsePdf(bytes, parseOptions)
-    reportProgress(options.onProgress, 'open-parse', bytes.length, bytes.length)
-    reportProgress(options.onProgress, 'open-pages', 0, 1)
-    const pages = collectPdfPages(doc)
-    reportProgress(options.onProgress, 'open-pages', 1, 1)
-    reportProgress(options.onProgress, 'open-complete', 1, 1)
-    return new PdfImporter(doc, pages)
+  private get doc(): PdfDocument {
+    if (!this.state) throw new Error('PDF importer is closed')
+    return this.state.doc
+  }
+
+  private get pages(): CollectedPage[] {
+    if (!this.state) throw new Error('PDF importer is closed')
+    return this.state.pages
+  }
+
+  /** Release document resources and the owned source. Returned pages remain valid. */
+  close(): void {
+    const state = this.state
+    this.state = undefined
+    state?.source?.close?.()
+  }
+
+  static open(bytes: Uint8Array | PdfByteSource, options: Pick<PdfImportOptions, 'password' | 'recipient' | 'onProgress'> = {}): PdfImporter {
+    const source = bytes instanceof Uint8Array ? undefined : bytes
+    let opened = false
+    try {
+      reportProgress(options.onProgress, 'open-parse', 0, bytes.length)
+      const parseOptions: PdfParseOptions = { validationMode: 'structural' }
+      if (options.password !== undefined) parseOptions.password = options.password
+      if (options.recipient !== undefined) parseOptions.recipient = options.recipient
+      const input = bytes instanceof Uint8Array ? bytes : new PdfInput(bytes)
+      const doc = PdfDocument[parseInput](input, parseOptions)
+      reportProgress(options.onProgress, 'open-parse', bytes.length, bytes.length)
+      reportProgress(options.onProgress, 'open-pages', 0, 1)
+      const pages = collectPdfPages(doc, source !== undefined)
+      reportProgress(options.onProgress, 'open-pages', 1, 1)
+      reportProgress(options.onProgress, 'open-complete', 1, 1)
+      opened = true
+      return new PdfImporter(doc, pages, source)
+    } finally {
+      if (!opened) source?.close?.()
+    }
   }
 
   get pageCount(): number {

@@ -9,11 +9,11 @@ import {
   symbolicTrueTypeGlyphId,
 } from './pdf-encoding.js'
 import type { ImportedFontInfo, PdfFontResolver } from './pdf-page-importer.js'
-import { Font } from '../font.js'
+import { Font, loadEmbeddedSubset } from '../font.js'
 import { cffGlyphName, parseCff, parseCffGlyph } from '../parsers/cff-parser.js'
 import { parseType1 } from '../parsers/type1-parser.js'
 import { BinaryReader } from '../binary/reader.js'
-import { PdfCMap, identityPdfCMap, parsePdfCMap, type PdfDecodedCode } from './pdf-cmap.js'
+import { PdfCMap, identityPdfCMap, parsePdfCMap, simpleFontCodes, type PdfDecodedCode } from './pdf-cmap.js'
 import { adobeCMapResource } from './adobe-cmap-resources.js'
 
 export interface PdfTextMetrics {
@@ -174,10 +174,7 @@ export function createFontDecoder(doc: PdfDocument, fontValue: PdfValue, fontRes
     outlineOnly,
     hasGlyphOutlines: glyphSource !== null,
     codes(bytes: Uint8Array): PdfDecodedCode[] {
-      if (encodingCMap !== null) return encodingCMap.decode(bytes)
-      const result = new Array<PdfDecodedCode>(bytes.length)
-      for (let i = 0; i < bytes.length; i++) result[i] = { code: bytes[i]!, length: 1, start: i, end: i + 1 }
-      return result
+      return encodingCMap === null ? simpleFontCodes(bytes) : encodingCMap.decode(bytes)
     },
     cid(code: PdfDecodedCode): number {
       return encodingCMap === null ? code.code : encodingCMap.cid(code)
@@ -197,8 +194,8 @@ export function createFontDecoder(doc: PdfDocument, fontValue: PdfValue, fontRes
     },
     decode(bytes: Uint8Array): string {
       if (unicodeStream !== null) {
-        toUnicode ??= loadToUnicodeCMap(doc, unicodeStream)
-        return decodeWithToUnicode(bytes, toUnicode)
+        toUnicode ??= loadToUnicodeCMap(doc, unicodeStream, encodingCMap === null)
+        return decodeWithToUnicode(this.codes(bytes), toUnicode)
       }
       if (subtype === 'Type0') {
         if (unicodeSourceEncoding !== null) return decodeUnicodeSource(bytes, unicodeSourceEncoding)
@@ -290,7 +287,7 @@ function createEmbeddedSimpleOutlineSource(
       },
     }
   }
-  const embedded = Font.load(arrayBufferFromBytes(info.fontFile))
+  const embedded = loadEmbeddedFont(doc, info.fontFile)
   const nameToGid = new Map<string, number>()
   for (let gid = 0; gid < embedded.numGlyphs; gid++) {
     const name = embedded.getGlyphName(gid)
@@ -415,7 +412,7 @@ function createEmbeddedType0OutlineSource(
 ): PdfGlyphSource | null {
   if (!info.fontFile) return null
   if (info.fontFileFormat === 'type1') return null
-  const embedded = Font.load(arrayBufferFromBytes(info.fontFile))
+  const embedded = loadEmbeddedFont(doc, info.fontFile)
   const descendant = resolveDescendantFont(doc, font)
   const cidToGid = buildCidToGidResolver(doc, descendant)
   // Glyph outlines feed appendGlyphOutline, which assumes the standard
@@ -681,7 +678,7 @@ function resolveDescendantFont(doc: PdfDocument, font: PdfDict): PdfDict {
 function createEmbeddedType0Decoder(doc: PdfDocument, font: PdfDict, info: ImportedFontInfo, cmap: PdfCMap): TextDecoder | null {
   if (!info.fontFile) return null
   if (info.fontFileFormat === 'type1') return null
-  const embedded = Font.load(arrayBufferFromBytes(info.fontFile))
+  const embedded = loadEmbeddedFont(doc, info.fontFile)
   // Embedded subset fonts are addressed by CID/GID and frequently omit 'cmap'.
   // With no ToUnicode and no cmap there is no way to recover Unicode, so the run
   // is left to render as glyph outlines instead (handled by the caller).
@@ -757,16 +754,16 @@ function loadEncodingCMap(doc: PdfDocument, font: PdfDict): PdfCMap {
   return parsePdfCMap(doc.decodeStream(value), resolveUseCMap(doc, value.dict), predefinedCMap)
 }
 
-function loadToUnicodeCMap(doc: PdfDocument, value: PdfValue): PdfCMap {
+function loadToUnicodeCMap(doc: PdfDocument, value: PdfValue, simple: boolean): PdfCMap {
   if (!(value instanceof PdfStream)) throw new Error('PDF import error: ToUnicode must be a CMap stream')
-  return parsePdfCMap(doc.decodeStream(value), resolveUseCMap(doc, value.dict), predefinedCMap)
+  return parsePdfCMap(doc.decodeStream(value), resolveUseCMap(doc, value.dict, simple), predefinedCMap, simple)
 }
 
-function resolveUseCMap(doc: PdfDocument, dict: PdfDict): PdfCMap | null {
+function resolveUseCMap(doc: PdfDocument, dict: PdfDict, simple = false): PdfCMap | null {
   const value = doc.resolve(dict.get('UseCMap') ?? null)
   if (value === null) return null
   if (value instanceof PdfName) return predefinedCMap(value.name)
-  if (value instanceof PdfStream) return parsePdfCMap(doc.decodeStream(value), resolveUseCMap(doc, value.dict), predefinedCMap)
+  if (value instanceof PdfStream) return parsePdfCMap(doc.decodeStream(value), resolveUseCMap(doc, value.dict, simple), predefinedCMap, simple)
   throw new Error('PDF import error: UseCMap must be a name or stream')
 }
 
@@ -791,9 +788,8 @@ function predefinedCMap(name: string): PdfCMap {
   }
 }
 
-function decodeWithToUnicode(bytes: Uint8Array, cmap: PdfCMap): string {
+function decodeWithToUnicode(codes: PdfDecodedCode[], cmap: PdfCMap): string {
   let out = ''
-  const codes = cmap.decode(bytes)
   for (let i = 0; i < codes.length; i++) {
     // An incomplete ToUnicode CMap has no recoverable Unicode for the missing
     // source code, but the remaining string is still decodable.
@@ -889,6 +885,11 @@ function nameValue(value: PdfValue, label: string): string {
 
 function numberValue(value: PdfValue, defaultValue: number): number {
   return typeof value === 'number' ? value : defaultValue
+}
+
+function loadEmbeddedFont(doc: PdfDocument, bytes: Uint8Array): Font {
+  const buffer = arrayBufferFromBytes(bytes)
+  return doc.structural ? Font[loadEmbeddedSubset](buffer) : Font.load(buffer)
 }
 
 function arrayBufferFromBytes(bytes: Uint8Array): ArrayBuffer {

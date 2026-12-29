@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { zlibDeflate } from '../../src/compression/deflate.js'
-import { parsePdf, PdfStream } from '../../src/pdf/pdf-parser.js'
+import { applyPdfPredictor, decodeImageSamples, readImageSamples, parsePdf, PdfStream } from '../../src/pdf/pdf-parser.js'
 
 const encoder = new TextEncoder()
 
@@ -16,10 +16,10 @@ function concat(...parts: Uint8Array[]): Uint8Array {
   return out
 }
 
-function decodeFilter(filter: 'FlateDecode' | 'LZWDecode', data: Uint8Array, parms: string): Uint8Array {
+function decodeFilter(filter: 'FlateDecode' | 'LZWDecode', data: Uint8Array, parms: string, imageBytes?: number, structural = false, image = true, chunks = false): Uint8Array {
   const header = encoder.encode('%PDF-2.0\n')
   const object = concat(
-    encoder.encode(`1 0 obj\n<< /Length ${data.length} /Filter /${filter} /DecodeParms ${parms} >>\nstream\n`),
+    encoder.encode(`1 0 obj\n<< ${image ? '/Subtype /Image' : ''} /Length ${data.length} /Filter /${filter} /DecodeParms ${parms} >>\nstream\n`),
     data,
     encoder.encode('\nendstream\nendobj\n'),
   )
@@ -28,8 +28,14 @@ function decodeFilter(filter: 'FlateDecode' | 'LZWDecode', data: Uint8Array, par
     `xref\n0 2\n0000000000 65535 f \n${String(header.length).padStart(10, '0')} 00000 n \n` +
     `trailer\n<< /Size 2 >>\nstartxref\n${xrefOffset}\n%%EOF\n`,
   )
-  const document = parsePdf(concat(header, object, xref))
-  return document.decodeStream(document.getObject(1) as PdfStream)
+  const document = parsePdf(concat(header, object, xref), { validationMode: structural ? 'structural' : 'strict' })
+  const stream = document.getObject(1) as PdfStream
+  if (chunks) {
+    const parts: Uint8Array[] = []
+    document[readImageSamples](stream, imageBytes!, chunk => parts.push(chunk.slice()))
+    return concat(...parts)
+  }
+  return imageBytes === undefined ? document.decodeStream(stream) : document[decodeImageSamples](stream, imageBytes)
 }
 
 function writeBits(out: Uint8Array, bitOffset: number, value: number, bitLength: number): void {
@@ -186,5 +192,64 @@ describe('PDF LZW/Flate predictor parameter matrix', () => {
       '<< /Predictor 15 /Columns 3 >>')).toThrow(/PNG predictor data contains a partial row/)
     expect(() => decodeFilter('FlateDecode', zlibDeflate(new Uint8Array([5, 1, 2, 3])),
       '<< /Predictor 15 /Columns 3 >>')).toThrow(/invalid PNG predictor filter type 5/)
+  })
+})
+
+describe('structural Flate image samples', () => {
+  it('retains predictor history across chunks and verifies the compressed trailer', () => {
+    const rows = Array.from({ length: 380 }, (_, i) => Uint8Array.from({ length: 1025 }, (_, k) => (i + k * 7) & 255))
+    const samples = concat(...rows)
+    const parms = '<< /Predictor 15 /Columns 1025 >>'
+    const png = zlibDeflate(encodePngRows(rows, 4, 1))
+    const read = (bytes: Uint8Array, params: string) => decodeFilter('FlateDecode', bytes, params, samples.length, true, true, true)
+    expect(Buffer.from(read(png, parms)).equals(samples)).toBe(true)
+    expect(() => read(png.subarray(0, -1), parms)).toThrow(/Adler/)
+    const raw = zlibDeflate(samples)
+    expect(Buffer.from(read(raw.subarray(0, -3), '<<>>')).equals(samples)).toBe(true)
+    raw[raw.length - 1]! ^= 1
+    expect(() => read(raw, '<<>>')).toThrow(/Adler/)
+  })
+
+  const samples = Uint8Array.of(3, 5, 8, 13, 21)
+  const compressed = zlibDeflate(samples)
+  const parms = '<< /Predictor 15 /Colors 1 /Columns 5 /BitsPerComponent 4 >>'
+
+  it.each([0, 1, 2, 3])('checks %i available Adler bytes and the exact sample length', count => {
+    const data = compressed.slice(0, count - 4)
+    expect(decodeFilter('FlateDecode', data, 'null', 5, true)).toEqual(samples)
+    expect(decodeFilter('FlateDecode', data, '<< /Predictor 1 >>', 5, true)).toEqual(samples)
+    expect(() => decodeFilter('FlateDecode', data, 'null', 5)).toThrow(/Adler/)
+    expect(() => decodeFilter('FlateDecode', data, 'null', undefined, true)).toThrow(/Adler/)
+    expect(() => decodeFilter('FlateDecode', data, 'null', 5, true, false)).toThrow(/Adler/)
+    for (const length of [4, 6]) expect(() => decodeFilter('FlateDecode', data, 'null', length, true)).toThrow(/Adler/)
+  })
+
+  it.each([1, 2, 3, 4])('rejects a mismatch with %i checksum bytes', count => {
+    const data = compressed.slice(0, compressed.length - 4 + count)
+    data[data.length - 1]! ^= 1
+    expect(() => decodeFilter('FlateDecode', data, 'null', 5, true)).toThrow(/Adler/)
+  })
+
+  it('requires a complete final block even with the expected sample count', () => {
+    const data = Uint8Array.of(120, 1, 0, 5, 0, 250, 255, ...samples)
+    expect(() => decodeFilter('FlateDecode', data, 'null', 5, true)).toThrow(/unexpected end/)
+  })
+
+  it.each([0, 1, 2, 3, 4])('decodes a short final row with filter %i only for exact image samples', tag => {
+    const data = encodePngRows([samples.slice(0, 3), Uint8Array.of(13, 21, 34)], tag, 1).slice(0, -1)
+    const body = zlibDeflate(data)
+    expect(decodeFilter('FlateDecode', body, parms, 5, true)).toEqual(samples)
+    expect(() => applyPdfPredictor(data, 15, 1, 4, 5)).toThrow(/partial row/)
+    expect(() => decodeFilter('FlateDecode', body, parms, 5)).toThrow(/partial row/)
+    expect(() => decodeFilter('FlateDecode', body, parms, undefined, true)).toThrow(/partial row/)
+    expect(() => decodeFilter('FlateDecode', body.slice(0, -1), parms, 5, true)).toThrow(/Adler/)
+    for (const length of [4, 6]) expect(() => decodeFilter('FlateDecode', body, parms, length, true)).toThrow(/partial row/)
+  })
+
+  it('rejects a lone filter byte and an invalid final filter', () => {
+    const tagOnly = zlibDeflate(Uint8Array.of(0, 1, 2, 3, 1))
+    const invalid = zlibDeflate(Uint8Array.of(0, 1, 2, 3, 5, 4, 5))
+    expect(() => decodeFilter('FlateDecode', tagOnly, parms, 3, true)).toThrow(/partial row/)
+    expect(() => decodeFilter('FlateDecode', invalid, parms, 5, true)).toThrow(/filter type/)
   })
 })

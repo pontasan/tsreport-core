@@ -4,7 +4,7 @@ import type { HmtxTable } from '../../types/index.js'
 /**
  * Parse the hmtx table
  */
-export function parseHmtx(reader: BinaryReader, numberOfHMetrics: number, numGlyphs: number): HmtxTable {
+export function parseHmtx(reader: BinaryReader, numberOfHMetrics: number, numGlyphs: number, embeddedSubset = false): HmtxTable {
   if (numGlyphs <= 0) {
     throw new Error(`hmtx numGlyphs must be greater than 0, got ${numGlyphs}`)
   }
@@ -12,7 +12,8 @@ export function parseHmtx(reader: BinaryReader, numberOfHMetrics: number, numGly
     throw new Error(`hmtx numberOfHMetrics must be in the range 1..${numGlyphs}, got ${numberOfHMetrics}`)
   }
   const expectedLength = numberOfHMetrics * 4 + (numGlyphs - numberOfHMetrics) * 2
-  if (reader.length !== expectedLength) {
+  const excess = reader.length - expectedLength
+  if (excess !== 0 && (!embeddedSubset || excess < 0 || excess % 2 !== 0)) {
     throw new Error(`hmtx table length must be ${expectedLength}, got ${reader.length}`)
   }
 
@@ -29,6 +30,14 @@ export function parseHmtx(reader: BinaryReader, numberOfHMetrics: number, numGly
   for (let i = numberOfHMetrics; i < numGlyphs; i++) {
     advanceWidths[i] = lastAdvanceWidth
     leftSideBearings[i] = reader.readInt16()
+  }
+
+  // Some embedded subsets repeat the final bearing past maxp.numGlyphs.
+  // Such entries cannot address a glyph. Validate every word before accepting them.
+  for (let offset = 0; offset < excess; offset += 2) {
+    if (reader.readInt16() !== leftSideBearings[numGlyphs - 1]) {
+      throw new Error('hmtx table contains inconsistent trailing bearings')
+    }
   }
 
   return {

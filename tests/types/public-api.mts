@@ -1,5 +1,5 @@
 // Compile against the package exports after declaration emit.
-import type { ImportedCollection, PdfCollection, PdfCollectionView } from 'tsreport-core'
+import type { PdfByteSource, PdfParseOptions, ImportedCollection, PdfCollection, PdfCollectionView } from 'tsreport-core'
 import type { PdfImporter } from 'tsreport-core/node'
 import type { PdfBackendOptions } from 'tsreport-core/browser'
 import type {} from 'tsreport-core/pdf-image-worker'
@@ -20,7 +20,13 @@ const invalidStroke: RectangleDef = { ...rectangle, stroke: undefined }
 // @ts-expect-error Omit the property to inherit the column background.
 const invalidBackground: TableCellStyleDef = { backcolor: undefined }
 
+const structural: PdfParseOptions = { validationMode: 'structural' }
+const strict: PdfParseOptions = { validationMode: 'strict' }
+
+declare const fileSource: PdfByteSource
+const importSource: Parameters<typeof PdfImporter.open>[0] = fileSource
 declare const reader: PdfImporter
+const closeImporter: () => void = reader.close
 const imported = reader.importCollection()
 if (imported) {
   const collection: PdfCollection = imported
@@ -199,3 +205,11 @@ renderStepToPage(stepModel, { view: 'isometric', style: 'shaded-edges' })
 stepFromPdf3DScene(decodeU3dScene(encodeStepToU3d(stepModel)))
 // @ts-expect-error A box shape requires height.
 createStep({ shapes: [{ type: 'box', width: 10, depth: 10 }] })
+
+import { importPdfFilePages, type PdfBatchOptions } from 'tsreport-core/pdf-batch'
+const batchOptions: PdfBatchOptions = { concurrency: 2, memoryBudgetMiB: 3072 }
+const batch: Promise<number> = importPdfFilePages('input.pdf', batchOptions, (page, index, count) => {
+  const result: number[] = [page.width, index, count]
+  void result
+})
+void batch

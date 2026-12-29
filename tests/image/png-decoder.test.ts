@@ -305,6 +305,12 @@ function buildTestImage(colorType: number, bitDepth: number, width: number, heig
 /* ------------------------------------------------------------------ */
 
 describe('PNG chunk checksums', () => {
+  it.each([0, 4])('round trips strips and a partial final strip at depth %i', depth => {
+    const rgba = Uint8Array.from({ length: 1025 * 553 * 4 }, (_, i) => (i * 71 + (i >> 11)) & 255)
+    const png = encodePngRgba(1025, 553, rgba, depth)
+    expect(Buffer.from(decodePng(png).pixels).equals(rgba)).toBe(true)
+  })
+
   it('matches the bitwise CRC for stored and compressed RGBA rows', () => {
     for (const height of [1, 2, 3, 4, 5, 6, 7, 8, 129]) {
       const rgba = Uint8Array.from({ length: 133 * height * 4 }, (_, i) => i * 13)

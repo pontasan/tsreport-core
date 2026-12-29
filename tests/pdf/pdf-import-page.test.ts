@@ -11,6 +11,7 @@ import { decodeJbig2 } from '../../src/compression/jbig2-decoder.js'
 import { decodeJpx } from '../../src/compression/jpx-decoder.js'
 import { pdfToText } from '../renderer/pdf-test-utils.js'
 import { parsePdf, type PdfDict } from '../../src/pdf/pdf-parser.js'
+import { createFontDecoder } from '../../src/pdf/pdf-text-decoder.js'
 import { simpleFontGlyphName } from '../../src/pdf/pdf-encoding.js'
 import { generateCmykIccProfile, generateSRGBIccProfile } from '../../src/renderer/icc-profile.js'
 
@@ -72,6 +73,28 @@ describe('PDF page importer', () => {
     expect(collectPaths(exportPaints(report).elements).map(path => path.fill)).toEqual(['#00ff00', '#00ff00'])
     frame.elements!.shift()
     expect(collectPaths(exportPaints(layoutPaints(page)).elements).map(path => path.fill)).toEqual(['#0000ff'])
+  })
+
+  it('preserves every pixel across compressed chunks, output strips and a short final strip', () => {
+    const width = 1031, height = 681
+    const rgb = Uint8Array.from({ length: width * height * 3 }, (_, i) => (i * 73 + (i >> 9)) & 255)
+    const expected = Buffer.alloc(width * height * 4, 255)
+    for (let i = 0, p = 0; i < rgb.length; i += 3, p += 4) {
+      expected[p] = rgb[i]!
+      expected[p + 1] = rgb[i + 1]!
+      expected[p + 2] = rgb[i + 2]!
+    }
+    const compressed = zlibDeflate(rgb)
+    const src = buildImagePlacementPdf(compressed, '20 0 0 10 10 20 cm /Im1 Do', width, height)
+    const doc = PdfImporter.open({ length: src.length, read(offset, count) { return src.subarray(offset, offset + count) } })
+    const page = doc.importPage(0)
+    doc.close()
+    const image = collectImages(page.elements)[0]!
+    const decoded = decodePng(page.images[image.source!]!)
+    expect(expected.equals(decoded.pixels)).toBe(true)
+    compressed[compressed.length - 1]! ^= 1
+    const invalid = buildImagePlacementPdf(compressed, '20 0 0 10 10 20 cm /Im1 Do', width, height)
+    expect(() => importPdfPage(invalid, 0)).toThrow(/Adler/)
   })
 
   it('uses replacement image bytes even when the imported geometry is unchanged', () => {
@@ -347,6 +370,51 @@ describe('PDF page importer', () => {
     expect(frame?.opacity).toBeCloseTo(0.4, 5)
     const text = collectStaticTexts(frame!.elements ?? [])[0]
     expect(text).toMatchObject({ type: 'staticText', text: 'Faded' })
+  })
+
+  it.each(['Type1', 'MMType1', 'TrueType'])('uses the %s font byte boundaries for editable ToUnicode text', subtype => {
+    const content = stream('BT /F1 12 Tf 10 50 Td <412042434445> Tj ET')
+    const base = stream('1 begincodespacerange <0000> <FFFF> endcodespacerange 2 beginbfchar <41> <03A9> <0020> <0020> endbfchar')
+    const child = stream('2 beginbfrange <0042> <0043> <0061> <44> <45> [<00660069> <D83DDE00>] endbfrange')
+    const bytes = buildObjectsPdf([
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+      '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+      '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 120 100] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n',
+      `4 0 obj\n<< /Length ${content.length} >>\nstream\n${content}endstream\nendobj\n`,
+      `5 0 obj\n<< /Type /Font /Subtype /${subtype} /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 6 0 R >>\nendobj\n`,
+      `6 0 obj\n<< /UseCMap 7 0 R /Length ${child.length} >>\nstream\n${child}endstream\nendobj\n`,
+      `7 0 obj\n<< /Length ${base.length} >>\nstream\n${base}endstream\nendobj\n`,
+    ])
+    const texts = collectStaticTexts(importPdfPage(bytes, 0).elements)
+    expect(texts.map(item => item.text)).toEqual(['Ω abfi\u{1F600}'])
+  })
+
+  it('looks up padded simple font sources identically in default, strict and structural documents', () => {
+    const map = stream('1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0041> <0041> endbfchar')
+    const bytes = buildObjectsPdf([
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+      '2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n',
+      '3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 4 0 R >>\nendobj\n',
+      `4 0 obj\n<< /Length ${map.length} >>\nstream\n${map}endstream\nendobj\n`,
+    ])
+    for (const doc of [parsePdf(bytes), parsePdf(bytes, { validationMode: 'strict' }), parsePdf(bytes, { validationMode: 'structural' })]) {
+      const decoder = createFontDecoder(doc, doc.getObject(3))
+      expect(decoder.decode(Uint8Array.of(65, 65))).toBe('AA')
+    }
+  })
+
+  it('takes simple font character boundaries from the font even outside a ToUnicode subset', () => {
+    const content = stream('BT /F1 12 Tf 10 50 Td <2041A041> Tj ET')
+    const map = stream('1 begincodespacerange <0021> <007E> endcodespacerange 1 beginbfchar <0041> <03A9> endbfchar')
+    const bytes = buildObjectsPdf([
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+      '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+      '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 120 100] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n',
+      `4 0 obj\n<< /Length ${content.length} >>\nstream\n${content}endstream\nendobj\n`,
+      '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 6 0 R >>\nendobj\n',
+      `6 0 obj\n<< /Length ${map.length} >>\nstream\n${map}endstream\nendobj\n`,
+    ])
+    expect(collectStaticTexts(importPdfPage(bytes, 0).elements)[0]!.text).toBe('\uFFFDΩ\uFFFDΩ')
   })
 
   it('imports simple font text through WinAnsiEncoding without ToUnicode', () => {
@@ -981,6 +1049,29 @@ describe('PDF page importer', () => {
     const image = collectImages(page.elements)[0]
     expect(image).toMatchObject({ type: 'image', x: 25, y: 35, width: 60, height: 40, source: 'img0.jpg', scaleMode: 'fillFrame' })
     expect(page.images['img0.jpg']).toEqual(jpeg)
+  })
+
+  it('keeps repeated CMYK previews and native bytes independently editable', () => {
+    const jpeg = new Uint8Array(readFileSync(join(FIXTURES, '..', 'images', 'cmyk-adobe.jpg')))
+    const src = buildTerminalImagePdf('DCTDecode', jpeg, 24, 4, '/BitsPerComponent 8 /ColorSpace /DeviceCMYK',
+      '20 0 0 10 10 20 cm /Im1 Do Q q 20 0 0 10 40 20')
+    const page = importPdfPage(src, 0)
+    const [a, b] = collectImages(page.elements)
+    const first = page.images[a!.source!]!
+    const second = page.images[b!.source!]!
+    expect(first).toEqual(second)
+    first[0] = 0
+    a!.pdfCmykJpeg!.data[0] = 0
+    expect(second[0]).toBe(137)
+    expect(b!.pdfCmykJpeg!.data).toEqual(jpeg)
+  })
+
+  it('keeps stencil fills distinct when the same XObject is painted twice', () => {
+    const src = buildTerminalImagePdf('FlateDecode', zlibDeflate(Uint8Array.of(0)), 1, 1,
+      '/ImageMask true /BitsPerComponent 1', '1 0 0 rg 10 0 0 10 5 5 cm /Im1 Do Q q 0 1 0 rg 10 0 0 10 15 5')
+    const page = importPdfPage(src, 0)
+    const pixels = collectImages(page.elements).map(image => [...decodePng(page.images[image.source!]!).pixels])
+    expect(pixels).toEqual([[255, 0, 0, 255], [0, 255, 0, 255]])
   })
 
   it.each(['cmyk-adobe.jpg', 'cmyk-plain.jpg'])('retains PDF CMYK samples and Decode semantics for %s', (name) => {
@@ -3087,7 +3178,7 @@ function buildMirroredImagePdf(imageData: Uint8Array, matrix: string): Uint8Arra
   return buildImagePlacementPdf(imageData, `${matrix} cm /Im1 Do`)
 }
 
-function buildImagePlacementPdf(imageData: Uint8Array, operations: string): Uint8Array {
+function buildImagePlacementPdf(imageData: Uint8Array, operations: string, width = 2, height = 1): Uint8Array {
   const pageStream = stream(`q ${operations} Q`)
   const imageStream = binaryString(imageData)
   const objects = [
@@ -3095,7 +3186,7 @@ function buildImagePlacementPdf(imageData: Uint8Array, operations: string): Uint
     '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
     '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n',
     `4 0 obj\n<< /Length ${pageStream.length} >>\nstream\n${pageStream}endstream\nendobj\n`,
-    `5 0 obj\n<< /Type /XObject /Subtype /Image /Width 2 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB /Filter /FlateDecode /Length ${imageStream.length} >>\nstream\n${imageStream}\nendstream\nendobj\n`,
+    `5 0 obj\n<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /BitsPerComponent 8 /ColorSpace /DeviceRGB /Filter /FlateDecode /Length ${imageStream.length} >>\nstream\n${imageStream}\nendstream\nendobj\n`,
   ]
   return buildObjectsPdf(objects)
 }

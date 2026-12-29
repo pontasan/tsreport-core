@@ -34,6 +34,13 @@
       "import": "./dist/node.js",
       "require": "./dist/node.cjs"
     },
+    "./pdf-batch": {
+      "types": "./dist/pdf-batch.d.ts",
+      "node": {
+        "import": "./dist/pdf-batch.js",
+        "require": "./dist/pdf-batch.cjs"
+      }
+    },
     "./pdf-image-worker": {
       "types": "./dist/pdf-image-worker.d.ts",
       "import": "./dist/pdf-image-worker.js",
@@ -56,7 +63,8 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
-    "build": "tsup && tsc -p tsconfig.dts.json --declaration --emitDeclarationOnly --outDir dist && npm run test:types",
+    "build": "tsup && tsc -p tsconfig.dts.json --declaration --emitDeclarationOnly --outDir dist && npm run test:types && npm run test:pdf-batch",
+    "test:pdf-batch": "node --test tests/pdf-batch.test.mjs",
     "test:types": "tsc --noEmit --strict --exactOptionalPropertyTypes --module nodenext --target es2022 tests/types/public-api.mts",
     "setup:tests": "node scripts/setup-test-env.mjs",
     "pretest": "node scripts/check-test-env.mjs",

@@ -9,6 +9,28 @@ package_version: "1.1.0"
 
 Start with `Uint8Array`. Use `getPdfPageCount(bytes)` for the count, `importPdfPage(bytes, 0)` for one import or `PdfImporter.open(bytes, { password })` once for repeated calls. Supply credentials at open. Indices range from 0 through `input.pageCount - 1`.
 
+For large files pass a `PdfByteSource` to `PdfImporter.open`. Keep the input immutable. Its `length` is the file size in bytes. Synchronous `read(offset, length)` must return exactly the requested range (at most 64 KiB per call). Each importer owns its read window and bounded object caches. Implement optional `close()` only for an owned handle. It is called once on failed open or explicit close. Release the importer in `finally`. A closed importer cannot be reused. Process and release each returned page before requesting the next. Use a dedicated worker for synchronous disk or Blob reads.
+
+For a Node.js batch, keep the file immutable and stage pages under a job-specific key. Publish only after the promise resolves. The return value is the page count.
+
+```ts
+import { importPdfFilePages } from 'tsreport-core/pdf-batch'
+
+const count = await importPdfFilePages(path, {
+  memoryBudgetMiB: 3072,
+  concurrency: 2,
+  signal,
+}, async (page, index, pageCount) => {
+  await stagePage(index, page, pageCount)
+})
+```
+
+The callback runs serially in completion order with a zero-based index. Each worker waits for its callback to finish before taking another page. Release the page after staging it. The limit is the smallest of logical CPU count, optional positive integer concurrency, page count and one worker per 1536 MiB of budget. Budget each simultaneous job separately. This estimate controls admission only. The 512 MiB old-generation limit per worker excludes image buffers and other external allocations. Select a smaller concurrency for unusually large pages.
+
+Pass serializable import settings, including credentials, in `importOptions`. Progress, font and output-profile callbacks require the synchronous API. An abort, a worker or consumer error, or a detected file change rejects the promise. Discard staged results on failure. Deploy the package with `pdf-page-worker.cjs` beside the batch entry point.
+
+Page import, canvas image workers, transparency analysis and merging use structural validation. The default for `parsePdf` is `validationMode: 'strict'`. Object zero must be free. Its generation does not affect page lookup. Use `parsePdf(bytes)` for strict cross-reference checks including generation 65535, or `parsePdf(bytes, { validationMode: 'structural' }).getObjectGeneration(0)` to inspect the stored generation.
+
 | Goal | Call on the opened importer | Result |
 | --- | --- | --- |
 | Edit objects or add fields | `input.importPage(index)` | ImportedPage with elements, styles and resources |
@@ -19,6 +41,16 @@ Start with `Uint8Array`. Use `getPdfPageCount(bytes)` for the count, `importPdfP
 | Recompile the drawing | `input.rebuildPageDrawing(index)` | Single-page PDF, operation and stream counts |
 
 `preserveFormPaints` implies `preserveTextRuns`. Either conflicts with `outlineText: true`. For display only use the [browser viewer](preview.md).
+
+In both validation modes, a simple font consumes one byte per character. Its ToUnicode mappings must refer to numeric codes in 0–255 within the declared ranges. Zero padding on a source does not change the code. A child mapping overrides its parent. Within a table a direct mapping takes precedence over a range. Conflicting direct mappings with distinct source widths are errors. Composite fonts retain their variable-width character codes.
+
+Structural page import uses the following bounds for embedded resources:
+
+- A terminal Flate image without prediction requires the final DEFLATE block. When fewer than four Adler-32 bytes remain, each must match the checksum prefix and the output must exactly fill the byte-aligned rows declared by the image. Missing bytes prevent full integrity verification. A complete checksum must always match immediately after DEFLATE.
+- A PNG predictor in a terminal Flate image requires a complete checksum. A shorter final predictor row must include a valid filter and data, and the decoded byte count must exactly equal the image size. The predictor parameters describe the filter rows. The image dictionary describes the samples.
+- An embedded font may repeat its last left side bearing in whole words beyond the glyph count. All declared glyph metrics must be present.
+
+Generic stream decoding, standalone font loading and default PDF parsing keep strict validation.
 
 ## Editable sheet
 

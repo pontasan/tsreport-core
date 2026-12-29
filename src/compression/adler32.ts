@@ -1,6 +1,6 @@
-export function adler32(data: Uint8Array): number {
-  let a = 1
-  let b = 0
+export function adler32(data: Uint8Array, previous = 1): number {
+  let a = previous & 65535
+  let b = previous >>> 16
   // Reduce both sums at the Adler-32 NMAX boundary.
   for (let i = 0; i < data.length;) {
     const end = Math.min(i + 5552, data.length)

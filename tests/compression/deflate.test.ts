@@ -16,6 +16,16 @@ describe('deflate', () => {
     }
   })
 
+  it('locates all four mismatch positions and exact three-byte tails without including guard bytes', () => {
+    for (let offset = 0; offset < 4; offset++) {
+      const data = new Uint8Array(400).fill(121).subarray(3, 390)
+      for (let i = 0; i < 192; i++) data[i] = data[i + 192] = i
+      data[192 + 72 + offset]! ^= 31
+      data.set([52, 53, 54], 384)
+      expect(inflateRawSync(deflate(data, 4)).equals(data)).toBe(true)
+    }
+  })
+
   it('matches unaligned runs in a sliced input through the final partial word', () => {
     const bytes = new Uint8Array(96009).subarray(3, 96004)
     for (let i = 0; i < bytes.length; i++) bytes[i] = (i % 257) & 255

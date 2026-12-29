@@ -46,7 +46,7 @@ export interface PdfMergeOptions {
  * Walk the Pages tree and collect all pages in document order.
  * Inheritable attributes (§7.7.3.4) are resolved from ancestor nodes onto each page.
  */
-export function collectPdfPages(doc: PdfDocument): CollectedPage[] {
+export function collectPdfPages(doc: PdfDocument, indexed = false): CollectedPage[] {
   const catalog = doc.getCatalog()
   const pagesRef = catalog.get('Pages')
   if (!(pagesRef instanceof PdfRef)) {
@@ -54,7 +54,7 @@ export function collectPdfPages(doc: PdfDocument): CollectedPage[] {
   }
   const pages: CollectedPage[] = []
   const visited = new Set<number>()
-  collectPagesFromNode(doc, pagesRef, null, null, null, null, null, pages, visited)
+  collectPagesFromNode(doc, pagesRef, null, null, null, null, null, pages, visited, indexed)
   return pages
 }
 
@@ -77,7 +77,7 @@ export function mergePdfFiles(pdfs: Uint8Array[], options: PdfMergeOptions = {})
 
   for (let i = 0; i < pdfs.length; i++) {
     const password = options.passwords?.[i] ?? options.password
-    const doc = parsePdf(pdfs[i]!, password === undefined ? {} : { password })
+    const doc = parsePdf(pdfs[i]!, { validationMode: 'structural', password })
     const pages = collectPdfPages(doc)
     if (pages.length === 0) {
       throw new Error(`PDF merge error: input PDF #${i + 1} has no pages`)
@@ -120,6 +120,18 @@ export function mergePdfFiles(pdfs: Uint8Array[], options: PdfMergeOptions = {})
 
 // ─── Pages tree traversal ───
 
+class IndexedPage implements CollectedPage {
+  constructor(
+    private readonly doc: PdfDocument, readonly ref: PdfRef,
+    readonly resources: PdfValue, readonly mediaBox: PdfValue,
+    readonly cropBox: PdfValue, readonly rotate: PdfValue,
+  ) {}
+
+  get dict(): PdfDict {
+    return this.doc.resolve(this.ref) as PdfDict
+  }
+}
+
 function collectPagesFromNode(
   doc: PdfDocument,
   nodeRef: PdfRef,
@@ -130,13 +142,14 @@ function collectPagesFromNode(
   rotate: PdfValue,
   out: CollectedPage[],
   visited: Set<number>,
+  indexed: boolean,
 ): number {
   if (visited.has(nodeRef.num)) {
     throw new Error('PDF import error: circular reference in Pages tree')
   }
   visited.add(nodeRef.num)
 
-  const node = doc.getObject(nodeRef.num)
+  const node = doc.resolve(nodeRef)
   if (!(node instanceof Map)) {
     throw new Error(`PDF import error: Pages tree node ${nodeRef.num} is not a dictionary`)
   }
@@ -175,7 +188,7 @@ function collectPagesFromNode(
       if (!(kid instanceof PdfRef)) {
         throw new Error(`PDF import error: /Kids entry of Pages node ${nodeRef.num} must be an indirect reference`)
       }
-      descendantCount += collectPagesFromNode(doc, kid, nodeRef, resources, mediaBox, cropBox, rotate, out, visited)
+      descendantCount += collectPagesFromNode(doc, kid, nodeRef, resources, mediaBox, cropBox, rotate, out, visited, indexed)
     }
     const declaredCount = doc.resolve(node.get('Count') ?? null)
     if (typeof declaredCount !== 'number' || !Number.isInteger(declaredCount) || declaredCount < 0) {
@@ -200,6 +213,10 @@ function collectPagesFromNode(
     throw new Error(`PDF import error: page ${nodeRef.num} has no valid /Resources (own or inherited)`)
   }
 
+  if (indexed) {
+    out.push(new IndexedPage(doc, nodeRef, resources, mediaBox, cropBox, rotate))
+    return 1
+  }
   out.push({
     ref: nodeRef,
     dict: node,

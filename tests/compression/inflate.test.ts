@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { gzipInflate, inflate, zlibInflate } from '../../src/compression/inflate.js'
+import { gzipInflate, inflate, inflateImageChunks, zlibInflate } from '../../src/compression/inflate.js'
 import { deflateRawSync, deflateSync, gzipSync } from 'node:zlib'
 
 function crc32(data: Uint8Array): number {
@@ -160,4 +160,35 @@ it('preserves the checksum and overlapping runs across reduction boundaries', ()
       expect(zlibInflate(deflateSync(input, { level }))).toEqual(input)
     }
   }
+})
+
+describe('zlib member boundaries', () => {
+  const bytes = Uint8Array.of(0, 3, 5, 7, 11, 13)
+  it.each([0, 1, 6, 9])('checks the first trailer after DEFLATE at level %i', level => {
+    const member = deflateSync(bytes, { level })
+    const padded = Buffer.concat([member, Buffer.from([13, 10]), member.subarray(-4)])
+    expect(zlibInflate(padded)).toEqual(bytes)
+    padded[member.length - 4]! ^= 1
+    expect(() => zlibInflate(padded)).toThrow(/Adler-32/)
+  })
+
+  it.each([0, 1, 2, 3])('rejects %i remaining checksum bytes in strict mode', count => {
+    expect(() => zlibInflate(deflateSync(bytes).subarray(0, count - 4))).toThrow(/Adler-32/)
+  })
+
+  it('does not fill a short stored block or stop after a non-final block', () => {
+    expect(() => inflate(Uint8Array.of(1, 2, 0, 253, 255, 42))).toThrow(/unexpected end/)
+    expect(() => inflate(Uint8Array.of(0, 1, 0, 254, 255, 42))).toThrow(/unexpected end/)
+  })
+})
+
+it.each([0, 1, 9])('retains DEFLATE history and Adler-32 while streaming level %i', level => {
+  const samples = Buffer.alloc(900123)
+  for (let i = 0; i < samples.length; i++) samples[i] = ((i % 29137) * 171 + i % 5) & 255
+  const data = deflateSync(samples, { level })
+  const chunks: Buffer[] = []
+  inflateImageChunks(data, samples.length, bytes => chunks.push(Buffer.from(bytes)))
+  expect(chunks.length).toBeGreaterThan(4)
+  expect(Buffer.concat(chunks).equals(samples)).toBe(true)
+  expect(() => inflateImageChunks(data.subarray(0, -7), samples.length, () => {})).toThrow()
 })

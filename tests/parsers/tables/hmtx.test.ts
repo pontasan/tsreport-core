@@ -57,6 +57,18 @@ describe('hmtx table parser', () => {
     )
   })
 
+  it('accepts only complete repetitions of the final bearing in embedded subsets', () => {
+    const metrics = [{ advanceWidth: 500, leftSideBearing: 8 }]
+    const repeated = buildHmtxTable(metrics, [-2, -2, -2])
+    expect(() => parseHmtx(new BinaryReader(repeated), 1, 2)).toThrow(/length/)
+    const parsed = parseHmtx(new BinaryReader(repeated), 1, 2, true)
+    expect([...parsed.leftSideBearings]).toEqual([8, -2])
+    expect([...parsed.advanceWidths]).toEqual([500, 500])
+    expect(() => parseHmtx(new BinaryReader(buildHmtxTable(metrics, [])), 1, 2, true)).toThrow(/length/)
+    expect(() => parseHmtx(new BinaryReader(buildHmtxTable(metrics, [-2], 1)), 1, 2, true)).toThrow(/length/)
+    expect(() => parseHmtx(new BinaryReader(buildHmtxTable(metrics, [-2, -2, 1])), 1, 2, true)).toThrow(/inconsistent/)
+  })
+
   it('should reject truncated and overlong tables', () => {
     expect(() => parseHmtx(new BinaryReader(buildHmtxTable(
       [{ advanceWidth: 500, leftSideBearing: 10 }],

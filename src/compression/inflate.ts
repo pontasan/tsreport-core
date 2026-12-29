@@ -108,6 +108,7 @@ class BitReader {
     this.alignToByte()
     // Consume the bytes remaining in the bit buffer first
     const bytePos = this.pos - (this.bitCount >> 3)
+    if (bytePos + count > this.data.length) throw new Error('Inflate: unexpected end of data')
     this.pos = bytePos
     this.bitBuf = 0
     this.bitCount = 0
@@ -162,6 +163,12 @@ function buildHuffmanTable(lengths: Uint8Array, count: number): HuffmanTable {
     }
   }
 
+  let remaining = 1
+  for (let len = 1; len <= 15; len++) {
+    remaining = 2 * remaining - counts[len]!
+    if (remaining < 0) throw new Error('Inflate: oversubscribed Huffman tree')
+  }
+
   // Sort symbols (by length, then by symbol value within the same length)
   const offsets = new Uint16Array(16)
   for (let len = 1; len < 16; len++) {
@@ -196,6 +203,7 @@ function decodeDynamicTables(bits: BitReader): { litLen: HuffmanTable; dist: Huf
   const hlit = bits.readBits(5) + 257
   const hdist = bits.readBits(5) + 1
   const hclen = bits.readBits(4) + 4
+  if (hlit > 286) throw new Error('Inflate: invalid literal/length code count')
 
   // Read the code lengths for the code length table
   const codeLenLengths = new Uint8Array(19)
@@ -217,23 +225,25 @@ function decodeDynamicTables(bits: BitReader): { litLen: HuffmanTable; dist: Huf
     } else if (sym === 16) {
       // Repeat the previous value 3-6 times
       const repeat = bits.readBits(2) + 3
-      const prev = i > 0 ? allLengths[i - 1]! : 0
-      for (let j = 0; j < repeat && i < totalCodes; j++) {
+      if (i === 0 || i + repeat > totalCodes) throw new Error('Inflate: invalid code length repeat')
+      const prev = allLengths[i - 1]!
+      for (let j = 0; j < repeat; j++) {
         allLengths[i++] = prev
       }
     } else if (sym === 17) {
       // Repeat 0 for 3-10 times
       const repeat = bits.readBits(3) + 3
       i += repeat
-      if (i > totalCodes) i = totalCodes
+      if (i > totalCodes) throw new Error('Inflate: invalid code length repeat')
     } else if (sym === 18) {
       // Repeat 0 for 11-138 times
       const repeat = bits.readBits(7) + 11
       i += repeat
-      if (i > totalCodes) i = totalCodes
+      if (i > totalCodes) throw new Error('Inflate: invalid code length repeat')
     }
   }
 
+  if (!allLengths[256]) throw new Error('Inflate: missing end-of-block code')
   const litLenLengths = allLengths.subarray(0, hlit)
   const distLengths = allLengths.subarray(hlit, hlit + hdist)
 
@@ -249,23 +259,38 @@ const fixedDistanceTable = buildHuffmanTable(FIXED_DIST_LENGTHS, 32)
 /** Object wrapping the output buffer (for reference sharing) */
 interface OutputBuffer {
   buf: Uint8Array
-  /** Output length decoded up to the current symbol, for partial recovery of a
-   *  truncated final block. */
-  decodedPos: number
+  sink?: InflateSink
 }
 
-const TRUNCATED_MSG = 'Inflate: unexpected end of data'
+interface InflateSink {
+  write: (chunk: Uint8Array) => void
+  start: number
+  total: number
+  checksum: number
+  window: number
+}
 
-/**
- * Ensure the output buffer has enough capacity
- */
-function ensureCapacity(out: OutputBuffer, needed: number): void {
-  if (needed <= out.buf.length) return
+// Keep the complete LZ history across chunks, including overlapping copies.
+// A stored block needs at most 65535 free bytes after compaction.
+function reserve(out: OutputBuffer, pos: number, length: number): number {
+  const needed = pos + length
+  if (needed <= out.buf.length) return pos
+  const sink = out.sink
+  if (sink) {
+    const bytes = out.buf.subarray(sink.start, pos)
+    sink.checksum = adler32(bytes, sink.checksum)
+    sink.total += bytes.length
+    sink.write(bytes)
+    out.buf.copyWithin(0, pos - sink.window, pos)
+    sink.start = sink.window
+    return sink.window
+  }
   let newSize = out.buf.length
   while (newSize < needed) newSize *= 2
   const newBuf = new Uint8Array(newSize)
   newBuf.set(out.buf)
   out.buf = newBuf
+  return pos
 }
 
 /**
@@ -280,14 +305,11 @@ function decodeBlock(
   windowSize: number,
 ): number {
   for (;;) {
-    // Record the output length reached before this (possibly truncated) symbol,
-    // so a cut mid-symbol can still return everything decoded so far.
-    out.decodedPos = outPos
     const sym = bits.decodeSymbol(litLenTable)
 
     if (sym < 256) {
       // Literal byte
-      ensureCapacity(out, outPos + 1)
+      outPos = reserve(out, outPos, 1)
       out.buf[outPos++] = sym
     } else if (sym === 256) {
       // End of block
@@ -295,12 +317,14 @@ function decodeBlock(
     } else {
       // Length + distance pair (LZ77)
       const lenIdx = sym - 257
+      if (lenIdx >= LENGTH_BASE.length) throw new Error('Inflate: reserved length code')
       let length = LENGTH_BASE[lenIdx]!
       if (LENGTH_EXTRA_BITS[lenIdx]!) {
         length += bits.readBits(LENGTH_EXTRA_BITS[lenIdx]!)
       }
 
       const distSym = bits.decodeSymbol(distTable)
+      if (distSym >= DIST_BASE.length) throw new Error('Inflate: reserved distance code')
       let distance = DIST_BASE[distSym]!
       if (DIST_EXTRA_BITS[distSym]!) {
         distance += bits.readBits(DIST_EXTRA_BITS[distSym]!)
@@ -310,11 +334,11 @@ function decodeBlock(
       // Copy the back-reference (accounting for overlap). A distance pointing
       // before the start of the output is an invalid deflate stream; reject it
       // rather than reading out of bounds and emitting zero bytes.
-      let srcPos = outPos - distance
-      if (srcPos < 0) {
+      if (outPos < distance) {
         throw new Error('Inflate: back-reference distance exceeds output')
       }
-      ensureCapacity(out, outPos + length)
+      outPos = reserve(out, outPos, length)
+      let srcPos = outPos - distance
       if (distance === 1 && length >= 32) {
         out.buf.fill(out.buf[srcPos]!, outPos, outPos + length)
         outPos += length
@@ -335,10 +359,10 @@ export function inflate(data: Uint8Array, outputSize?: number, dictionary?: Uint
   return inflateDetailed(data, outputSize, dictionary, windowSize).data
 }
 
-function inflateDetailed(data: Uint8Array, outputSize?: number, dictionary?: Uint8Array, windowSize = 32768): { data: Uint8Array, bytesConsumed: number } {
+function inflateDetailed(data: Uint8Array, outputSize?: number, dictionary?: Uint8Array, windowSize = 32768, sink?: InflateSink): { data: Uint8Array, bytesConsumed: number } {
   const bits = new BitReader(data, 0)
 
-  // Output buffer (grows dynamically via ensureCapacity as bytes are produced).
+  // Output buffer (grows dynamically for whole-buffer callers).
   // outputSize is only a pre-allocation hint: an untrusted caller (e.g. a WOFF
   // table's declared origLength) could claim gigabytes to force a huge up-front
   // allocation, so cap the initial buffer to a small multiple of the actual
@@ -351,14 +375,13 @@ function inflateDetailed(data: Uint8Array, outputSize?: number, dictionary?: Uin
     ? Math.min(outputSize, data.length * 8 + 1024)
     : data.length * 4
   const initialSize = Math.max(1, dictionaryBytes.length + initialSizeWithoutDictionary)
-  const out: OutputBuffer = { buf: new Uint8Array(initialSize), decodedPos: dictionaryBytes.length }
+  const out: OutputBuffer = sink ? { buf: new Uint8Array(windowSize + 131072), sink } : { buf: new Uint8Array(initialSize) }
   out.buf.set(dictionaryBytes)
   const outputStart = dictionaryBytes.length
   let outPos = outputStart
 
   let bfinal: number
   do {
-    out.decodedPos = outPos
     bfinal = bits.readBits(1)
     const btype = bits.readBits(2)
 
@@ -369,7 +392,7 @@ function inflateDetailed(data: Uint8Array, outputSize?: number, dictionary?: Uin
         if ((len ^ 0xFFFF) !== nlen) {
           throw new Error('Inflate: invalid stored block length')
         }
-        ensureCapacity(out, outPos + len)
+        outPos = reserve(out, outPos, len)
         bits.copyBytes(out.buf, outPos, len)
         outPos += len
     } else if (btype === 1) {
@@ -385,7 +408,7 @@ function inflateDetailed(data: Uint8Array, outputSize?: number, dictionary?: Uin
   } while (!bfinal)
 
   bits.alignToByte()
-  return { data: out.buf.subarray(outputStart, outPos), bytesConsumed: bits.bytePosition }
+  return { data: out.buf.subarray(sink ? sink.start : outputStart, outPos), bytesConsumed: bits.bytePosition }
 }
 
 /**
@@ -393,7 +416,23 @@ function inflateDetailed(data: Uint8Array, outputSize?: number, dictionary?: Uin
  * Validates the RFC 1950 header and Adler-32 checksum.
  */
 export function zlibInflate(data: Uint8Array, dictionary?: Uint8Array): Uint8Array {
-  if (data.length < 6) {
+  return decodeZlibMember(data, dictionary)
+}
+
+/** Only unpredicted image samples have an independently known inflated length. */
+export function inflateImageSamples(data: Uint8Array, sampleBytes: number): Uint8Array {
+  return decodeZlibMember(data, undefined, sampleBytes)
+}
+
+// Consumers must process each borrowed chunk synchronously and publish the
+// result only after the final block and the checksum have both been checked.
+export function inflateImageChunks(data: Uint8Array, sampleBytes: number | undefined, write: (chunk: Uint8Array) => void): void {
+  const sink: InflateSink = { write, start: 0, total: 0, checksum: 1, window: 0 }
+  write(decodeZlibMember(data, undefined, sampleBytes, sink))
+}
+
+function decodeZlibMember(data: Uint8Array, dictionary?: Uint8Array, sampleBytes?: number, sink?: InflateSink): Uint8Array {
+  if (data.length < (sampleBytes === undefined ? 6 : 2)) {
     throw new Error('Inflate: data too short for zlib format')
   }
   const cmf = data[0]!
@@ -421,11 +460,19 @@ export function zlibInflate(data: Uint8Array, dictionary?: Uint8Array): Uint8Arr
     compressedOffset = 6
   }
 
-  const output = inflate(data.subarray(compressedOffset, data.length - 4), undefined, hasDictionary ? dictionary : undefined, 1 << ((cmf >>> 4) + 8))
-  const expected = ((data[data.length - 4]! << 24) | (data[data.length - 3]! << 16)
-    | (data[data.length - 2]! << 8) | data[data.length - 1]!) >>> 0
-  const actual = adler32(output)
-  if (actual !== expected) throw new Error('Inflate: invalid Adler-32 checksum')
+  // RFC 1950 section 2.2: bytes following ADLER32 are outside this member.
+  const windowSize = 1 << ((cmf >>> 4) + 8)
+  if (sink) sink.window = windowSize
+  const { data: output, bytesConsumed } = inflateDetailed(
+    data.subarray(compressedOffset), undefined, hasDictionary ? dictionary : undefined, windowSize, sink,
+  )
+  const trailer = compressedOffset + bytesConsumed
+  const available = Math.min(4, data.length - trailer)
+  if (available < 4 && output.length + (sink?.total ?? 0) !== sampleBytes) throw new Error('Inflate: incomplete Adler-32 checksum')
+  const actual = adler32(output, sink?.checksum)
+  for (let i = 0; i < available; i++) {
+    if (data[trailer + i] !== ((actual >>> (24 - 8 * i)) & 255)) throw new Error('Inflate: invalid Adler-32 checksum')
+  }
   return output
 }
 

@@ -222,9 +222,10 @@ export { deflate, zlibDeflate } from './compression/deflate.js'
 export { inflate, zlibInflate, gzipInflate } from './compression/inflate.js'
 
 // PDF parser / merge
+export type { PdfByteSource } from './pdf/pdf-input.js'
 export {
   parsePdf, parsePdfObject, PdfDocument, PdfName, PdfString, PdfRef, PdfStream,
-  type PdfDict, type PdfValue,
+  type PdfDict, type PdfValue, type PdfParseOptions,
 } from './pdf/pdf-parser.js'
 export { mergePdfFiles, collectPdfPages, type CollectedPage } from './pdf/pdf-import.js'
 export {

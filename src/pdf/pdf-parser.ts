@@ -1,3 +1,4 @@
+import { byteAt, PdfCache, PdfInput, type PdfBytes } from './pdf-input.js'
 /**
  * PDF parser (ISO 32000-1 compliant)
  *
@@ -15,7 +16,7 @@
  * - Standard Security Handler encrypted PDFs when the correct password is supplied
  */
 
-import { zlibInflate } from '../compression/inflate.js'
+import { inflateImageChunks, inflateImageSamples, zlibInflate } from '../compression/inflate.js'
 import { decodeCcittFaxData } from '../compression/ccitt.js'
 import {
   createDecryptionContext,
@@ -107,22 +108,22 @@ export function isWhitespace(b: number): boolean {
   return b === 0x20 || b === 0x0A || b === 0x0D || b === 0x09 || b === 0x0C || b === 0x00
 }
 
-function pdfEolLengthAt(data: Uint8Array, offset: number): number {
-  if (data[offset] === 0x0D) return data[offset + 1] === 0x0A ? 2 : 1
-  return data[offset] === 0x0A ? 1 : 0
+function pdfEolLengthAt(data: PdfBytes, offset: number): number {
+  if (byteAt(data, offset) === 0x0D) return byteAt(data, offset + 1) === 0x0A ? 2 : 1
+  return byteAt(data, offset) === 0x0A ? 1 : 0
 }
 
-function pdfEolImmediatelyBefore(data: Uint8Array, offset: number): boolean {
-  return offset > 0 && (data[offset - 1] === 0x0A || data[offset - 1] === 0x0D)
+function pdfEolImmediatelyBefore(data: PdfBytes, offset: number): boolean {
+  return offset > 0 && (byteAt(data, offset - 1) === 0x0A || byteAt(data, offset - 1) === 0x0D)
 }
 
-function pdfSingleWhitespaceBetween(data: Uint8Array, start: number, end: number): boolean {
-  return end === start + 1 && isWhitespace(data[start]!)
+function pdfSingleWhitespaceBetween(data: PdfBytes, start: number, end: number): boolean {
+  return end === start + 1 && isWhitespace(byteAt(data, start)!)
 }
 
-function pdfKeywordAt(data: Uint8Array, offset: number, keyword: string): boolean {
+function pdfKeywordAt(data: PdfBytes, offset: number, keyword: string): boolean {
   for (let index = 0; index < keyword.length; index++) {
-    if (data[offset + index] !== keyword.charCodeAt(index)) return false
+    if (byteAt(data, offset + index) !== keyword.charCodeAt(index)) return false
   }
   return true
 }
@@ -146,13 +147,13 @@ function hexDigit(b: number): number {
 const ENDSTREAM_BYTES = [0x65, 0x6e, 0x64, 0x73, 0x74, 0x72, 0x65, 0x61, 0x6d] // "endstream"
 
 /** Whether `keyword` appears at `pos` after optional PDF whitespace, as a full token. */
-export function streamKeywordFollows(data: Uint8Array, pos: number, keyword: string): boolean {
+export function streamKeywordFollows(data: PdfBytes, pos: number, keyword: string): boolean {
   let i = pos
-  while (i < data.length && isWhitespace(data[i]!)) i++
+  while (i < data.length && isWhitespace(byteAt(data, i)!)) i++
   for (let k = 0; k < keyword.length; k++) {
-    if (data[i + k] !== keyword.charCodeAt(k)) return false
+    if (byteAt(data, i + k) !== keyword.charCodeAt(k)) return false
   }
-  const after = data[i + keyword.length]
+  const after = byteAt(data, i + keyword.length)
   return after === undefined || !isRegular(after)
 }
 
@@ -161,24 +162,24 @@ export function streamKeywordFollows(data: Uint8Array, pos: number, keyword: str
  * "endstream" keyword from `start` and return the data end just before the
  * single EOL that precedes it. Returns -1 if no "endstream" is found.
  */
-function findEndstream(data: Uint8Array, start: number): number {
+function findEndstream(data: PdfBytes, start: number): number {
   const last = data.length - ENDSTREAM_BYTES.length
   for (let i = start; i <= last; i++) {
     let match = true
     for (let k = 0; k < ENDSTREAM_BYTES.length; k++) {
-      if (data[i + k] !== ENDSTREAM_BYTES[k]) { match = false; break }
+      if (byteAt(data, i + k) !== ENDSTREAM_BYTES[k]) { match = false; break }
     }
     if (!match) continue
     let end = i
-    if (end > start && data[end - 1] === 0x0A) end--
-    if (end > start && data[end - 1] === 0x0D) end--
+    if (end > start && byteAt(data, end - 1) === 0x0A) end--
+    if (end > start && byteAt(data, end - 1) === 0x0D) end--
     return end
   }
   return -1
 }
 
 export class Lexer {
-  readonly data: Uint8Array
+  readonly data: PdfBytes
   pos: number
 
   // Contents of the most recent token
@@ -190,7 +191,7 @@ export class Lexer {
   stringIsHex = false
   stringHexDigitCount = 0
 
-  constructor(data: Uint8Array, pos: number) {
+  constructor(data: PdfBytes, pos: number) {
     this.data = data
     this.pos = pos
   }
@@ -198,12 +199,12 @@ export class Lexer {
   skipWhitespace(): void {
     const data = this.data
     while (this.pos < data.length) {
-      const b = data[this.pos]!
+      const b = byteAt(data, this.pos)!
       if (isWhitespace(b)) {
         this.pos++
       } else if (b === 0x25) { // % comment
         this.pos++
-        while (this.pos < data.length && data[this.pos] !== 0x0A && data[this.pos] !== 0x0D) {
+        while (this.pos < data.length && byteAt(data, this.pos) !== 0x0A && byteAt(data, this.pos) !== 0x0D) {
           this.pos++
         }
       } else {
@@ -222,7 +223,7 @@ export class Lexer {
       this.type = TokType.EOF
       return this.type
     }
-    const b = data[this.pos]!
+    const b = byteAt(data, this.pos)!
 
     if (b === 0x2F) { // '/'
       this.pos++
@@ -237,7 +238,7 @@ export class Lexer {
       return this.type
     }
     if (b === 0x3C) { // '<'
-      if (data[this.pos + 1] === 0x3C) {
+      if (byteAt(data, this.pos + 1) === 0x3C) {
         this.pos += 2
         this.type = TokType.DictOpen
         return this.type
@@ -248,7 +249,7 @@ export class Lexer {
       return this.type
     }
     if (b === 0x3E) { // '>'
-      if (data[this.pos + 1] !== 0x3E) {
+      if (byteAt(data, this.pos + 1) !== 0x3E) {
         throw new Error(`PDF parse error: unexpected '>' at offset ${this.pos}`)
       }
       this.pos += 2
@@ -281,11 +282,11 @@ export class Lexer {
     const data = this.data
     let name = ''
     while (this.pos < data.length) {
-      const b = data[this.pos]!
+      const b = byteAt(data, this.pos)!
       if (!isRegular(b)) break
       if (b === 0x23) { // '#' escape
-        const h1 = hexDigit(data[this.pos + 1] ?? -1)
-        const h2 = hexDigit(data[this.pos + 2] ?? -1)
+        const h1 = hexDigit(byteAt(data, this.pos + 1) ?? -1)
+        const h2 = hexDigit(byteAt(data, this.pos + 2) ?? -1)
         if (h1 < 0 || h2 < 0) {
           throw new Error(`PDF parse error: invalid name escape at offset ${this.pos}`)
         }
@@ -306,9 +307,9 @@ export class Lexer {
     const out: number[] = []
     let depth = 1
     while (this.pos < data.length) {
-      const b = data[this.pos]!
+      const b = byteAt(data, this.pos)!
       if (b === 0x5C) { // '\'
-        const e = data[this.pos + 1]
+        const e = byteAt(data, this.pos + 1)
         this.pos += 2
         switch (e) {
           case 0x6E: out.push(0x0A); break // \n
@@ -320,7 +321,7 @@ export class Lexer {
           case 0x29: out.push(0x29); break // \)
           case 0x5C: out.push(0x5C); break // \\
           case 0x0D: // Line continuation (CRLF or CR)
-            if (data[this.pos] === 0x0A) this.pos++
+            if (byteAt(data, this.pos) === 0x0A) this.pos++
             break
           case 0x0A: // Line continuation (LF)
             break
@@ -329,7 +330,7 @@ export class Lexer {
             if (e !== undefined && e >= 0x30 && e <= 0x37) {
               let v = e - 0x30
               for (let i = 0; i < 2; i++) {
-                const d = data[this.pos]
+                const d = byteAt(data, this.pos)
                 if (d !== undefined && d >= 0x30 && d <= 0x37) {
                   v = v * 8 + (d - 0x30)
                   this.pos++
@@ -361,7 +362,7 @@ export class Lexer {
       } else if (b === 0x0D) {
         out.push(0x0A)
         this.pos++
-        if (data[this.pos] === 0x0A) this.pos++
+        if (byteAt(data, this.pos) === 0x0A) this.pos++
       } else if (b === 0x0A) {
         out.push(0x0A)
         this.pos++
@@ -379,7 +380,7 @@ export class Lexer {
     let hi = -1
     let digitCount = 0
     while (this.pos < data.length) {
-      const b = data[this.pos]!
+      const b = byteAt(data, this.pos)!
       if (b === 0x3E) { // '>'
         this.pos++
         if (hi >= 0) out.push(hi * 16) // An odd digit count is padded with a low-order 0 (§7.3.4.3)
@@ -410,9 +411,9 @@ export class Lexer {
     const start = this.pos
     let digitCount = 0
     let dotCount = 0
-    if (data[this.pos] === 0x2B || data[this.pos] === 0x2D) this.pos++
+    if (byteAt(data, this.pos) === 0x2B || byteAt(data, this.pos) === 0x2D) this.pos++
     while (this.pos < data.length) {
-      const b = data[this.pos]!
+      const b = byteAt(data, this.pos)!
       if (b >= 0x30 && b <= 0x39) {
         digitCount++
         this.pos++
@@ -426,7 +427,7 @@ export class Lexer {
     }
     let s = ''
     for (let i = start; i < this.pos; i++) {
-      s += String.fromCharCode(data[i]!)
+      s += String.fromCharCode(byteAt(data, i)!)
     }
     this.num = Number(s)
     if (digitCount === 0 || !Number.isFinite(this.num)) {
@@ -441,8 +442,8 @@ export class Lexer {
   private readKeyword(): void {
     const data = this.data
     let s = ''
-    while (this.pos < data.length && isRegular(data[this.pos]!)) {
-      s += String.fromCharCode(data[this.pos]!)
+    while (this.pos < data.length && isRegular(byteAt(data, this.pos)!)) {
+      s += String.fromCharCode(byteAt(data, this.pos)!)
       this.pos++
     }
     this.text = s
@@ -465,6 +466,80 @@ interface XrefEntry {
 
 // ─── PDF document ───
 
+// Start sparse. Only dense groups pay for the typed columns. Float64 preserves
+// large file positions and unvalidated field values without integer truncation.
+const XREF_GROUP = 256
+class XrefColumns {
+  readonly kind = new Uint8Array(XREF_GROUP)
+  private readonly first = new Float64Array(XREF_GROUP)
+  private readonly second = new Float64Array(XREF_GROUP)
+
+  set(index: number, entry: XrefEntry): void {
+    this.kind[index] = entry.type + 1
+    this.first[index] = entry.field1
+    this.second[index] = entry.field2
+  }
+
+  get(index: number): XrefEntry | undefined {
+    const kind = this.kind[index]!
+    return kind ? { type: kind - 1, field1: this.first[index]!, field2: this.second[index]! } : undefined
+  }
+}
+
+class XrefIndex {
+  private readonly groups = new Map<number, Map<number, XrefEntry> | XrefColumns>()
+
+  get(num: number): XrefEntry | undefined {
+    return this.groups.get(Math.floor(num / XREF_GROUP))?.get(num % XREF_GROUP)
+  }
+
+  has(num: number): boolean {
+    return this.get(num) !== undefined
+  }
+
+  set(num: number, value: XrefEntry): void {
+    const group = Math.floor(num / XREF_GROUP)
+    let entries = this.groups.get(group)
+    if (!entries) {
+      entries = new Map()
+      this.groups.set(group, entries)
+    }
+    entries.set(num % XREF_GROUP, value)
+    if (entries instanceof Map && entries.size === 64) {
+      const columns = new XrefColumns()
+      for (const [index, entry] of entries) columns.set(index, entry)
+      this.groups.set(group, columns)
+    }
+  }
+
+  *[Symbol.iterator](): Generator<[number, XrefEntry]> {
+    for (const [group, entries] of this.groups) {
+      const base = group * XREF_GROUP
+      if (entries instanceof Map) {
+        for (const [index, entry] of entries) yield [base + index, entry]
+      } else {
+        for (let index = 0; index < XREF_GROUP; index++) {
+          if (entries.kind[index]) yield [base + index, entries.get(index)!]
+        }
+      }
+    }
+  }
+}
+
+// Include container overhead and full backing stores in the eviction budget.
+function retainedValueBytes(value: PdfValue): number {
+  if (value instanceof PdfStream) return 64 + value.raw.buffer.byteLength + retainedValueBytes(value.dict)
+  if (value instanceof PdfString) return 64 + value.bytes.buffer.byteLength
+  if (value instanceof PdfName) return 64 + value.name.length * 2
+  let size = 64
+  if (value instanceof Map) {
+    for (const [key, child] of value) size += 64 + key.length * 2 + retainedValueBytes(child)
+  } else if (Array.isArray(value)) {
+    for (const child of value) size += retainedValueBytes(child)
+  }
+  return size
+}
+
 interface ObjStmContent {
   ids: number[]
   offsets: number[]
@@ -473,6 +548,12 @@ interface ObjStmContent {
 }
 
 export interface PdfParseOptions {
+  /**
+   * Strict by default. Structural reads retain the free list head's generation
+   * and enable bounded image and embedded font handling during page import.
+   * Generic stream decoding always requires complete checksums and predictor rows.
+   */
+  validationMode?: 'strict' | 'structural'
   password?: string
   /**
    * Recipient credential for public-key-encrypted PDFs (/Filter
@@ -484,13 +565,18 @@ export interface PdfParseOptions {
   externalFileResolver?: (fileSpecification: PdfValue) => Uint8Array
 }
 
+export const decodeImageSamples = Symbol('decodeImageSamples')
+export const readImageSamples = Symbol('readImageSamples')
+
+export const parseInput = Symbol('parseInput')
+
 export class PdfDocument {
-  private readonly data: Uint8Array
+  private readonly data: PdfBytes
   /** In-file offset of the "%PDF-" header (correction base when leading garbage is present) */
   private readonly base: number
-  private readonly xref = new Map<number, XrefEntry>()
-  private readonly objectCache = new Map<number, PdfValue>()
-  private readonly objStmCache = new Map<number, ObjStmContent>()
+  private readonly xref = new XrefIndex()
+  private readonly objectCache: PdfCache<PdfValue>
+  private readonly objStmCache: PdfCache<ObjStmContent>
   private readonly resolvingObjects = new Set<number>()
   private readonly pdfaLexicalViolations: string[] = []
   private readonly pdfa1LexicalViolations: string[] = []
@@ -505,13 +591,16 @@ export class PdfDocument {
   readonly trailer: PdfDict
 
   private constructor(
-    data: Uint8Array,
+    data: PdfBytes,
     base: number,
     headerVersion: string,
     trailer: PdfDict,
+    readonly structural: boolean,
     externalFileResolver?: (fileSpecification: PdfValue) => Uint8Array,
   ) {
     this.data = data
+    this.objectCache = new PdfCache(data instanceof PdfInput ? 16 * 1024 * 1024 : Infinity)
+    this.objStmCache = new PdfCache(data instanceof PdfInput ? 8 * 1024 * 1024 : Infinity)
     this.base = base
     this.headerVersion = headerVersion
     this.trailer = trailer
@@ -520,10 +609,14 @@ export class PdfDocument {
 
   /** Parse a PDF binary */
   static parse(bytes: Uint8Array, options: PdfParseOptions = {}): PdfDocument {
+    return PdfDocument[parseInput](bytes, options)
+  }
+
+  static [parseInput](bytes: PdfBytes, options: PdfParseOptions): PdfDocument {
     const header = readPdfHeader(bytes)
 
     const startxref = readStartXref(bytes)
-    const doc = new PdfDocument(bytes, header.base, header.version, new Map(), options.externalFileResolver)
+    const doc = new PdfDocument(bytes, header.base, header.version, new Map(), options.validationMode === 'structural', options.externalFileResolver)
     const trailer = doc.loadXrefChain(startxref)
     // trailer is readonly, so transfer the Map contents into it
     for (const [k, v] of trailer) {
@@ -547,12 +640,12 @@ export class PdfDocument {
   getObject(num: number, generation?: number): PdfValue {
     const entry = this.xref.get(num)
     if (!entry || entry.type === XrefType.Free) {
-      this.objectCache.set(num, null)
       return null
     }
     const actualGeneration = entry.type === XrefType.Normal ? entry.field2 : 0
     if (generation !== undefined && generation !== actualGeneration) return null
-    if (this.objectCache.has(num)) return this.objectCache.get(num)!
+    const cached = this.objectCache.get(num)
+    if (cached !== undefined) return cached
     if (this.resolvingObjects.has(num)) throw new Error(`PDF parse error: circular indirect object resolution at ${num} ${actualGeneration} R`)
 
     this.resolvingObjects.add(num)
@@ -563,7 +656,7 @@ export class PdfDocument {
       } else {
         value = this.parseCompressedObject(entry.field1, entry.field2, num)
       }
-      this.objectCache.set(num, value)
+      this.objectCache.set(num, value, this.data instanceof PdfInput ? retainedValueBytes(value) : 0)
       return value
     } finally {
       this.resolvingObjects.delete(num)
@@ -612,7 +705,7 @@ export class PdfDocument {
 
   /** Whether the active cross-reference map addresses any compressed object. */
   hasObjectStreams(): boolean {
-    for (const entry of this.xref.values()) {
+    for (const [, entry] of this.xref) {
       if (entry.type === XrefType.Compressed) return true
     }
     return false
@@ -640,6 +733,26 @@ export class PdfDocument {
 
   /** Apply the stream's filters and return the decoded data */
   decodeStream(stream: PdfStream): Uint8Array {
+    return this.decodeFilters(stream)
+  }
+
+  /** The image dictionary determines the exact number of byte-aligned samples. */
+  [decodeImageSamples](stream: PdfStream, sampleBytes: number): Uint8Array {
+    const subtype = this.resolve(stream.dict.get('Subtype') ?? null)
+    const image = this.structural && subtype instanceof PdfName && subtype.name === 'Image'
+    return this.decodeFilters(stream, image ? sampleBytes : undefined)
+  }
+
+  [readImageSamples](stream: PdfStream, sampleBytes: number, write: (chunk: Uint8Array) => void): void {
+    const subtype = this.resolve(stream.dict.get('Subtype') ?? null)
+    const image = this.structural && subtype instanceof PdfName && subtype.name === 'Image'
+    const result = this.decodeFilters(stream, image ? sampleBytes : undefined, write)
+    if (result) write(result)
+  }
+
+  private decodeFilters(stream: PdfStream, sampleBytes?: number): Uint8Array
+  private decodeFilters(stream: PdfStream, sampleBytes: number | undefined, write: (chunk: Uint8Array) => void): Uint8Array | void
+  private decodeFilters(stream: PdfStream, sampleBytes?: number, write?: (chunk: Uint8Array) => void): Uint8Array | void {
     const externalFile = this.resolve(stream.dict.get('F') ?? null)
     let data = stream.raw
     let filterVal: PdfValue
@@ -702,8 +815,19 @@ export class PdfDocument {
       const name = filters[i]!.name
       const parms = parmsList[i] ?? null
       if (name === 'FlateDecode' || name === 'Fl') {
-        data = zlibInflate(data)
-        data = this.applyPredictor(data, parms)
+        const imageBytes = i === filters.length - 1 ? sampleBytes : undefined
+        if (write && i === filters.length - 1) {
+          const params = this.predictorParameters(parms)
+          if (!params) return inflateImageChunks(data, imageBytes, write)
+          const rows = new PredictorRows(params, write)
+          inflateImageChunks(data, undefined, chunk => rows.append(chunk))
+          return rows.finish(imageBytes)
+        }
+        const predictor = this.resolve(parms?.get('Predictor') ?? null)
+        data = imageBytes !== undefined && (predictor === null || predictor === 1)
+          ? inflateImageSamples(data, imageBytes)
+          : zlibInflate(data)
+        data = this.applyPredictor(data, parms, imageBytes)
       } else if (name === 'ASCIIHexDecode' || name === 'AHx') {
         data = decodeAsciiHex(data)
       } else if (name === 'ASCII85Decode' || name === 'A85') {
@@ -750,7 +874,7 @@ export class PdfDocument {
       if (tok === TokType.Keyword && lexer.text === 'xref') {
         const eolLength = pdfEolLengthAt(this.data, lexer.pos)
         if (eolLength === 0 || pdfEolLengthAt(this.data, lexer.pos + eolLength) !== 0) {
-          this.pdfaLexicalViolations.push(`xref keyword at offset ${lexer.tokenStart} is not followed by exactly one EOL marker`)
+          if (!(this.data instanceof PdfInput)) this.pdfaLexicalViolations.push(`xref keyword at offset ${lexer.tokenStart} is not followed by exactly one EOL marker`)
         }
         sectionDict = this.loadClassicXrefSection(lexer)
       } else {
@@ -774,15 +898,18 @@ export class PdfDocument {
     if (!firstTrailer) {
       throw new Error('PDF parse error: no xref section found')
     }
-    const size = requireInt(firstTrailer.get('Size') ?? null, '/Size')
-    this.validateXrefEntries(size)
+    this.validateXrefEntries(requireInt(firstTrailer.get('Size') ?? null, '/Size'))
     return firstTrailer
   }
 
   private validateXrefEntries(size: number): void {
     if (size <= 0) throw new Error('PDF parse error: /Size must be positive')
     const zero = this.xref.get(0)
-    if (zero === undefined || zero.type !== XrefType.Free || zero.field2 !== 0xFFFF) {
+    if (zero === undefined || zero.type !== XrefType.Free) {
+      throw new Error('PDF parse error: object 0 must be a free xref entry')
+    }
+    // Object zero heads the free list and is never resolved or reused (ISO 32000-1, 7.5.4).
+    if (!this.structural && zero.field2 !== 0xFFFF) {
       throw new Error('PDF parse error: object 0 must be a free xref entry with generation 65535')
     }
     for (const [num, entry] of this.xref) {
@@ -831,8 +958,8 @@ export class PdfDocument {
       if (lexer.next() !== TokType.Int) {
         throw new Error(`PDF parse error: invalid xref subsection count at offset ${lexer.pos}`)
       }
-      if (lexer.tokenStart !== startEnd + 1 || this.data[startEnd] !== 0x20) {
-        this.pdfa1LexicalViolations.push(`xref subsection header at offset ${startEnd} does not separate its two integers with exactly one SPACE byte`)
+      if (lexer.tokenStart !== startEnd + 1 || byteAt(this.data, startEnd) !== 0x20) {
+        if (!(this.data instanceof PdfInput)) this.pdfa1LexicalViolations.push(`xref subsection header at offset ${startEnd} does not separate its two integers with exactly one SPACE byte`)
       }
       const count = lexer.num
       if (start < 0 || count < 0) throw new Error('PDF parse error: xref subsection start and count must be non-negative')
@@ -980,7 +1107,7 @@ export class PdfDocument {
     const objectNumberStart = lexer.tokenStart
     const objectNumberEnd = lexer.pos
     if (!pdfEolImmediatelyBefore(this.data, objectNumberStart)) {
-      this.pdfaLexicalViolations.push(`object number at offset ${objectNumberStart} is not preceded by an EOL marker`)
+      if (!(this.data instanceof PdfInput)) this.pdfaLexicalViolations.push(`object number at offset ${objectNumberStart} is not preceded by an EOL marker`)
     }
     const num = lexer.num
     if (num <= 0) throw new Error(`PDF parse error: invalid indirect object number ${num} at offset ${absPos}`)
@@ -991,7 +1118,7 @@ export class PdfDocument {
       throw new Error(`PDF parse error: generation number expected at offset ${absPos}`)
     }
     if (!pdfSingleWhitespaceBetween(this.data, objectNumberEnd, lexer.tokenStart)) {
-      this.pdfaLexicalViolations.push(`object ${num} number and generation are not separated by one whitespace byte`)
+      if (!(this.data instanceof PdfInput)) this.pdfaLexicalViolations.push(`object ${num} number and generation are not separated by one whitespace byte`)
     }
     const generationEnd = lexer.pos
     const genNum = lexer.num
@@ -1003,10 +1130,10 @@ export class PdfDocument {
       throw new Error(`PDF parse error: "obj" keyword expected at offset ${absPos}`)
     }
     if (!pdfSingleWhitespaceBetween(this.data, generationEnd, lexer.tokenStart)) {
-      this.pdfaLexicalViolations.push(`object ${num} generation and obj keyword are not separated by one whitespace byte`)
+      if (!(this.data instanceof PdfInput)) this.pdfaLexicalViolations.push(`object ${num} generation and obj keyword are not separated by one whitespace byte`)
     }
     if (pdfEolLengthAt(this.data, lexer.pos) === 0) {
-      this.pdfaLexicalViolations.push(`object ${num} obj keyword is not followed by an EOL marker`)
+      if (!(this.data instanceof PdfInput)) this.pdfaLexicalViolations.push(`object ${num} obj keyword is not followed by an EOL marker`)
     }
 
     const decryptStrings = this.decryptCtx !== null && num !== this.encryptObjNum
@@ -1025,15 +1152,15 @@ export class PdfDocument {
     }
     if (keyword === 'endobj') {
       if (!pdfEolImmediatelyBefore(this.data, lexer.tokenStart)) {
-        this.pdfaLexicalViolations.push(`object ${num} endobj keyword is not preceded by an EOL marker`)
+        if (!(this.data instanceof PdfInput)) this.pdfaLexicalViolations.push(`object ${num} endobj keyword is not preceded by an EOL marker`)
       }
       if (pdfEolLengthAt(this.data, lexer.pos) === 0) {
-        this.pdfaLexicalViolations.push(`object ${num} endobj keyword is not followed by an EOL marker`)
+        if (!(this.data instanceof PdfInput)) this.pdfaLexicalViolations.push(`object ${num} endobj keyword is not followed by an EOL marker`)
       }
       return value
     }
     // Omitted endobj (a minor deviation where the next object or xref follows) — accept the value as-is
-    this.pdfaLexicalViolations.push(`object ${num} omits its endobj keyword`)
+    if (!(this.data instanceof PdfInput)) this.pdfaLexicalViolations.push(`object ${num} omits its endobj keyword`)
     lexer.pos = save
     return value
   }
@@ -1042,8 +1169,8 @@ export class PdfDocument {
   private readStreamData(dict: PdfDict, lexer: Lexer, objNum: number, genNum: number): PdfStream {
     const data = this.data
     // The stream keyword is followed by CRLF or LF (§7.3.8.1)
-    if (data[lexer.pos] === 0x0D && data[lexer.pos + 1] === 0x0A) lexer.pos += 2
-    else if (data[lexer.pos] === 0x0A) lexer.pos++
+    if (byteAt(data, lexer.pos) === 0x0D && byteAt(data, lexer.pos + 1) === 0x0A) lexer.pos += 2
+    else if (byteAt(data, lexer.pos) === 0x0A) lexer.pos++
     else throw new Error('PDF parse error: stream keyword must be followed by LF or CRLF')
 
     const lengthVal = this.resolve(dict.get('Length') ?? null)
@@ -1068,24 +1195,24 @@ export class PdfDocument {
     let endstreamStart = dataEnd
     const beforeEndstream = pdfEolLengthAt(data, endstreamStart)
     if (beforeEndstream === 0) {
-      this.pdfaLexicalViolations.push(`object ${objNum} endstream keyword is not preceded by an EOL marker`)
-      while (endstreamStart < data.length && isWhitespace(data[endstreamStart]!)) endstreamStart++
+      if (!(this.data instanceof PdfInput)) this.pdfaLexicalViolations.push(`object ${objNum} endstream keyword is not preceded by an EOL marker`)
+      while (endstreamStart < data.length && isWhitespace(byteAt(data, endstreamStart)!)) endstreamStart++
     } else {
       endstreamStart += beforeEndstream
     }
     if (!pdfKeywordAt(data, endstreamStart, 'endstream')) {
-      while (endstreamStart < data.length && isWhitespace(data[endstreamStart]!)) endstreamStart++
+      while (endstreamStart < data.length && isWhitespace(byteAt(data, endstreamStart)!)) endstreamStart++
     }
     const afterEndstream = endstreamStart + 'endstream'.length
     const endstreamEolLength = pdfEolLengthAt(data, afterEndstream)
     if (!pdfKeywordAt(data, endstreamStart, 'endstream') || endstreamEolLength === 0) {
-      this.pdfaLexicalViolations.push(`object ${objNum} endstream keyword is not followed by an EOL marker`)
+      if (!(this.data instanceof PdfInput)) this.pdfaLexicalViolations.push(`object ${objNum} endstream keyword is not followed by an EOL marker`)
     } else {
       const endobjStart = afterEndstream + endstreamEolLength
       if (!pdfKeywordAt(data, endobjStart, 'endobj')) {
-        this.pdfaLexicalViolations.push(`object ${objNum} endobj keyword is not immediately preceded by its EOL marker`)
+        if (!(this.data instanceof PdfInput)) this.pdfaLexicalViolations.push(`object ${objNum} endobj keyword is not immediately preceded by its EOL marker`)
       } else if (pdfEolLengthAt(data, endobjStart + 'endobj'.length) === 0) {
-        this.pdfaLexicalViolations.push(`object ${objNum} endobj keyword is not followed by an EOL marker`)
+        if (!(this.data instanceof PdfInput)) this.pdfaLexicalViolations.push(`object ${objNum} endobj keyword is not followed by an EOL marker`)
       }
     }
 
@@ -1150,7 +1277,7 @@ export class PdfDocument {
       if (headerLexer.pos > first) throw new Error(`PDF parse error: object stream ${objStmNum} /First overlaps its header`)
       if (n > 0 && first + offsets[n - 1]! >= decoded.length) throw new Error(`PDF parse error: object offset exceeds object stream ${objStmNum}`)
       content = { ids, offsets, data: decoded, first }
-      this.objStmCache.set(objStmNum, content)
+      this.objStmCache.set(objStmNum, content, decoded.buffer.byteLength + ids.length * 16 + 128)
     }
 
     if (index < 0 || index >= content.ids.length) {
@@ -1434,14 +1561,20 @@ export class PdfDocument {
   // ─── Filters ───
 
   /** Apply the post-FlateDecode predictor (Predictor 2: TIFF, 10-15: PNG) */
-  private applyPredictor(data: Uint8Array, parms: PdfDict | null): Uint8Array {
-    if (!parms) return data
+  private applyPredictor(data: Uint8Array, parms: PdfDict | null, imageBytes?: number): Uint8Array {
+    const params = this.predictorParameters(parms)
+    if (!params) return data
+    return decodePredictor(data, params.predictor, params.colors, params.bpc, params.columns, imageBytes)
+  }
+
+  private predictorParameters(parms: PdfDict | null): PredictorParameters | undefined {
+    if (!parms) return
     const predictorVal = this.resolve(parms.get('Predictor') ?? null)
     if (predictorVal !== null && (typeof predictorVal !== 'number' || !Number.isInteger(predictorVal))) {
       throw new Error('PDF parse error: predictor Predictor must be an integer')
     }
     const predictor = typeof predictorVal === 'number' ? predictorVal : 1
-    if (predictor === 1) return data
+    if (predictor === 1) return
     const colorsVal = this.resolve(parms.get('Colors') ?? null)
     const bpcVal = this.resolve(parms.get('BitsPerComponent') ?? null)
     const columnsVal = this.resolve(parms.get('Columns') ?? null)
@@ -1457,13 +1590,42 @@ export class PdfDocument {
     const colors = typeof colorsVal === 'number' ? colorsVal : 1
     const bpc = typeof bpcVal === 'number' ? bpcVal : 8
     const columns = typeof columnsVal === 'number' ? columnsVal : 1
-    return applyPdfPredictor(data, predictor, colors, bpc, columns)
+    return { predictor, colors, bpc, columns }
   }
 }
 
 /** Applies the TIFF or PNG predictor used by FlateDecode and LZWDecode streams. */
 export function applyPdfPredictor(data: Uint8Array, predictor: number, colors: number, bpc: number, columns: number): Uint8Array {
+  return decodePredictor(data, predictor, colors, bpc, columns)
+}
+
+function decodePredictor(data: Uint8Array, predictor: number, colors: number, bpc: number, columns: number, imageBytes?: number): Uint8Array {
   if (predictor === 1) return data
+  const rowLength = predictorRowLength(predictor, colors, bpc, columns)
+  const bytesPerPixel = Math.ceil(colors * bpc / 8)
+  if (predictor === 2) return applyTiffPredictor(data, colors, bpc, columns, rowLength)
+
+  const sourceRowLength = rowLength + 1
+  const remaining = data.length % sourceRowLength
+  const rows = Math.ceil(data.length / sourceRowLength)
+  // Each row consumes one filter byte, including a shorter final image row.
+  if (remaining && (remaining === 1 || data.length - rows !== imageBytes)) {
+    throw new Error('PDF parse error: PNG predictor data contains a partial row')
+  }
+  const out = new Uint8Array(data.length - rows)
+  for (let row = 0; row < rows; row++) {
+    const filterType = data[row * sourceRowLength]!
+    const source = row * sourceRowLength + 1
+    const destination = row * rowLength
+    const count = Math.min(rowLength, out.length - destination)
+    decodePngRow(data, source, filterType, out, destination, rowLength, count, bytesPerPixel)
+  }
+  return out
+}
+
+interface PredictorParameters { predictor: number, colors: number, bpc: number, columns: number }
+
+function predictorRowLength(predictor: number, colors: number, bpc: number, columns: number): number {
   if (predictor !== 2 && (predictor < 10 || predictor > 15)) {
     throw new Error(`PDF parse error: unsupported predictor ${predictor}`)
   }
@@ -1477,44 +1639,82 @@ export function applyPdfPredictor(data: Uint8Array, predictor: number, colors: n
     throw new Error(`PDF parse error: predictor Columns must be a positive integer, got ${columns}`)
   }
 
-  const bytesPerPixel = Math.max(1, Math.ceil((colors * bpc) / 8))
-  const rowLength = Math.ceil((colors * bpc * columns) / 8)
-  if (predictor === 2) return applyTiffPredictor(data, colors, bpc, columns, rowLength)
+  return Math.ceil(colors * bpc * columns / 8)
+}
 
-  const sourceRowLength = rowLength + 1
-  if (data.length % sourceRowLength !== 0) throw new Error('PDF parse error: PNG predictor data contains a partial row')
-  const rows = Math.floor(data.length / sourceRowLength)
-  const out = new Uint8Array(rows * rowLength)
-  const previousRow = new Uint8Array(rowLength)
-  for (let row = 0; row < rows; row++) {
-    const filterType = data[row * sourceRowLength]!
-    const source = row * sourceRowLength + 1
-    const destination = row * rowLength
-    for (let index = 0; index < rowLength; index++) {
-      const encoded = data[source + index]!
-      const left = index >= bytesPerPixel ? out[destination + index - bytesPerPixel]! : 0
-      const up = previousRow[index]!
-      const upLeft = index >= bytesPerPixel ? previousRow[index - bytesPerPixel]! : 0
-      if (filterType === 0) out[destination + index] = encoded
-      else if (filterType === 1) out[destination + index] = (encoded + left) & 0xFF
-      else if (filterType === 2) out[destination + index] = (encoded + up) & 0xFF
-      else if (filterType === 3) out[destination + index] = (encoded + ((left + up) >> 1)) & 0xFF
-      else if (filterType === 4) {
-        const estimate = left + up - upLeft
-        const leftDistance = Math.abs(estimate - left)
-        const upDistance = Math.abs(estimate - up)
-        const upperLeftDistance = Math.abs(estimate - upLeft)
-        const prediction = leftDistance <= upDistance && leftDistance <= upperLeftDistance
-          ? left
-          : upDistance <= upperLeftDistance ? up : upLeft
-        out[destination + index] = (encoded + prediction) & 0xFF
-      } else {
-        throw new Error(`PDF parse error: invalid PNG predictor filter type ${filterType}`)
-      }
+function decodePngRow(data: Uint8Array, source: number, filterType: number, out: Uint8Array, destination: number, rowLength: number, count: number, bytesPerPixel: number): void {
+  for (let index = 0; index < count; index++) {
+    const encoded = data[source + index]!
+    const left = index >= bytesPerPixel ? out[destination + index - bytesPerPixel]! : 0
+    const up = destination > 0 ? out[destination - rowLength + index]! : 0
+    const upLeft = destination > 0 && index >= bytesPerPixel ? out[destination - rowLength + index - bytesPerPixel]! : 0
+    if (filterType === 0) out[destination + index] = encoded
+    else if (filterType === 1) out[destination + index] = (encoded + left) & 0xFF
+    else if (filterType === 2) out[destination + index] = (encoded + up) & 0xFF
+    else if (filterType === 3) out[destination + index] = (encoded + ((left + up) >> 1)) & 0xFF
+    else if (filterType === 4) {
+      const estimate = left + up - upLeft
+      const leftDistance = Math.abs(estimate - left)
+      const upDistance = Math.abs(estimate - up)
+      const upperLeftDistance = Math.abs(estimate - upLeft)
+      const prediction = leftDistance <= upDistance && leftDistance <= upperLeftDistance
+        ? left
+        : upDistance <= upperLeftDistance ? up : upLeft
+      out[destination + index] = (encoded + prediction) & 0xFF
+    } else {
+      throw new Error(`PDF parse error: invalid PNG predictor filter type ${filterType}`)
     }
-    previousRow.set(out.subarray(destination, destination + rowLength))
   }
-  return out
+}
+
+// Predictor rows may have a different stride from the image scanlines.
+// Keep the last reconstructed PNG row even across DEFLATE block boundaries.
+class PredictorRows {
+  private readonly row: Uint8Array
+  private readonly png?: Uint8Array
+  private used = 0
+  private emitted = 0
+
+  constructor(private readonly params: PredictorParameters, private readonly write: (chunk: Uint8Array) => void) {
+    const { predictor, colors, bpc, columns } = params
+    const length = predictorRowLength(predictor, colors, bpc, columns)
+    this.row = new Uint8Array(length + (predictor === 2 ? 0 : 1))
+    if (predictor !== 2) this.png = new Uint8Array(length * 2)
+  }
+
+  append(data: Uint8Array): void {
+    for (let offset = 0; offset < data.length;) {
+      const count = Math.min(this.row.length - this.used, data.length - offset)
+      this.row.set(data.subarray(offset, offset + count), this.used)
+      this.used += count
+      offset += count
+      if (this.used === this.row.length) this.emit()
+    }
+  }
+
+  finish(imageBytes?: number): void {
+    if (!this.used) return
+    if (!this.png) throw new Error('PDF parse error: TIFF predictor data contains a partial row')
+    if (this.used === 1 || this.emitted + this.used - 1 !== imageBytes) {
+      throw new Error('PDF parse error: PNG predictor data contains a partial row')
+    }
+    this.emit()
+  }
+
+  private emit(): void {
+    const { colors, bpc, columns } = this.params
+    if (this.png) {
+      const length = this.row.length - 1
+      const count = this.used - 1
+      decodePngRow(this.row, 1, this.row[0]!, this.png, length, length, count, Math.ceil(colors * bpc / 8))
+      this.write(this.png.subarray(length, length + count))
+      this.png.copyWithin(0, length)
+      this.emitted += count
+    } else {
+      this.write(applyTiffPredictor(this.row, colors, bpc, columns, this.row.length))
+    }
+    this.used = 0
+  }
 }
 
 function standardCryptFilterCipher(cfm: string): StandardSecurityCipher {
@@ -1941,13 +2141,13 @@ const STARTXREF_PATTERN = new Uint8Array([
 ])
 const EOF_PATTERN = new Uint8Array([0x25, 0x25, 0x45, 0x4F, 0x46]) // "%%EOF"
 
-function readPdfHeader(bytes: Uint8Array): { base: number, version: string } {
-  const base = indexOfBytes(bytes, HEADER_PATTERN, 0)
+function readPdfHeader(bytes: PdfBytes): { base: number, version: string } {
+  const base = indexOfBytes(bytes.subarray(0, Math.min(1032, bytes.length)), HEADER_PATTERN, 0)
   if (base < 0 || base >= 1024) throw new Error('PDF parse error: %PDF- header not found in the first 1024 bytes')
   if (base + 8 > bytes.length) throw new Error('PDF parse error: truncated PDF header')
-  const major = bytes[base + 5]!
-  const dot = bytes[base + 6]!
-  const minor = bytes[base + 7]!
+  const major = byteAt(bytes, base + 5)!
+  const dot = byteAt(bytes, base + 6)!
+  const minor = byteAt(bytes, base + 7)!
   if (dot !== 0x2E || major < 0x31 || major > 0x32 || minor < 0x30 || minor > 0x39) {
     throw new Error('PDF parse error: invalid PDF header version')
   }
@@ -1955,17 +2155,17 @@ function readPdfHeader(bytes: Uint8Array): { base: number, version: string } {
   if ((major === 0x31 && minor > 0x37) || (major === 0x32 && minor !== 0x30)) {
     throw new Error(`PDF parse error: unsupported PDF header version ${version}`)
   }
-  const eol = bytes[base + 8]
+  const eol = byteAt(bytes, base + 8)
   if (eol !== 0x0A && eol !== 0x0D) throw new Error('PDF parse error: PDF header must end with CR, LF, or CRLF')
   return { base, version }
 }
 
-function indexOfBytes(data: Uint8Array, pattern: Uint8Array, from: number): number {
+function indexOfBytes(data: PdfBytes, pattern: Uint8Array, from: number): number {
   const limit = data.length - pattern.length
   for (let i = from; i <= limit; i++) {
     let match = true
     for (let j = 0; j < pattern.length; j++) {
-      if (data[i + j] !== pattern[j]) {
+      if (byteAt(data, i + j) !== pattern[j]) {
         match = false
         break
       }
@@ -1975,50 +2175,40 @@ function indexOfBytes(data: Uint8Array, pattern: Uint8Array, from: number): numb
   return -1
 }
 
-function lastIndexOfBytes(data: Uint8Array, pattern: Uint8Array): number {
-  for (let i = data.length - pattern.length; i >= 0; i--) {
-    let match = true
-    for (let j = 0; j < pattern.length; j++) {
-      if (data[i + j] !== pattern[j]) {
-        match = false
-        break
-      }
+function lastIndexOfBytes(data: PdfBytes, pattern: Uint8Array, end = data.length): number {
+  while (end >= pattern.length) {
+    const block = data instanceof PdfInput ? data.blockBefore(end, pattern.length) : data.subarray(0, end)
+    const start = end - block.length
+    let i = block.lastIndexOf(pattern[0]!, block.length - pattern.length)
+    while (i >= 0) {
+      let j = 1
+      while (j < pattern.length && block[i + j] === pattern[j]) j++
+      if (j === pattern.length) return start + i
+      if (i === 0) break
+      i = block.lastIndexOf(pattern[0]!, i - 1)
     }
-    if (match) return i
-  }
-  return -1
-}
-
-function lastIndexOfBytesBefore(data: Uint8Array, pattern: Uint8Array, before: number): number {
-  for (let i = Math.min(before - pattern.length, data.length - pattern.length); i >= 0; i--) {
-    let match = true
-    for (let j = 0; j < pattern.length; j++) {
-      if (data[i + j] !== pattern[j]) {
-        match = false
-        break
-      }
-    }
-    if (match) return i
+    // A marker can straddle two reads. Revisit just its possible suffix.
+    end = start + pattern.length - 1
   }
   return -1
 }
 
 /** Read the startxref value at the end of the file */
-export function readStartXref(bytes: Uint8Array): number {
+export function readStartXref(bytes: PdfBytes): number {
   const eof = lastIndexOfBytes(bytes, EOF_PATTERN)
   if (eof < 0) throw new Error('PDF parse error: final %%EOF marker not found')
-  if (eof > 0 && bytes[eof - 1] !== 0x0A && bytes[eof - 1] !== 0x0D) {
+  if (eof > 0 && byteAt(bytes, eof - 1) !== 0x0A && byteAt(bytes, eof - 1) !== 0x0D) {
     throw new Error('PDF parse error: %%EOF marker must begin a line')
   }
   for (let i = eof + EOF_PATTERN.length; i < bytes.length; i++) {
-    if (!isWhitespace(bytes[i]!)) throw new Error('PDF parse error: non-whitespace data follows final %%EOF marker')
+    if (!isWhitespace(byteAt(bytes, i)!)) throw new Error('PDF parse error: non-whitespace data follows final %%EOF marker')
   }
-  const pos = lastIndexOfBytesBefore(bytes, STARTXREF_PATTERN, eof)
+  const pos = lastIndexOfBytes(bytes, STARTXREF_PATTERN, eof)
   if (pos < 0) {
     throw new Error('PDF parse error: startxref not found')
   }
-  const prefix = bytes.subarray(0, eof)
-  const lexer = new Lexer(prefix, pos + STARTXREF_PATTERN.length)
+  // The validated EOF line is a PDF comment. Lex in place even for a long trailer.
+  const lexer = new Lexer(bytes, pos + STARTXREF_PATTERN.length)
   if (lexer.next() !== TokType.Int) {
     throw new Error('PDF parse error: invalid startxref offset')
   }

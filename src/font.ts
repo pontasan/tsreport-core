@@ -597,6 +597,8 @@ function findBaselineCoordinate(values: readonly { tag: string; coordinate: numb
  */
 export interface FontLoadOptions extends ParseFontOptions {}
 
+export const loadEmbeddedSubset = Symbol('loadEmbeddedSubset')
+
 /**
  * Bitmap glyph data normalized for rendering.
  * All pixel metrics are relative to the glyph origin on the baseline,
@@ -716,6 +718,10 @@ export class Font {
     const font = new Font(tableManager)
     if (options?.conformance === 'opentype-1.9.1') font.validateOpenTypeConformance()
     return font
+  }
+
+  static [loadEmbeddedSubset](buffer: ArrayBuffer): Font {
+    return new Font(new SfntTableManager(parseFont(buffer), true))
   }
 
   /** Validates normative OpenType 1.9.1 constraints that span decoded tables. */

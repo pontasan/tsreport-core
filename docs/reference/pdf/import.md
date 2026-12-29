@@ -13,6 +13,24 @@ Open once with credentials, then use a zero-based page index. Pass editing and p
 
 ## Runtime exports
 
+### importPdfFilePages
+
+Node.js only. Import from `tsreport-core/pdf-batch`. The promise returns the number of pages. Deliveries are serialized in completion order. Use the supplied zero-based index for storage. Keep the file immutable and stage writes until success. See [batch usage and memory limits](../../output/import.md).
+
+```ts
+interface PdfBatchOptions {
+  memoryBudgetMiB: number
+  concurrency?: number
+  signal?: AbortSignal
+  importOptions?: Omit<PdfImportOptions, 'onProgress' | 'fontResolver' | 'pdfxOutputProfileResolver'>
+}
+function importPdfFilePages(
+  path: string,
+  options: PdfBatchOptions,
+  consume: (page: ImportedPage, index: number, pageCount: number) => void | Promise<void>,
+): Promise<number>
+```
+
 ### normalizePdfEmbeddedFont
 
 ```text
@@ -21,10 +39,21 @@ function normalizePdfEmbeddedFont(info: Readonly<ImportedFontInfo>): Uint8Array 
 
 ### PdfImporter
 
+Use a stable, positional source for a large file. Reads are synchronous, at most 65,536 bytes and must be exact. Do not mutate previously returned bytes. Omit the source's `close` method for a borrowed handle. The importer closes an owned source if opening fails or when the caller closes the importer. Closing twice has no further effect. Previously returned pages remain usable.
+
+The positional reader limits cached objects and decoded object streams to estimated budgets of 16 MiB and 8 MiB. Page and cross-reference indices grow with the document. A page, its fonts, compressed streams, masks and output images may exceed these cache budgets. Consume pages individually. Large Flate images converted to PNG use a sliding DEFLATE window and row strips when no explicit mask requires full-image processing.
+
 ```text
+interface PdfByteSource {
+  readonly length: number
+  read(offset: number, length: number): Uint8Array
+  close?(): void
+}
+
 class PdfImporter {
-  static open(bytes: Uint8Array, options?: Pick<PdfImportOptions, 'password' | 'recipient' | 'onProgress'>): PdfImporter;
+  static open(bytes: Uint8Array | PdfByteSource, options?: Pick<PdfImportOptions, 'password' | 'recipient' | 'onProgress'>): PdfImporter;
   get pageCount(): number;
+  close(): void;
   /** Recompile the page's PDF drawing program without converting it to editable report elements. Excludes annotations, interactive features and document-level metadata. */
   rebuildPageDrawing(pageIndex: number): {
     pdf: Uint8Array;

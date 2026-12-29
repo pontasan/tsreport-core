@@ -15,6 +15,8 @@ Use parsePdf for file bytes and parsePdfObject for one direct value. Resolve ref
 
 ### parsePdf
 
+`validationMode: 'structural'` retains the generation of free object zero. During image import only, it permits an incomplete Adler-32 prefix after a complete unpredicted Flate payload or a short final PNG predictor row with a complete checksum. Both require an exact image byte count. Every available checksum byte must match. Embedded font import accepts only complete repetitions of the final left side bearing after all declared metrics. See [page import](../../output/import.md) for the conditions. Generic `decodeStream` stays strict. Simple font codes are one byte in both modes.
+
 ```text
 // Parse a PDF binary
 function parsePdf(bytes: Uint8Array, options?: PdfParseOptions): PdfDocument;
@@ -50,6 +52,7 @@ class PdfDocument {
   isObjectFree(num: number): boolean; // Whether the active cross-reference entry marks this object number free.
   getFreeObjectNext(num: number): number | null; // Return the next object number stored in a free cross-reference entry.
   getCatalog(): PdfDict; // Get the catalog (Document Catalog)
+  readonly structural: boolean; // True for structural cross-reference validation and import-specific resource handling.
   decodeStream(stream: PdfStream): Uint8Array; // Apply the stream's filters and return the decoded data
   decryptStringBytes(objNum: number, genNum: number, data: Uint8Array, decrypt: boolean): Uint8Array;
 }
@@ -111,7 +114,7 @@ function mergePdfFiles(pdfs: Uint8Array[], options?: PdfMergeOptions): Uint8Arra
 
 ```text
 // Walk the Pages tree and collect all pages in document order. Inheritable attributes (§7.7.3.4) are resolved from ancestor nodes onto each page.
-function collectPdfPages(doc: PdfDocument): CollectedPage[];
+function collectPdfPages(doc: PdfDocument, indexed?: boolean): CollectedPage[];
 ```
 
 ### decodePdfTextStringBytes
@@ -159,10 +162,11 @@ interface CollectedPage {
 
 ## Referenced definitions (no direct import)
 
-### PdfParseOptions (local to parsePdf)
+### PdfParseOptions
 
 ```text
 interface PdfParseOptions {
+  validationMode?: 'strict' | 'structural'; // Strict by default. Structural import rules are described below.
   password?: string;
   recipient?: PubSecCredential;
   externalFileResolver?: (fileSpecification: PdfValue) => Uint8Array; // Resolves a file specification used by an external-file stream dictionary.

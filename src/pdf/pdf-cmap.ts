@@ -23,7 +23,6 @@ interface UnicodeRange extends CodeSpaceRange {
 }
 
 interface PdfCMapData {
-  codeSpaces: CodeSpaceRange[]
   cidChars: Map<string, number>
   cidRanges: CidRange[]
   notdefChars: Map<string, number>
@@ -42,7 +41,7 @@ interface CMapToken {
 
 export class PdfCMap {
   readonly wMode: 0 | 1
-  private readonly codeSpaces: CodeSpaceRange[]
+  readonly codeSpaces: CodeSpaceRange[]
   private readonly cidChars: Map<string, number>
   private readonly cidRanges: CidRange[]
   private readonly notdefChars: Map<string, number>
@@ -50,6 +49,7 @@ export class PdfCMap {
   private readonly unicodeChars: Map<string, string>
   private readonly unicodeRanges: UnicodeRange[]
   private readonly identityCid: boolean
+  private readonly simpleUnicode?: readonly (string | undefined)[]
 
   constructor(options: {
     wMode?: 0 | 1
@@ -61,6 +61,7 @@ export class PdfCMap {
     unicodeChars?: Map<string, string>
     unicodeRanges?: UnicodeRange[]
     identityCid?: boolean
+    simpleUnicode?: readonly (string | undefined)[]
   } = {}) {
     this.wMode = options.wMode ?? 0
     this.codeSpaces = options.codeSpaces ?? []
@@ -71,10 +72,12 @@ export class PdfCMap {
     this.unicodeChars = options.unicodeChars ?? new Map()
     this.unicodeRanges = options.unicodeRanges ?? []
     this.identityCid = options.identityCid === true
+    this.simpleUnicode = options.simpleUnicode
     validateCodeSpaces(this.codeSpaces)
   }
 
   decode(bytes: Uint8Array): PdfDecodedCode[] {
+    if (this.simpleUnicode) return simpleFontCodes(bytes)
     const result: PdfDecodedCode[] = []
     let offset = 0
     while (offset < bytes.length) {
@@ -110,25 +113,27 @@ export class PdfCMap {
   }
 
   unicode(code: PdfDecodedCode): string | null {
+    if (this.simpleUnicode) return this.simpleUnicode[code.code] ?? null
     const direct = this.unicodeChars.get(codeKey(code.code, code.length))
     if (direct !== undefined) return direct
     for (let i = this.unicodeRanges.length - 1; i >= 0; i--) {
       const range = this.unicodeRanges[i]!
       if (range.length !== code.length || code.code < range.start || code.code > range.end) continue
-      const index = code.code - range.start
-      if (range.destinations !== undefined) {
-        const destination = range.destinations[index]
-        return destination === undefined ? null : decodeUtf16Be(destination)
-      }
-      return decodeUtf16Be(addBigEndian(range.destinationStart!, index))
+      return unicodeRangeValue(range, code.code)
     }
     return null
+  }
+
+  /** Bind a ToUnicode parent to byte codes without changing the cached CMap. */
+  simpleFontMappings(): (string | undefined)[] {
+    if (this.simpleUnicode) return this.simpleUnicode.slice()
+    return bindSimpleToUnicode(this.codeSpaces, this.unicodeChars, this.unicodeRanges, null, true)
   }
 
   /** Internal immutable snapshot used when applying UseCMap inheritance. */
   inheritanceData(): PdfCMapData {
     return {
-      codeSpaces: [...this.codeSpaces], cidChars: new Map(this.cidChars), cidRanges: [...this.cidRanges],
+      cidChars: new Map(this.cidChars), cidRanges: [...this.cidRanges],
       notdefChars: new Map(this.notdefChars), notdefRanges: [...this.notdefRanges],
       unicodeChars: new Map(this.unicodeChars), unicodeRanges: [...this.unicodeRanges], identityCid: this.identityCid,
     }
@@ -143,10 +148,72 @@ export function identityPdfCMap(vertical: boolean): PdfCMap {
   })
 }
 
+function unicodeRangeValue(range: UnicodeRange, code: number): string {
+  const index = code - range.start
+  return decodeUtf16Be(range.destinations === undefined
+    ? addBigEndian(range.destinationStart!, index)
+    : range.destinations[index]!)
+}
+
+// Simple font character boundaries are independent of ToUnicode (ISO 32000-1, 9.6).
+export function simpleFontCodes(bytes: Uint8Array): PdfDecodedCode[] {
+  const result = new Array<PdfDecodedCode>(bytes.length)
+  for (let i = 0; i < bytes.length; i++) result[i] = { code: bytes[i]!, length: 1, start: i, end: i + 1 }
+  return result
+}
+
+function checkSimpleSource(code: number, spaces: CodeSpaceRange[]): void {
+  if (code > 255) throw new Error('PDF CMap error: source exceeds the simple font byte domain')
+  for (const space of spaces) {
+    if (code >= space.start && code <= space.end) return
+  }
+  throw new Error('PDF CMap error: mapping source is outside every code-space range')
+}
+
+// Keep declared ranges intact. Only mapping sources bind to numeric font codes.
+// Child definitions supersede the parent. Within a layer, direct mappings take
+// precedence over ranges and later definitions of the same kind win.
+function bindSimpleToUnicode(
+  spaces: CodeSpaceRange[], chars: Map<string, string>, ranges: UnicodeRange[], parent: PdfCMap | null, genericParent = false,
+): (string | undefined)[] {
+  const table = parent ? parent.simpleFontMappings() : new Array<string | undefined>(256)
+  const widths = ranges.length > 1 ? new Uint8Array(256) : null
+  for (const range of ranges) {
+    // A generic parent may also describe codes unreachable by a simple font.
+    const end = genericParent ? Math.min(range.end, 255) : range.end
+    if (!genericParent) checkSimpleSource(end, spaces)
+    for (let code = range.start; code <= end; code++) {
+      checkSimpleSource(code, spaces)
+      const value = unicodeRangeValue(range, code)
+      if (widths) {
+        // Equivalent aliases must not erase an earlier definition's source width.
+        const width = 1 << (range.length - 1)
+        const previous = widths[code]!
+        if (previous && !(previous & width) && table[code] !== value) {
+          throw new Error('PDF CMap error: conflicting simple font Unicode mappings')
+        }
+        widths[code] = table[code] === value ? previous | width : width
+      }
+      table[code] = value
+    }
+  }
+  const direct = new Set<number>()
+  for (const [key, value] of chars) {
+    const code = Number(key.slice(key.indexOf(':') + 1))
+    if (genericParent && code > 255) continue
+    checkSimpleSource(code, spaces)
+    if (direct.has(code) && table[code] !== value) throw new Error('PDF CMap error: conflicting simple font Unicode mappings')
+    direct.add(code)
+    table[code] = value
+  }
+  return table
+}
+
 export function parsePdfCMap(
   data: Uint8Array,
   parent: PdfCMap | null = null,
   resolveNamedCMap?: (name: string) => PdfCMap,
+  simpleToUnicode = false,
 ): PdfCMap {
   const tokens = tokenize(data)
   let effectiveParent = parent
@@ -202,8 +269,15 @@ export function parsePdfCMap(
     }
   }
 
-  const inherited = effectiveParent === null ? null : effectiveParent.inheritanceData()
-  const effectiveCodeSpaces = codeSpaces.length > 0 ? codeSpaces : inherited?.codeSpaces ?? []
+  const effectiveCodeSpaces = codeSpaces.length > 0 ? codeSpaces : effectiveParent?.codeSpaces ?? []
+  if (simpleToUnicode) {
+    validateMappedSources(effectiveCodeSpaces, cidChars, cidRanges, notdefChars, notdefRanges)
+    return new PdfCMap({
+      codeSpaces: effectiveCodeSpaces,
+      simpleUnicode: bindSimpleToUnicode(effectiveCodeSpaces, unicodeChars, unicodeRanges, effectiveParent),
+    })
+  }
+  const inherited = effectiveParent?.inheritanceData()
   mergeMap(inherited?.cidChars, cidChars)
   mergeMap(inherited?.notdefChars, notdefChars)
   mergeMap(inherited?.unicodeChars, unicodeChars)
@@ -218,7 +292,7 @@ export function parsePdfCMap(
     unicodeRanges: [...(inherited?.unicodeRanges ?? []), ...unicodeRanges],
     identityCid: inherited?.identityCid,
   })
-  validateMappedSources(result, effectiveCodeSpaces, cidChars, cidRanges, notdefChars, notdefRanges, unicodeChars, unicodeRanges)
+  validateMappedSources(effectiveCodeSpaces, cidChars, cidRanges, notdefChars, notdefRanges, unicodeChars, unicodeRanges)
   return result
 }
 
@@ -396,7 +470,6 @@ function validateCodeSpaces(ranges: CodeSpaceRange[]): void {
 }
 
 function validateMappedSources(
-  _cmap: PdfCMap,
   spaces: CodeSpaceRange[],
   ...collections: Array<Map<string, unknown> | Array<CodeSpaceRange>>
 ): void {

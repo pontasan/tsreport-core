@@ -85,7 +85,7 @@ export class SfntTableManager {
     getTopSideBearing: (glyphId: number) => this.vmtx?.getTopSideBearing(glyphId) ?? 0,
   }
 
-  constructor(sfnt: SfntData) {
+  constructor(sfnt: SfntData, private readonly embeddedSubset = false) {
     this.sfnt = sfnt
   }
 
@@ -180,6 +180,7 @@ export class SfntTableManager {
         this.getReader('hmtx'),
         this.hhea.numberOfHMetrics,
         this.maxp.numGlyphs,
+        this.embeddedSubset,
       )
     }
     return this.tables.hmtx

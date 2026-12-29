@@ -312,7 +312,10 @@ export class PdfContentInterpreter {
   private readonly visitedFormStreams: Set<PdfStream>
   // Keyed by the resolved font dictionary object so reused resource names
   // across Form XObjects never share a decoder (inline dicts have no ref key)
-  private readonly fontCache = new Map<PdfDict, PdfFontDecoder>()
+  private readonly fontCache: Map<PdfDict, PdfFontDecoder>
+  private readonly imageCache: WeakMap<PdfStream, {
+    fill: string, blackPoint: boolean, image: ImportedPdfImageData
+  }>
   private readonly includeInvisibleText: boolean
   private readonly outlineText: boolean
   private readonly preserveTextRuns: boolean
@@ -357,7 +360,11 @@ export class PdfContentInterpreter {
   /** Active device-parameter capture (A6.4-A6.7 import), or null. */
   private activeDeviceParamsCapture: { start: number, stackDepth: number, params: DeviceParamsDef } | null = null
 
-  constructor(options: PdfContentInterpreterOptions) {
+  constructor(options: PdfContentInterpreterOptions, parent?: PdfContentInterpreter) {
+    // Forms belong to the same page, but a custom resolver can be stateful.
+    this.fontCache = parent && !options.fontResolver ? parent.fontCache : new Map()
+    this.imageCache = parent && parent.deviceCmykTransform === options.deviceCmykTransform
+      ? parent.imageCache : new WeakMap()
     this.doc = options.doc
     this.pageWidth = options.pageWidth
     this.pageHeight = options.pageHeight
@@ -1847,7 +1854,7 @@ export class PdfContentInterpreter {
       canvasImages: this.canvasImages,
       imageIdPrefix: `${this.imageIdPrefix}_pat${this.patternCellCounter++}`,
       deviceCmykTransform: this.deviceCmykTransform,
-    })
+    }, this)
     sub.interpret(this.doc.decodeStream(stream))
     const cellElements = sub.finalize()
     const subImages = sub.getImages()
@@ -2438,6 +2445,21 @@ export class PdfContentInterpreter {
     this.textState.textMatrix = multiplyMatrix(this.textState.textMatrix, [1, 0, 0, 1, 0, advance])
   }
 
+  // Cache only within this page and its forms. Each placement must still
+  // expose independently editable bytes and native image metadata.
+  private importImage(stream: PdfStream, fill: string, blackPoint: boolean): ImportedPdfImageData {
+    const cached = this.imageCache.get(stream)
+    if (cached && cached.fill === fill && cached.blackPoint === blackPoint) {
+      return structuredClone(cached.image)
+    }
+    const image = importPdfImageXObject(this.doc, stream, fill, blackPoint, this.deviceCmykTransform)
+    // A pass-through JPEG (including alternates) can view the entire input buffer.
+    if (image.extension === 'png' && image.alternates.length === 0) {
+      this.imageCache.set(stream, { fill, blackPoint, image })
+    }
+    return image
+  }
+
   private paintXObject(): void {
     const name = this.nameOperand(0)
     if (!this.isContentVisible()) return
@@ -2463,7 +2485,7 @@ export class PdfContentInterpreter {
       const queue = candidate && ((!candidate.flipX && !candidate.flipY)
         || (filter instanceof PdfName && filter.name === 'FlateDecode')) ? this.canvasImages : undefined
       const imported = replay ?? (queue ? imageForCanvas(this.doc, selectedImage)
-        : importPdfImageXObject(this.doc, selectedImage, fillColor, blackPointCompensation, this.deviceCmykTransform))
+        : this.importImage(selectedImage, fillColor, blackPointCompensation))
       if (!queue && this.maskProbe && !this.maskProbe.has(selectedImage)) this.maskProbe.set(selectedImage, imported)
       this.maskReplay?.delete(selectedImage)
       const placement = queue ? candidate! : imagePlacement(this.state.ctm, this.pageHeight, imported.pdfCmykJpeg !== undefined || imported.pdfSourceImage !== undefined)
@@ -2549,7 +2571,7 @@ export class PdfContentInterpreter {
       visitedFormStreams: this.visitedFormStreams,
       optionalContentContext: this.optionalContentContext,
       deviceCmykTransform: this.deviceCmykTransform,
-    })
+    }, this)
     const inheritedState = copyGraphicsState(this.state)
     const transparencyGroup = isTransparencyGroup(this.doc, dict)
     const groupOpacity = this.effectiveFillOpacity()
@@ -2893,7 +2915,7 @@ export class PdfContentInterpreter {
       // content outside the mask box takes the backdrop, not the mask value.
       clipBBox: [bbox[0]!, bbox[1]!, bbox[2]!, bbox[3]!],
       deviceCmykTransform: this.deviceCmykTransform,
-    })
+    }, this)
     interpreter.maskReplay = decoded
     interpreter.interpret(this.doc.decodeStream(group))
     const maskElements = interpreter.finalize()
@@ -3367,7 +3389,7 @@ export class PdfContentInterpreter {
       canvasImages: this.canvasImages ? job => probes.set(job.id, job) : undefined,
       imageIdPrefix: `${this.imageIdPrefix}_smask${this.imageCounter}_`,
       deviceCmykTransform: this.deviceCmykTransform,
-    })
+    }, this)
     interpreter.maskProbe = decoded
     const elements = interpreter.interpret(this.doc.decodeStream(group))
     // Only a single image covering the mask can require synchronous
