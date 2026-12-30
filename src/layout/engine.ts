@@ -1,3 +1,6 @@
+import type { ReportDocument } from '../document/model.js'
+import { resolveReportTemplate } from '../document/report.js'
+
 /**
  * Layout engine
  *
@@ -18,6 +21,7 @@ import type {
   RenderLink, RenderBookmark, RenderSvg, RenderGlyphRun, RenderPath,
   BlendMode, OverprintMode,
 } from '../types/render.js'
+import { exceeds } from './stack.js'
 import { evaluateExpression, formatValue } from './expression.js'
 import { parseExpressionSource, type ExpressionAstNode } from '../expression-language.js'
 import { layoutText, type TextLayoutOptions, type LayoutLine } from './text-layout.js'
@@ -35,7 +39,7 @@ import { layoutMathFormula } from '../math/math-layout.js'
 import { layoutTableRows, layoutTablePaged, type ReportTableContext } from './table-layout.js'
 import { layoutCrosstab, layoutCrosstabPaged, type CrosstabDef, type CrosstabLayoutContext } from './crosstab-layout.js'
 import { placeImageRegion } from './image-region.js'
-import { ResourceResolver, type ReportResources } from './resource-resolver.js'
+import { ResourceResolver, type ReportResources, type SubreportResources } from './resource-resolver.js'
 import { appendBorderNodes, buildBackgroundRect, lineStyleDash } from './decoration.js'
 import { parseSvgPath } from '../svg/svg-path-parser.js'
 import { canvasPathData } from '../svg/svg-path-builder.js'
@@ -78,6 +82,8 @@ type PageFlowKind = 'data' | 'nonData'
 
 export interface ResolvedSubreportTemplate {
   template: ReportTemplate
+  resources?: SubreportResources
+  resolveSubreportTemplate?: SubreportTemplateResolver
   workingDirectory?: string
 }
 
@@ -145,17 +151,17 @@ export function mergeReportResources(
 }
 
 export function createReport<T extends DataSource>(
-  template: ReportTemplate,
+  template: ReportTemplate | ReportDocument,
   dataSource: T,
   fontMap?: FontMap,
 ): RenderDocument
 export function createReport<T extends DataSource>(
-  template: ReportTemplate,
+  template: ReportTemplate | ReportDocument,
   dataSource: T,
   options?: CreateReportOptions,
 ): RenderDocument
 export function createReport(
-  template: ReportTemplate,
+  template: ReportTemplate | ReportDocument,
   dataSource: DataSource,
   arg3?: FontMap | CreateReportOptions,
 ): RenderDocument {
@@ -172,7 +178,7 @@ export function createReport(
 }
 
 function createRootLayoutEngine(
-  template: ReportTemplate,
+  template: ReportTemplate | ReportDocument,
   dataSource: DataSource,
   fontMap: FontMap | undefined,
   options: CreateReportOptions | undefined,
@@ -182,7 +188,7 @@ function createRootLayoutEngine(
   const resolveBareLocalFiles = options?.workingDirectory !== undefined || resources?.fileRoot !== undefined
   const resourceResolver = new ResourceResolver(resources, workingDirectory, resolveBareLocalFiles)
   return new LayoutEngine(
-    template,
+    resolveReportTemplate(template),
     dataSource,
     fontMap,
     0,
@@ -197,11 +203,13 @@ function createRootLayoutEngine(
 // ─── Report book (combining multiple reports) ───
 
 /** A single report that makes up a report book */
-export interface ReportBookPart {
-  template: ReportTemplate
+export interface ReportBookPart<T extends ReportTemplate | ReportDocument = ReportTemplate> {
+  template: T
   data: DataSource | (DataSource & Record<string, unknown>)
   options?: CreateReportOptions
 }
+
+export type ReportBookInput = ReportBookPart<ReportTemplate | ReportDocument>
 
 export interface ReportBookOptions {
   /**
@@ -218,27 +226,46 @@ export interface ReportBookOptions {
  * landscape can be mixed within a single PDF).
  */
 export function createReportBook(
-  parts: ReportBookPart[],
+  parts: ReportBookInput[],
   options?: ReportBookOptions,
 ): RenderDocument {
   if (parts.length === 0) {
     throw new Error('createReportBook: parts が空です')
   }
-  const continuous = options?.continuousPageNumbers === true
+  return assembleReportBook(append => {
+    for (const part of parts) append(part)
+  }, options?.continuousPageNumbers === true)
+}
 
-  // Run layout for each part sequentially (PAGE_NUMBER offset is the cumulative page count of preceding parts)
+function composePart(part: ReportBookInput, offset?: number) {
+  const engine = createRootLayoutEngine(part.template, part.data, part.options?.fontMap, part.options)
+  if (offset !== undefined) engine.setPageContext(offset, null)
+  return engine.compose()
+}
+
+export function measurePart(part: ReportBookInput, offset: number) {
+  return composePart(part, offset).pageCount
+}
+
+export function renderPart(part: ReportBookInput, offset: number, total: number) {
+  const engine = composePart(part, offset)
+  engine.setPageContext(offset, total)
+  return engine.finalizeDocument()
+}
+
+// Part boundaries depend on the actual page count of preceding reports.
+// Compose each part once and defer total-page evaluation until the book closes.
+export function assembleReportBook(build: (append: (part: ReportBookInput) => number) => void, continuous: boolean): RenderDocument {
   const engines: LayoutEngine[] = []
   let totalPages = 0
-  for (let i = 0; i < parts.length; i++) {
-    const part = parts[i]!
-    const engine = createRootLayoutEngine(part.template, part.data, part.options?.fontMap, part.options)
-    if (continuous) {
-      engine.setPageContext(totalPages, null)
-    }
-    const composed = engine.compose()
+  function append(part: ReportBookInput) {
+    const composed = composePart(part, continuous ? totalPages : undefined)
     totalPages += composed.pageCount
     engines.push(composed)
+    return composed.pageCount
   }
+  build(append)
+  if (!engines.length) throw new Error('No pages')
 
   // After the total page count is fixed, resolve deferred evaluations, build documents, and combine them
   let runningOffset = 0
@@ -467,6 +494,8 @@ export class LayoutEngine {
   // usingCache: resolved child templates per template name within this run.
   private subreportTemplateCache: Map<string, {
     template: ReportTemplate
+    resources?: SubreportResources
+    resolveSubreportTemplate?: SubreportTemplateResolver
     workingDirectory: string
     resolveBareLocalFiles: boolean
   }> = new Map()
@@ -1316,7 +1345,7 @@ export class LayoutEngine {
       case 'crosstab':
         return this.estimateCrosstabHeight(elem as import('../types/template.js').CrosstabElementDef)
       case 'subreport':
-        return this.estimateSubreportHeight(elem)
+        return elem.fixedBox ? elem.height : this.estimateSubreportHeight(elem)
       default:
         return elem.height
     }
@@ -1416,6 +1445,8 @@ export class LayoutEngine {
   private createSubreportEngine(elem: ElementDef & { type: 'subreport' }): LayoutEngine | null {
     const templateName = String(this.evalExpr(elem.templateExpression))
     let subTemplate: ReportTemplate | undefined
+    let childResources: SubreportResources | undefined
+    let childResolver: SubreportTemplateResolver | undefined
     let childWorkingDirectory = this.workingDirectory
     let childResolveBareLocalFiles = this.resolveBareLocalFiles
 
@@ -1423,6 +1454,8 @@ export class LayoutEngine {
     const cachedTemplate = elem.usingCache ? this.subreportTemplateCache.get(templateName) : undefined
     if (cachedTemplate) {
       subTemplate = cachedTemplate.template
+      childResources = cachedTemplate.resources
+      childResolver = cachedTemplate.resolveSubreportTemplate
       childWorkingDirectory = cachedTemplate.workingDirectory
       childResolveBareLocalFiles = cachedTemplate.resolveBareLocalFiles
     } else if (this.subreportResolver) {
@@ -1438,6 +1471,8 @@ export class LayoutEngine {
         throw new TypeError(`resolveSubreportTemplate for "${templateName}" must return { template, workingDirectory? } or null`)
       }
       subTemplate = resolved.template
+      childResources = resolved.resources
+      childResolver = resolved.resolveSubreportTemplate
       if (resolved.workingDirectory !== undefined) {
         childWorkingDirectory = resolved.workingDirectory
         childResolveBareLocalFiles = true
@@ -1445,6 +1480,8 @@ export class LayoutEngine {
       if (elem.usingCache) {
         this.subreportTemplateCache.set(templateName, {
           template: subTemplate,
+          resources: childResources,
+          resolveSubreportTemplate: childResolver,
           workingDirectory: childWorkingDirectory,
           resolveBareLocalFiles: childResolveBareLocalFiles,
         })
@@ -1488,11 +1525,12 @@ export class LayoutEngine {
       subDataSource,
       this.fontMap,
       this.subreportDepth + 1,
-      this.reportResources,
+      childResources ?? this.reportResources,
       childWorkingDirectory,
-      this.subreportResolver,
+      childResolver ?? this.subreportResolver,
       childResolveBareLocalFiles,
-      this.resourceResolver.forWorkingDirectory(childWorkingDirectory, childResolveBareLocalFiles),
+      childResources ? this.resourceResolver.forResources(childResources, childWorkingDirectory, childResolveBareLocalFiles) :
+        this.resourceResolver.forWorkingDirectory(childWorkingDirectory, childResolveBareLocalFiles),
     )
   }
 
@@ -1948,7 +1986,7 @@ export class LayoutEngine {
     let hasFlow = !!band.paragraph
     for (const e of elements) {
       if (e.type === 'break') return false
-      if (e.type === 'subreport' || e.type === 'table' ||
+      if ((e.type === 'subreport' && !e.fixedBox) || e.type === 'table' ||
           ((e.type === 'textField' || e.type === 'staticText') && e.paragraph)) hasFlow = true
     }
     if (!hasFlow) return false
@@ -2214,7 +2252,8 @@ export class LayoutEngine {
 
   private isInlineFlowElement(elem: ElementDef): boolean {
     const t = elem.type
-    if (t === 'subreport' || t === 'table' || t === 'crosstab') return true
+    if (t === 'subreport') return !elem.fixedBox
+    if (t === 'table' || t === 'crosstab') return true
     if (t === 'frame') {
       const children = (elem as ElementDef & { type: 'frame' }).elements
       if (children) {
@@ -2704,36 +2743,31 @@ export class LayoutEngine {
       for (let i = pendingStart; i < this.pendingInlineBandsList.length; i++) {
         const pending = this.pendingInlineBandsList[i]!
         const baseX = useColumns ? this.columnX + pending.elemX : this.marginLeft + pending.elemX
-        const children: RenderNode[] = []
-        let yOffset = 0
-        for (let j = 0; j < pending.bands.length; j++) {
-          const inlineBand = pending.bands[j]!
-          // Fixed bands cannot break pages: page break markers have no effect here.
-          if (inlineBand.pageBreak) continue
-          this.resolveInlineBandDeferredEvals(inlineBand)
-          children.push({
-            type: 'group',
-            x: 0,
-            y: yOffset,
-            width: pending.elemWidth,
-            height: inlineBand.height,
-            children: inlineBand.children,
-          })
-          yOffset += inlineBand.height
-        }
-        this.currentPage.children.push({
-          type: 'group',
-          x: baseX,
-          y: y + pending.elemY,
-          width: pending.elemWidth,
-          height: pending.elemHeight,
-          clip: true,
-          children,
-        })
+        this.currentPage.children.push(this.fixedInlineGroup(pending, baseX, y + pending.elemY, false))
       }
       this.pendingInlineBandsList.length = pendingStart
     }
     return height
+  }
+
+  private fixedInlineGroup(pending: PendingInlineBands, x: number, y: number, requireFit: boolean, inset = 0): RenderGroup {
+    const children: RenderNode[] = []
+    let offset = 0
+    for (const band of pending.bands) {
+      if (band.pageBreak) {
+        if (requireFit) throw new Error('Page break inside a fixed subreport')
+        continue
+      }
+      this.resolveInlineBandDeferredEvals(band)
+      children.push({
+        type: 'group', x: inset, y: offset, width: pending.elemWidth - inset, height: band.height, children: band.children,
+      })
+      offset += band.height
+    }
+    if (requireFit && exceeds(offset, pending.elemHeight, pending.bands.length)) {
+      throw new RangeError('Subreport height ' + offset + ' exceeds fixed box height ' + pending.elemHeight)
+    }
+    return { type: 'group', x, y, width: pending.elemWidth, height: pending.elemHeight, clip: true, children }
   }
 
   private renderBandAt(band: BandDef, y: number, bandType: string): number {
@@ -4503,16 +4537,13 @@ export class LayoutEngine {
     // renderBand() calls placeInlineBands() to place them into the parent's
     // page flow. The child report's own left margin insets its content within
     // the element region.
-    this.pendingInlineBandsList.push({
-      bands,
-      runToBottom: elem.runToBottom,
-      elemX: elem.x + childEngine.marginLeft,
-      elemY: elem.y,
-      elemWidth: elem.width,
-      elemHeight: elem.height,
-    })
-
+    const pending: PendingInlineBands = {
+      bands, runToBottom: elem.runToBottom, elemX: elem.x + childEngine.marginLeft, elemY: elem.y,
+      elemWidth: elem.width, elemHeight: elem.height,
+    }
     this.applySubreportReturns(elem, childEngine)
+    if (elem.fixedBox) return this.fixedInlineGroup(pending, elem.x, elem.y, true, childEngine.marginLeft)
+    this.pendingInlineBandsList.push(pending)
     return null
   }
 
@@ -5966,6 +5997,7 @@ function renderTextToGroupAtVariation(
       strikethrough: style.strikethrough || undefined,
       hAlign: resolveHAlign(hAlign),
       width: elem.width,
+      inlineHeight: style.writingMode === 'vertical-rl' || style.writingMode === 'vertical-lr' ? elem.height : undefined,
       variation: style.variation,
       writingMode: style.writingMode,
       outlineText: elem.outlineText || style.outlineText || undefined,
@@ -6183,6 +6215,10 @@ function renderTextToGroupAtVariation(
   const effectiveHeight = stretchWithOverflow
     ? Math.max(elem.height, result.totalHeight + padTop + padBottom)
     : elem.height
+
+  if (style.writingMode === 'vertical-rl' || style.writingMode === 'vertical-lr') {
+    for (const child of children) if (child.type === 'text') child.inlineHeight = effectiveHeight - child.y - padBottom
+  }
 
   const group: RenderGroup = {
     type: 'group',

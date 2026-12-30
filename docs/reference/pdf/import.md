@@ -2,7 +2,7 @@
 type: reference
 title: "Importer, pages and font resources"
 description: "PdfImporter.open, importPage, rebuildPageDrawing, ImportedPage and PdfImportOptions."
-package_version: "1.1.0"
+package_version: "1.3.0"
 ---
 
 # Importer, pages and font resources
@@ -17,13 +17,7 @@ Open once with credentials, then use a zero-based page index. Pass editing and p
 
 Node.js only. Import from `tsreport-core/pdf-batch`. The promise returns the number of pages. Deliveries are serialized in completion order. Use the supplied zero-based index for storage. Keep the file immutable and stage writes until success. See [batch usage and memory limits](../../output/import.md).
 
-```ts
-interface PdfBatchOptions {
-  memoryBudgetMiB: number
-  concurrency?: number
-  signal?: AbortSignal
-  importOptions?: Omit<PdfImportOptions, 'onProgress' | 'fontResolver' | 'pdfxOutputProfileResolver'>
-}
+```text
 function importPdfFilePages(
   path: string,
   options: PdfBatchOptions,
@@ -37,6 +31,26 @@ function importPdfFilePages(
 function normalizePdfEmbeddedFont(info: Readonly<ImportedFontInfo>): Uint8Array | null;
 ```
 
+### PdfMissingGlyphError
+
+```text
+class PdfMissingGlyphError extends Error {
+  readonly baseFont: string;
+  readonly cid: number;
+  constructor(baseFont: string, cid: number);
+}
+```
+
+### PdfMissingFontProgramError
+
+```text
+class PdfMissingFontProgramError extends Error {
+  readonly baseFont: string;
+  readonly familyName: string;
+  constructor(baseFont: string, familyName: string);
+}
+```
+
 ### PdfImporter
 
 Use a stable, positional source for a large file. Reads are synchronous, at most 65,536 bytes and must be exact. Do not mutate previously returned bytes. Omit the source's `close` method for a borrowed handle. The importer closes an owned source if opening fails or when the caller closes the importer. Closing twice has no further effect. Previously returned pages remain usable.
@@ -44,12 +58,6 @@ Use a stable, positional source for a large file. Reads are synchronous, at most
 The positional reader limits cached objects and decoded object streams to estimated budgets of 16 MiB and 8 MiB. Page and cross-reference indices grow with the document. A page, its fonts, compressed streams, masks and output images may exceed these cache budgets. Consume pages individually. Large Flate images converted to PNG use a sliding DEFLATE window and row strips when no explicit mask requires full-image processing.
 
 ```text
-interface PdfByteSource {
-  readonly length: number
-  read(offset: number, length: number): Uint8Array
-  close?(): void
-}
-
 class PdfImporter {
   static open(bytes: Uint8Array | PdfByteSource, options?: Pick<PdfImportOptions, 'password' | 'recipient' | 'onProgress'>): PdfImporter;
   get pageCount(): number;
@@ -126,6 +134,32 @@ function parsePdfDateText(text: string, label?: string): Date;
 ```
 
 ## Type-only exports
+
+### PdfBatchOptions
+
+Import the type from `tsreport-core/pdf-batch` in Node.js.
+
+```text
+interface PdfBatchOptions {
+  /** Total admission budget in MiB. Reserve 1536 MiB per worker. */
+  memoryBudgetMiB: number;
+  /** Additional upper bound on the number of simultaneous conversions. */
+  concurrency?: number;
+  signal?: AbortSignal;
+  importOptions?: Omit<PdfImportOptions, 'onProgress' | 'fontResolver' | 'pdfxOutputProfileResolver'>;
+}
+```
+
+### PdfByteSource
+
+```text
+interface PdfByteSource {
+  readonly length: number;
+  read(offset: number, length: number): Uint8Array;
+  close?(): void;
+}
+```
+
 
 ### ImportedMathMlStructureNode
 
@@ -213,18 +247,28 @@ interface ImportedFontInfo {
 ```text
 interface PdfImportOptions {
   annotationIntent?: 'screen' | 'print';
-  includeAnnotationAppearances?: boolean; // Whether annotation appearance streams are painted into imported page elements. Defaults to true.
+  /** Whether annotation appearance streams are painted into imported page elements. Defaults to true. */
+  includeAnnotationAppearances?: boolean;
   includeInvisibleText?: boolean;
-  outlineText?: boolean; // Converts imported shown text to glyph-outline paths.
-  preserveTextRuns?: boolean; // Keep painted embedded text as coded PDF runs, with glyph paths for preview. Exclusive with outlineText.
-  preserveFormPaints?: boolean; // Keep original user-space paints on editable Form children. Implies preserveTextRuns.
-  outlineDpi?: number; // Target raster resolution used to grid-fit Type 1 glyph outlines.
+  /** Converts imported shown text to glyph-outline paths. */
+  outlineText?: boolean;
+  /** Keep painted embedded text as coded PDF runs, with glyph paths for preview. Exclusive with outlineText. */
+  preserveTextRuns?: boolean;
+  /** Keep embedded text runs and decoded fields on glyph paths. Non-embedded text stays editable. */
+  compositionText?: boolean;
+  /** Keep original user-space paints on editable Form children. Implies preserveTextRuns. */
+  preserveFormPaints?: boolean;
+  /** Target raster resolution used to grid-fit Type 1 glyph outlines. */
+  outlineDpi?: number;
   imageIdPrefix?: string;
   password?: string;
-  recipient?: PubSecCredential; // X.509 certificate and private key for an Adobe.PubSec encrypted PDF.
+  /** X.509 certificate and private key for an Adobe.PubSec encrypted PDF. */
+  recipient?: PubSecCredential;
   onProgress?: PdfImportProgressCallback;
-  fontResolver?: PdfFontResolver; // Resolves a font program when the PDF references a non-embedded font.
-  pdfxOutputProfileResolver?: PdfXOutputProfileResolver; // Resolves a registered PDF/X output condition to its ICC profile bytes.
+  /** Resolves a font program when the PDF references a non-embedded font. */
+  fontResolver?: PdfFontResolver;
+  /** Resolves a registered PDF/X output condition to its ICC profile bytes. */
+  pdfxOutputProfileResolver?: PdfXOutputProfileResolver;
   optionalContentContext?: {
     event?: 'View' | 'Print' | 'Export';
     zoom?: number;
@@ -271,10 +315,16 @@ type PdfFontResolver = (font: Readonly<ImportedFontInfo>) => PdfResolvedFontProg
 
 ```text
 interface PdfResolvedFontProgram {
+  /** Reject missing glyphs when outlining text with this external program. */
+  requireGlyphs?: boolean;
   data: Uint8Array;
   format: 'truetype' | 'type1' | 'cff' | 'opentype';
 }
 ```
+
+A resolver is called only for a font without an embedded program. Return null when the program is unavailable. Outlining text with an unresolved font throws `PdfMissingFontProgramError` with `baseFont` and the subset-prefix-stripped `familyName`. Selecting the font alone does not require an outline.
+
+Set `requireGlyphs` to true to reject missing glyphs in the supplied program during outlining. `PdfMissingGlyphError` reports `baseFont` and `cid` (the byte code for a simple font or the CID for a composite font). Embedded fonts and other programs keep their existing missing-glyph behavior.
 
 ## Referenced contracts
 

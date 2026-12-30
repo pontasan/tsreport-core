@@ -2,18 +2,20 @@
 type: catalog
 title: "Type exports by subject"
 description: "Search all type-only exports by exact spelling."
-package_version: "1.1.0"
+package_version: "1.3.0"
 ---
 
 # Type exports by subject
 
 Use `import type` from `tsreport-core` for shared types. Import `BrowserPdfImageResources` and `BrowserPdfImagePreparationOptions` from `tsreport-core/browser`. For classes and values see the [runtime index](runtime.md). Names marked local in the reference cannot be imported from that declaration. Derive them [through the owner](lookup.md).
 
+Node.js only. Import the type `PdfBatchOptions` from [`tsreport-core/pdf-batch`](pdf/import.md).
+
 ## Report creation and layout
 
-* [Build and edit reports](reports/create.md) - CreateReportOptions, FontMap, ReportResources, ResolvedSubreportTemplate, SubreportTemplateResolver
-* [Check the finished layout](reports/preflight.md) - LayoutIssue, LayoutIssueCode, PreflightOptions
-* [Combine parts and insert contents](reports/books.md) - ReportBookOptions, ReportBookPart, TocOptions
+* [Build and edit reports](reports/create.md) - SubreportResources, CreateReportOptions, FontMap, ReportResources, ResolvedSubreportTemplate, SubreportTemplateResolver
+* [Check the finished layout](reports/preflight.md) - PreflightPlacement, LayoutIssue, LayoutIssueCode, PreflightOptions
+* [Combine parts and insert contents](reports/books.md) - ReportBookInput, ReportBookOptions, ReportBookPart, TocOptions
 * [Node runtime integration](reports/runtime.md) - NodeRuntimeBridge
 * [Parse, evaluate and format expressions](reports/expressions.md) - BinaryExpressionNode, CallExpressionNode, ConditionalExpressionNode, ExpressionAstNode, ExpressionEvaluationOptions, ExpressionReferenceMap, IdentifierExpressionNode, LiteralExpressionNode, MemberExpressionNode, ParsedExpression, TemplateExpressionNode, TemplateExpressionPart, TemplateTextPart, TemplateValuePart, UnaryExpressionNode
 * [Fit text in a box](reports/text.md) - LayoutLine, TextContentElement, TextContentStyle, TextLayoutOptions, TextLayoutResult
@@ -28,6 +30,11 @@ Use `import type` from `tsreport-core` for shared types. Import `BrowserPdfImage
 * [Compose blocks, borders and barcodes](reports/blocks.md) - BarcodeOptions, FlowBlock, FlowPageDecorator, FlowPageInfo, FlowPageSettings
 * [Lay out tables and crosstabs directly](reports/tables.md) - CrosstabDef, CrosstabGroupDef, CrosstabLayoutContext, CrosstabMeasureDef, TableCellDef, TableCellStyleDef, TableColumnDef, TableDef, TableLayoutContext, TableRowDef
 * [Parse and lay out formulas](reports/math.md) - AtomType, MathAccent, MathBox, MathDelimited, MathFraction, MathGlyph, MathLayoutContext, MathMatrix, MathNode, MathOperator, MathRadical, MathRow, MathScript, MathSpace, MathStyle, MathText
+* [Editable reports and template JSON](reports/documents.md) - ReportDocument
+* [Page layout documents and print plans](reports/publication.md) - LayoutDataSource, LayoutDatasets, LayoutPage, LayoutPattern, LayoutPatternPlacement, LayoutPatternSection, LayoutPlanInput, LayoutReportBinding, LayoutReportResolver, LayoutReportSection, LayoutResources, LayoutSection, LayoutSnapshot, LayoutUnderlay, PageLayout, PageLayoutBook, PageLayoutProject, ResolvedLayoutReport, ResolvedLayoutReports
+* [Patterns, areas and bound records](reports/patterns.md) - AreaSource, AreaTemplates, CompositionArea, CompositionData, CompositionPage, CompositionProject, PageComposition, PageDesign, PagePattern, PageRecord, PageSection, PatternTemplates, ReportReference, SheetAssets, SheetObservation
+* [Page analysis and source bindings](reports/extraction.md) - CompositionBinding, CompositionCell, CompositionImageStat, CompositionMark, PageAnalysis, PageEvidence, PageExtraction, PageField
+* [Pattern sharing, revisions and catalog rules](reports/revision.md) - CatalogRules, PatternExclusion, PatternMatch, PatternSharingPlan, RevisionChange, RevisionDecision, RevisionOptions, RevisionSource
 
 ## Template schema
 
@@ -69,9 +76,9 @@ Use `import type` from `tsreport-core` for shared types. Import `BrowserPdfImage
 
 ## PDF objects and interactive features
 
-* [Parse objects, resolve page trees and merge files](pdf/objects.md) - CollectedPage, PdfDict, PdfValue
+* [Parse objects, resolve page trees and merge files](pdf/objects.md) - PdfParseOptions, CollectedPage, PdfDict, PdfValue
 * [Rewrite, append revisions, linearize and redact](pdf/edit.md) - IncrementalObject, IncrementalUpdateOptions, PdfRedactionApplyOptions
-* [Importer, pages and font resources](pdf/import.md) - ImportedFontInfo, ImportedMathMlStructureNode, ImportedPage, ImportedPageBoxes, ImportedPageProperties, PdfFontResolver, PdfImportOptions, PdfImportProgress, PdfImportProgressCallback, PdfImportProgressStage, PdfResolvedFontProgram
+* [Importer, pages and font resources](pdf/import.md) - PdfByteSource, ImportedFontInfo, ImportedMathMlStructureNode, ImportedPage, ImportedPageBoxes, ImportedPageProperties, PdfFontResolver, PdfImportOptions, PdfImportProgress, PdfImportProgressCallback, PdfImportProgressStage, PdfResolvedFontProgram
 * [Imported catalog and document metadata](pdf/import-catalog.md) - ImportedArticleThread, ImportedCatalogModel, ImportedCollection, ImportedCollectionField, ImportedDocumentPart, ImportedDocumentPartHierarchy, ImportedEmbeddedFile, ImportedJavaScript, ImportedLinkAction, ImportedNameTreeEntry, ImportedNamedDestination, ImportedNumberTreeEntry, ImportedOutlineNode, ImportedPageLabel, ImportedWebCapture
 * [Imported annotations, fields and widgets](pdf/import-forms.md) - Imported3DArtwork, ImportedAnnotation, ImportedFormField, ImportedFormFieldFlag, ImportedFormWidget, ImportedRedactionAppearance
 * [Imported logical structure](pdf/import-tags.md) - ImportedArtifactStructure, ImportedListStructure, ImportedMarkedContentArtifact, ImportedPronunciationLexicon, ImportedRubyStructure, ImportedStructureAttribute, ImportedStructureContent, ImportedStructureModel, ImportedStructureNamespace, ImportedStructureNamespaceRoleTarget, ImportedStructureNode, ImportedStructureUserProperty, ImportedTableStructure, ImportedWarichuStructure

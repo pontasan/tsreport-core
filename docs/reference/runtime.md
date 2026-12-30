@@ -2,12 +2,14 @@
 type: catalog
 title: "Runtime API by task"
 description: "Find a value export and jump to its declaration by use case."
-package_version: "1.1.0"
+package_version: "1.3.0"
 ---
 
 # Runtime API by task
 
 Use a value import from `tsreport-core`. Check [entry requirements](lookup.md) for file access and image decoding. `PdfCanvasViewer`, `renderPageToPng` and `prepareBrowserPdfImageResources` require `tsreport-core/browser`. Use the [type index](types.md) for type-only names. The worker is a side-effect import.
+
+Node.js only. Import `importPdfFilePages` from [`tsreport-core/pdf-batch`](pdf/import.md).
 
 ## Report creation and layout
 
@@ -28,6 +30,11 @@ Use a value import from `tsreport-core`. Check [entry requirements](lookup.md) f
 * [Compose blocks, borders and barcodes](reports/blocks.md) - appendBorderNodes, buildBackgroundRect, flowLayout, lineStyleDash, renderBarcode
 * [Lay out tables and crosstabs directly](reports/tables.md) - layoutCrosstab, layoutTable
 * [Parse and lay out formulas](reports/math.md) - layoutMathFormula, parseMathLaTeX
+* [Editable reports and template JSON](reports/documents.md) - compileReportDocument, convertShapeStroke, decodeTemplateValue, encodeTemplateValue, isOutputBand, isReportInput, openReportDocument, parseTemplateJson, readReportTemplate, reportModel, resolveReportTemplate, saveReportDocument, stringifyTemplateJson
+* [Page layout documents and print plans](reports/publication.md) - bindLayoutReport, composeLayoutBook, composePageLayout, freezeLayout, insertLayoutPattern, insertLayoutReport, layoutComposition, layoutInspection, layoutPatternReportIds, layoutReportInput, layoutSequence, layoutUnderlaysForSections, measureLayoutReports, moveLayoutSection, openPageLayout, pageLayoutFromComposition, pageLayoutFromReports, pageLayoutParts, paginateLayout, preparePageLayout, removeLayoutReport, renderLayoutPart, resolveLayoutReports, savePageLayout, validatePageLayout
+* [Patterns, areas and bound records](reports/patterns.md) - applyCompositionEdit, areaDataSource, assembleComposition, bindLayoutRows, commonReportFields, composePages, composeProject, compositionAreas, compositionDefinition, compositionFieldElements, compositionPart, emptyLayout, fitCompositionTemplate, hasCompositionRecords, insertCompositionSection, materializeComposition, openComposition, packAssets, paginateComposition, paginateSection, placementPreview, readComposition, regroupCompositionPage, saveComposition, setCompositionAreas, unpackAssets, validateComposition
+* [Page analysis and source bindings](reports/extraction.md) - bindCompositionCells, compositionBindingIssue, compositionCells, compositionEvidence, compositionImageStats, compositionIssue, compositionMarks, designBounds, emptyCompositionSlots, extractCompositionPage, inferPageSection, matchPageSection, measureRuledTable, reconcilePageAnalyses
+* [Pattern sharing, revisions and catalog rules](reports/revision.md) - canSharePatterns, catalogIndex, planPatternSharing, planRevision, revisionRecords, storeRevisionRows, validateListingIds
 
 ## Render tree and drawing backends
 
@@ -50,7 +57,7 @@ Use a value import from `tsreport-core`. Check [entry requirements](lookup.md) f
 
 * [Parse objects, resolve page trees and merge files](pdf/objects.md) - PdfDocument, PdfName, PdfRef, PdfStream, PdfString, collectPdfPages, decodePdfTextStringBytes, encodePdfTextStringBytes, mergePdfFiles, parsePdf, parsePdfObject
 * [Rewrite, append revisions, linearize and redact](pdf/edit.md) - appendIncrementalUpdate, applyPdfRedactions, linearizePdf, rewritePdfToTraditional
-* [Importer, pages and font resources](pdf/import.md) - PdfImporter, getPdfPageCount, importPdfPage, normalizePdfEmbeddedFont, parsePdfDateText, pdfStringToText
+* [Importer, pages and font resources](pdf/import.md) - PdfMissingFontProgramError, PdfMissingGlyphError, PdfImporter, getPdfPageCount, importPdfPage, normalizePdfEmbeddedFont, parsePdfDateText, pdfStringToText
 * [FDF and XFA data exchange](pdf/forms.md) - FdfDocument, decodePdfXfaXml, parseFdf, validatePdfXfa, writeFdf
 * [XMP, language, extensions and output intent](pdf/metadata.md) - buildPdfXmpPacket, classifyPdfName, comparePdfSpecificationVersions, parsePdfPronunciationLexicon, parsePdfXmpPacket, requiredPdfVersionForExtensions, resolvePdfPronunciation, validateBcp47LanguageTag, validatePdfDestinationProfileReference, validatePdfDeveloperExtensions, validatePdfOpiMetadata, validatePdfSecondClassName, validatePdfThirdClassName, validatePdfXmpSynchronization
 * [PDF fragment identifiers](pdf/fragments.md) - parsePdfFragmentIdentifier, resolvePdfFragmentIdentifier, serializePdfFragmentIdentifier

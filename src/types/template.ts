@@ -1094,6 +1094,8 @@ export interface PathDef extends ElementBase {
   d: string
   /** Compact shared vector definitions retained from an immutable PDF paint run. */
   pdfSourceVector?: PdfSourceVectorDef
+  /** Decoded field and physical type size of an imported text outline. */
+  compositionText?: { value: string; size: number }
   /** Maps path coordinates into element-local coordinates before painting. */
   affineTransform?: [number, number, number, number, number, number]
   viewBox?: [number, number, number, number]
@@ -1535,6 +1537,8 @@ export interface FrameSoftMaskDef {
 }
 
 export interface SubreportDef extends ElementBase {
+  /** Keep content inside the element and reject page breaks or excess height. */
+  fixedBox?: boolean
   type: 'subreport'
   templateExpression: Expression
   dataSourceExpression?: Expression

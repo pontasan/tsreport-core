@@ -1,3 +1,4 @@
+import { readReportTemplate } from '../document/report.js'
 import type { ReportTemplate, DataSource } from '../types/template.js'
 import type { RenderDocument } from '../types/render.js'
 import { NodeLocalFileResolver } from '../node-file-resolver.js'
@@ -13,7 +14,7 @@ import { ResourceResolver } from './resource-resolver.js'
 
 function readTemplateJsonFromFile(path: string, localFileResolver: NodeLocalFileResolver): ReportTemplate {
   const text = localFileResolver.readText(path)
-  return JSON.parse(text) as ReportTemplate
+  return readReportTemplate(text)
 }
 
 function createDefaultSubreportResolver(

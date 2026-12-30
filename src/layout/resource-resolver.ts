@@ -37,6 +37,10 @@ class ResourceResolverState {
   deferredImages?: (() => void)[]
   runtimeImageCounter = 0
   localImageCounter = 0
+  scoped?: WeakMap<ReportResources, ResourceResolver>
+  output?: ResourceResolver
+  imageIds?: Map<string, string>
+  pageImages?: ReportResources['images']
   readonly resolverViews = new Map<string, ResourceResolver>()
 
   constructor(
@@ -48,6 +52,11 @@ class ResourceResolverState {
     this.localFileResolver = localFileResolver
       ?? (getNodeRuntimeBridge() === null ? undefined : new NodeLocalFileResolver(fileRoot))
   }
+}
+
+export interface SubreportResources extends ReportResources {
+  /** Images already registered on the containing page, keyed by their published ID. */
+  pageImages?: ReportResources['images']
 }
 
 export interface ReportResources {
@@ -127,6 +136,21 @@ export class ResourceResolver {
     this.resolveBareLocalFiles = resolveBareLocalFiles && this.state.localFileResolver !== undefined
   }
 
+  // A linked report can have its own workspace. Resolve references inside
+  // that scope, then publish each image under a distinct document-wide ID.
+  forResources(resources: SubreportResources, directory: string, local: boolean): ResourceResolver {
+    const scopes = this.state.scoped ??= new WeakMap()
+    let scope = scopes.get(resources)
+    if (!scope) {
+      scope = new ResourceResolver(resources, directory, local)
+      scope.state.output = this.state.output ?? this
+      scope.state.imageIds = new Map()
+      scope.state.pageImages = resources.pageImages
+      scopes.set(resources, scope)
+    }
+    return scope.forWorkingDirectory(directory, local)
+  }
+
   forWorkingDirectory(workingDirectory: string, resolveBareLocalFiles: boolean): ResourceResolver {
     const localResolution = resolveBareLocalFiles && this.state.localFileResolver !== undefined
     const key = workingDirectory + '\0' + localResolution
@@ -160,6 +184,23 @@ export class ResourceResolver {
    * Returns the final image ID for available and passthrough references, or null for missing data.
    */
   ensureImageAvailable(imageId: string): ResourceImageResolution {
+    // Page assets are independent of the linked workspace's image policy.
+    if (this.state.pageImages && Object.prototype.hasOwnProperty.call(this.state.pageImages, imageId)) return imageId
+    const local = this.resolveImageReference(imageId)
+    const { output, imageIds } = this.state
+    if (local === null || !output) return local
+    const existing = imageIds!.get(local)
+    if (existing) return existing
+    const bytes = this.getImageData(local)
+    if (bytes === undefined) return local
+    let id: string
+    do { id = '__scope_' + output.state.runtimeImageCounter++ } while (output.getImageData(id) !== undefined)
+    output.addRuntimeImage(id, bytes)
+    imageIds!.set(local, id)
+    return id
+  }
+
+  private resolveImageReference(imageId: string): ResourceImageResolution {
     if (this.hasNonLocalImage(imageId)) return imageId
 
     if (isDataUri(imageId)) {
@@ -229,7 +270,7 @@ export class ResourceResolver {
     const cached = this.state.runtimeImageSizes?.[imageId]
     if (cached) return cached
 
-    const data = this.getImageData(imageId)
+    const data = (this.state.output ?? this).getImageData(imageId)
     if (!data) return null
 
     if (typeof data === 'string' && !isDecodableInlineImage(data)) return null
@@ -244,7 +285,9 @@ export class ResourceResolver {
   }
 
   deferImage(load: () => void): void {
-    (this.state.deferredImages ??= []).push(load)
+    const state = this.state.output?.state ?? this.state
+    const queue = state.deferredImages ??= []
+    queue.push(load)
   }
 
   // A report and its children share this queue. Keep the fixed image boxes

@@ -276,6 +276,8 @@ export interface PdfContentInterpreterOptions {
   /** Converts shown text to glyph-outline paths instead of semantic text elements. */
   outlineText?: boolean
   preserveTextRuns?: boolean
+  /** Retain decoded text on embedded glyph paths for composition. */
+  compositionText?: boolean
   /** Keep original user-space paints on editable Form children. Implies preserveTextRuns. */
   preserveFormPaints?: boolean
   /** Target raster resolution used when grid-fitting outlined Type 1 glyphs. */
@@ -319,10 +321,11 @@ export class PdfContentInterpreter {
   private readonly includeInvisibleText: boolean
   private readonly outlineText: boolean
   private readonly preserveTextRuns: boolean
+  private readonly compositionText: boolean
   private readonly preserveFormPaints: boolean
   private readonly canvasImages?: CanvasImageSink
   private recorder?: FormPaintRecorder
-  private readonly sourceFonts = new Map<PdfDict, Record<string, PdfRawValueDef>>()
+  private readonly sourceFonts: Map<PdfDict, Record<string, PdfRawValueDef>>
   private readonly outlineDpi: number | undefined
   private readonly fontResolver: PdfFontResolver | undefined
   private readonly imageIdPrefix: string
@@ -362,6 +365,7 @@ export class PdfContentInterpreter {
 
   constructor(options: PdfContentInterpreterOptions, parent?: PdfContentInterpreter) {
     // Forms belong to the same page, but a custom resolver can be stateful.
+    this.sourceFonts = parent ? parent.sourceFonts : new Map()
     this.fontCache = parent && !options.fontResolver ? parent.fontCache : new Map()
     this.imageCache = parent && parent.deviceCmykTransform === options.deviceCmykTransform
       ? parent.imageCache : new WeakMap()
@@ -373,6 +377,7 @@ export class PdfContentInterpreter {
     this.outlineText = options.outlineText === true
     this.canvasImages = options.canvasImages
     this.preserveFormPaints = options.preserveFormPaints === true
+    this.compositionText = options.compositionText === true
     this.preserveTextRuns = options.preserveTextRuns === true || this.preserveFormPaints
     if (this.outlineText && this.preserveTextRuns) throw new Error('outlineText and preserveTextRuns are mutually exclusive')
     if (options.outlineDpi !== undefined && (!Number.isFinite(options.outlineDpi) || options.outlineDpi <= 0)) {
@@ -1119,7 +1124,7 @@ export class PdfContentInterpreter {
     if (!(fontDict instanceof Map)) throw new Error('PDF import error: font resource must be a dictionary')
     let decoder = this.fontCache.get(fontDict)
     if (!decoder) {
-      decoder = createFontDecoder(this.doc, fontDict, this.fontResolver)
+      decoder = createFontDecoder(this.doc, fontDict, this.fontResolver, this.outlineText)
       this.fontCache.set(fontDict, decoder)
     }
     this.textState.font = decoder
@@ -1154,8 +1159,7 @@ export class PdfContentInterpreter {
       this.emitType3Text(segments)
       return
     }
-    if (this.textState.font.outlineOnly || this.outlineText || this.preserveTextRuns) {
-      if (!this.textState.font.hasGlyphOutlines) throw new Error('PDF import error: outlining text requires an embedded or resolved font program')
+    if (this.textState.font.outlineOnly || this.outlineText || this.preserveTextRuns || (this.compositionText && this.textState.font.hasGlyphOutlines)) {
       const segments: Array<Uint8Array | number> = []
       for (let i = 0; i < array.length; i++) {
         const value = this.resolve(array[i]!)
@@ -1163,7 +1167,27 @@ export class PdfContentInterpreter {
         else if (typeof value === 'number') segments.push(value)
         else throw new Error('PDF import error: TJ array must contain strings and numbers')
       }
-      this.emitOutlineText(segments)
+      // A TJ displacement moves the pen without contributing any characters.
+      // Keep column gaps out of editable strings, but retain an ActualText span
+      // as one replacement. TJ uses thousandths of a text-space unit.
+      let start = 0
+      if (this.compositionText && !this.preserveTextRuns && !this.outlineText && !this.markedContentStack.some(frame => frame.actualText !== null)) {
+        let shift = 0
+        for (let i = 0; i < segments.length; i++) {
+          const part = segments[i]!
+          if (typeof part === 'number') {
+            shift += part
+            continue
+          }
+          if (!part.length) continue
+          if (Math.abs(shift) >= 1000 && i > start) {
+            this.emitOutlineText(segments.slice(start, i))
+            start = i
+          }
+          shift = 0
+        }
+      }
+      this.emitOutlineText(start ? segments.slice(start) : segments)
       return
     }
     // Process items sequentially: strings emit runs and numeric adjustments
@@ -1230,8 +1254,7 @@ export class PdfContentInterpreter {
       this.emitType3Text([resolved.bytes])
       return
     }
-    if (this.textState.font.outlineOnly || this.outlineText || this.preserveTextRuns) {
-      if (!this.textState.font.hasGlyphOutlines) throw new Error('PDF import error: outlining text requires an embedded or resolved font program')
+    if (this.textState.font.outlineOnly || this.outlineText || this.preserveTextRuns || (this.compositionText && this.textState.font.hasGlyphOutlines)) {
       this.emitOutlineText([resolved.bytes])
       return
     }
@@ -1321,7 +1344,8 @@ export class PdfContentInterpreter {
     const sourceDefinitions: Array<{ commands: number[], coords: number[] }> = []
     const sourceInstances: Array<{ definitionIndex: number, matrix: Matrix }> = []
     const sourceDefinitionByCid = new Map<number, number>()
-    const sourceBacked = (ts.renderMode === 0 || (this.preserveTextRuns && ts.renderMode === 4)) && !invisible
+    const keepRun = this.preserveTextRuns || this.compositionText
+    const sourceBacked = (ts.renderMode === 0 || (keepRun && ts.renderMode === 4)) && !invisible
     const outlinePpem = this.outlinePpem(m)
     const vertical = ts.font.vertical
     // penX/penY accumulate the text-space displacement (em-scaled pt). Vertical
@@ -1404,7 +1428,7 @@ export class PdfContentInterpreter {
           }),
         }
       }
-      if (this.preserveTextRuns && textModeStrokes(ts.renderMode)) {
+      if (keepRun && textModeStrokes(ts.renderMode)) {
         // Stroke widths are in PDF user space, independent of glyph scale.
         // Keep the page CTM outside both the text matrix and the preview path.
         const outer = pdfUserToPageMatrix(this.state.ctm, this.pageHeight)
@@ -1429,7 +1453,17 @@ export class PdfContentInterpreter {
         if (this.state.dashArray.length > 0) element.strokeDasharray = this.state.dashArray.slice()
         if (this.state.dashOffset !== 0) element.strokeDashoffset = this.state.dashOffset
       }
-      if (element.pdfSourceVector && this.preserveTextRuns) {
+      const marked: { actualText?: string } = {}
+      if (this.compositionText || (keepRun && element.pdfSourceVector)) this.applyMarkedContentActualText(marked)
+      if (this.compositionText) {
+        let value = ''
+        if (marked.actualText !== undefined) value = marked.actualText
+        else for (const segment of segments) {
+          if (typeof segment !== 'number') value += ts.font.decodeField(segment)
+        }
+        if (value) element.compositionText = { value, size: Math.hypot(m[2], m[3]) * ts.fontSize }
+      }
+      if (element.pdfSourceVector && keepRun) {
         if (this.preserveFormPaints) element.pdfSourceVector.sourcePath = element.d
         const dictionary = ts.font.dictionary
         let font = this.sourceFonts.get(dictionary)
@@ -1447,7 +1481,7 @@ export class PdfContentInterpreter {
           charSpacing: ts.charSpacing, wordSpacing: ts.wordSpacing, rise: ts.rise,
           segments: segments.map(function (s) { return typeof s === 'number' ? s : s.slice() }),
         }
-        this.applyMarkedContentActualText(element.pdfSourceVector.textRun)
+        if (marked.actualText !== undefined) element.pdfSourceVector.textRun.actualText = marked.actualText
       }
       if (textModeFills(ts.renderMode)) {
         const paint = this.state.fillPaint
@@ -1475,9 +1509,7 @@ export class PdfContentInterpreter {
     if (ts.renderMode < 4) return
     this.pendingTextClip.requested = true
     if (bytes.length === 0) return
-    if (ts.font === null || !ts.font.hasGlyphOutlines) {
-      throw new Error('PDF import error: text clipping requires an embedded font program or PdfImportOptions.fontResolver')
-    }
+    if (ts.font === null) throw new Error('PDF import error: text shown before Tf')
     const m = multiplyMatrix(this.state.ctm, ts.textMatrix)
     const commands: number[] = []
     const coords: number[] = []
@@ -1850,6 +1882,7 @@ export class PdfContentInterpreter {
       fontResolver: this.fontResolver,
       outlineText: this.outlineText,
       preserveTextRuns: this.preserveTextRuns,
+      compositionText: this.compositionText,
       outlineDpi: this.outlineDpi,
       canvasImages: this.canvasImages,
       imageIdPrefix: `${this.imageIdPrefix}_pat${this.patternCellCounter++}`,
@@ -2565,6 +2598,7 @@ export class PdfContentInterpreter {
       fontResolver: this.fontResolver,
       outlineText: this.outlineText,
       preserveTextRuns: this.preserveTextRuns,
+      compositionText: this.compositionText,
       outlineDpi: this.outlineDpi,
       imageIdPrefix: `${this.imageIdPrefix}_form${this.imageCounter++}_`,
       visitedForms: this.visitedForms,
@@ -2908,6 +2942,7 @@ export class PdfContentInterpreter {
       fontResolver: this.fontResolver,
       outlineText: this.outlineText,
       preserveTextRuns: this.preserveTextRuns,
+      compositionText: this.compositionText,
       outlineDpi: this.outlineDpi,
       canvasImages: this.canvasImages,
       imageIdPrefix: `${this.imageIdPrefix}_smask${this.imageCounter++}_`,
@@ -3385,6 +3420,7 @@ export class PdfContentInterpreter {
       fontResolver: this.fontResolver,
       outlineText: this.outlineText,
       preserveTextRuns: this.preserveTextRuns,
+      compositionText: this.compositionText,
       outlineDpi: this.outlineDpi,
       canvasImages: this.canvasImages ? job => probes.set(job.id, job) : undefined,
       imageIdPrefix: `${this.imageIdPrefix}_smask${this.imageCounter}_`,

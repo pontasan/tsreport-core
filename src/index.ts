@@ -91,7 +91,7 @@ export type {
 export { PathCommand } from './types/index.js'
 
 // Layout engine
-export { preflight, type LayoutIssue, type LayoutIssueCode, type PreflightOptions } from './layout/preflight.js'
+export { preflight, type LayoutIssue, type LayoutIssueCode, type PreflightPlacement, type PreflightOptions } from './layout/preflight.js'
 export { layoutText, type TextLayoutOptions, type TextLayoutResult, type LayoutLine } from './layout/text-layout.js'
 export { canBreakGraphemeAt, graphemeBreaks, graphemeClusters } from './layout/grapheme-break.js'
 export { normalizeUnicodeText, type UnicodeNormalizationForm } from './layout/unicode-normalization.js'
@@ -104,14 +104,14 @@ export {
   type TextContentStyle,
   type TextContentElement,
   type CreateReportOptions,
-  type ReportBookPart,
+  type ReportBookPart, type ReportBookInput,
   type ReportBookOptions,
   type ResolvedSubreportTemplate,
   type SubreportTemplateResolver,
 } from './layout/engine.js'
 export { createReportFromFile } from './layout/create-report-from-file.js'
 export { findElementById, getElementChildren } from './template-element-selector.js'
-export type { ReportResources } from './layout/resource-resolver.js'
+export type { ReportResources, SubreportResources } from './layout/resource-resolver.js'
 export { installNodeRuntime, type NodeRuntimeBridge } from './node-runtime-bridge.js'
 export { brotliCompress, brotliDecompress } from './compression/brotli.js'
 export type { BrotliCompressionOptions } from './compression/brotli.js'
@@ -307,6 +307,7 @@ export {
   type PdfImportOptions, type PdfImportProgress, type PdfImportProgressCallback, type PdfImportProgressStage,
   type PdfFontResolver, type PdfResolvedFontProgram,
 } from './pdf/pdf-page-importer.js'
+export { PdfMissingGlyphError, PdfMissingFontProgramError } from './pdf/pdf-text-decoder.js'
 export {
   parsePdfPronunciationLexicon,
   resolvePdfPronunciation,
@@ -1033,3 +1034,26 @@ export {
   pdfToDxf,
   pdfToDxfBytes,
 } from './dxf/pdfconvert.js'
+
+export {
+  composePages, compositionPart, paginateComposition, paginateSection,
+  type PageComposition, type PagePattern, type PageSection, type PageDesign, type PageRecord, type CompositionPage,
+} from './layout/composition.js'
+export {
+  designBounds, compositionMarks, compositionEvidence, measureRuledTable, compositionIssue, emptyCompositionSlots, extractCompositionPage, inferPageSection, matchPageSection, reconcilePageAnalyses, type PageEvidence,
+  type PageField, type PageAnalysis, type PageExtraction,
+} from './layout/composition-source.js'
+
+export * as reportModel from './document/index.js'
+export type { ReportDocument } from './document/model.js'
+export { compileReportDocument, convertShapeStroke, isOutputBand } from './document/compile.js'
+export { saveReportDocument, openReportDocument, readReportTemplate, resolveReportTemplate, isReportInput } from './document/report.js'
+export { parseTemplateJson, stringifyTemplateJson, encodeTemplateValue, decodeTemplateValue } from './document/json.js'
+export * from './document/composition.js'
+export * from './document/page-layout.js'
+export * from './document/pattern-sharing.js'
+export type { CompositionArea, AreaSource } from './layout/composition-areas.js'
+export * from './document/revision.js'
+export { catalogIndex, type CatalogRules } from './layout/catalog.js'
+
+export { compositionImageStats, type CompositionImageStat, compositionCells, compositionBindingIssue, bindCompositionCells, type CompositionMark, type CompositionCell, type CompositionBinding } from './layout/composition-bindings.js'

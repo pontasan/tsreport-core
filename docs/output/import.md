@@ -2,7 +2,7 @@
 type: recipe
 title: "Reuse an existing PDF page"
 description: "Choose editable import, retained PDF text or paints, or single-page reconstruction."
-package_version: "1.1.0"
+package_version: "1.3.0"
 ---
 
 # Reuse an existing PDF page

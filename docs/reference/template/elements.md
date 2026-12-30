@@ -2,7 +2,7 @@
 type: reference
 title: "Element union, callbacks and nested data"
 description: "ElementDef, ElementBase, Expression, table cells, subreports and crosstabs."
-package_version: "1.2.0"
+package_version: "1.3.0"
 ---
 
 # Element union, callbacks and nested data
@@ -59,14 +59,19 @@ interface ElementBase {
 
 ```text
 interface SubreportDef extends ElementBase {
+  /** Keep content inside the element and reject page breaks or excess height. */
+  fixedBox?: boolean;
   type: 'subreport';
   templateExpression: Expression;
   dataSourceExpression?: Expression;
   parameters?: SubreportParamDef[];
-  parametersMapExpression?: Expression; // Expression yielding an object whose entries are merged into the child parameters (individual `parameters` win).
+  /** Expression yielding an object whose entries are merged into the child parameters (individual `parameters` win). */
+  parametersMapExpression?: Expression;
   returnValues?: ReturnValueDef[];
-  usingCache?: boolean; // Caches the resolved child template per template name within the parent report run.
-  runToBottom?: boolean; // Consumes the remaining space of the page/column after the subreport content.
+  /** Caches the resolved child template per template name within the parent report run. */
+  usingCache?: boolean;
+  /** Consumes the remaining space of the page/column after the subreport content. */
+  runToBottom?: boolean;
 }
 ```
 

@@ -2,7 +2,7 @@
 type: guide
 title: "Choose an API by input and required result"
 description: "Select by input type, result type and whether layout must change."
-package_version: "1.1.0"
+package_version: "1.3.0"
 ---
 
 # Choose an API by input and required result
@@ -11,6 +11,8 @@ Use the row matching the value in hand. Keep the template and data for changes t
 
 | Input | Required result | API | Check |
 | --- | --- | --- | --- |
+| Editable .layout | Edit and repaginate | [openPageLayout and composePageLayout](../layout/publication.md) | Resolve linked reports, preserve the parent and check printed pages |
+| Editable .report | Edit ordered bands | [openReportDocument](../reference/reports/documents.md) | Round-trip with saveReportDocument |
 | ReportTemplate + DataSource | RenderDocument | [createReport](program.md) | Text and totals by page |
 | Node .report path + DataSource | RenderDocument | [createReportFromFile](file.md) | Resource base and fileRoot |
 | Merge consecutive table records | Variable column spans, row spans and heights | [layoutTableBands](../reference/reports/table-bands.md) | Pass indivisible bands to linked frames |

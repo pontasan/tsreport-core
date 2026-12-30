@@ -213,3 +213,60 @@ const batch: Promise<number> = importPdfFilePages('input.pdf', batchOptions, (pa
   void result
 })
 void batch
+
+import { composePages, compositionMarks, extractCompositionPage, inferPageSection, paginateSection, paginateComposition,
+  type PageAnalysis, type PageComposition } from 'tsreport-core'
+declare const analysis: PageAnalysis
+declare const book: PageComposition
+const original = reader.importPage(0, { compositionText: true })
+const marks = compositionMarks(original)
+const observed = extractCompositionPage(original, analysis, 'sample')
+const proposal = inferPageSection([observed], 'cards', 1)
+paginateSection(proposal.pattern, proposal.section.records)
+paginateComposition(book)
+composePages(book, 'body')
+
+import {
+  reportModel, compileReportDocument, openReportDocument, saveReportDocument,
+  openComposition, saveComposition, composeProject, emptyLayout, type ReportDocument,
+} from 'tsreport-core'
+const source: ReportDocument = reportModel.createDefaultTemplate('sample')
+const restored: ReportDocument = openReportDocument(saveReportDocument(source))
+const compiled: ReportTemplate = compileReportDocument(restored)
+createReport(restored, data)
+createReport(compiled, data)
+createReportBook([{ template: restored, data }, { template: compiled, data }])
+const publication = emptyLayout(200, 300, 2, 3)
+publication.templates = { pattern1: { detail: restored } }
+openComposition(saveComposition(publication)).then(project => composeProject(project, 'body', undefined, () => ({ template: restored, data })))
+
+import { compositionAreas, setCompositionAreas, areaDataSource, type CompositionArea, type AreaSource } from 'tsreport-core'
+const baseArea = compositionAreas(publication, 'pattern1')[0]!
+const continuation: AreaSource = { type: 'continue', from: baseArea.id }
+const secondArea: CompositionArea = { ...baseArea, id: 'B', source: continuation }
+areaDataSource(setCompositionAreas(publication, 'pattern1', [baseArea, secondArea]).data, 0, 'B')
+
+import { insertCompositionSection } from 'tsreport-core'
+insertCompositionSection(publication, 0, { columns: 3, rows: 3, start: 'after', gap: 8 }, data)
+
+import { pageLayoutFromComposition, savePageLayout, openPageLayout, composePageLayout, type PageLayoutProject } from 'tsreport-core'
+const parentLayout: PageLayoutProject = pageLayoutFromComposition(publication)
+void openPageLayout(savePageLayout(parentLayout))
+void composePageLayout(parentLayout, 'body')
+
+import { pageLayoutFromReports, compositionImageStats, type CompositionImageStat, type PageExtraction } from 'tsreport-core'
+const linkedBook: PageLayoutProject = pageLayoutFromReports([{ workspace: 'samples', path: 'cover.report' }])
+void openPageLayout(savePageLayout(linkedBook))
+const imageStats: (sheet: PageExtraction) => CompositionImageStat[] = compositionImageStats
+void imageStats
+
+import { layoutInspection, layoutComposition, preflight, canSharePatterns, planPatternSharing, planRevision } from 'tsreport-core'
+const renderedBook = await composePageLayout(parentLayout, 'body')
+const inspection = layoutInspection(renderedBook.pages, layoutComposition(parentLayout).data.sections)
+preflight(renderedBook.document, { placements: inspection.placements })
+if (canSharePatterns(parentLayout)) {
+  const candidates = await planPatternSharing(parentLayout, { tolerance: 1, sizeTolerance: 2 })
+  candidates.apply(new Set(candidates.matches.map(match => match.source)))
+}
+const revisions = planRevision(parentLayout, [], { datasets: ['data1'], fields: ['id'], batch: 'first' })
+revisions.apply(revisions.changes.map(() => 'defer'))

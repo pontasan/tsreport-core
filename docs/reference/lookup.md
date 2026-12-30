@@ -2,18 +2,19 @@
 type: guide
 title: "Resolve an API name and verify the build"
 description: "Select a package entry, resolve a symbol and derive nested types without private imports."
-package_version: "1.2.0"
+package_version: "1.3.0"
 ---
 
 # Resolve an API name and verify the build
 
-Check `npm ls tsreport-core` in the consumer. The [version guide](../development/api.md) lists changes through 1.2.0. See [contracts](index.md) for signatures.
+Check `npm ls tsreport-core` in the consumer. The [version guide](../development/api.md) lists changes through 1.3.0. See [contracts](index.md) for signatures.
 
 | Entry | Use |
 | --- | --- |
 | `tsreport-core` | Shared exports. Node selects the Node bridge under the Node condition. |
 | `tsreport-core/node` | Same names with the Node bridge installed. Use for file paths and Node decoders. |
 | `tsreport-core/browser` | Shared names plus `PdfCanvasViewer`, `renderPageToPng`, `prepareBrowserPdfImageResources` and types `BrowserPdfImageResources` and `BrowserPdfImagePreparationOptions`. No Node filesystem. |
+| `tsreport-core/pdf-batch` | Node.js only. [importPdfFilePages and PdfBatchOptions](pdf/import.md). |
 | `tsreport-core/pdf-image-worker` | Side-effect import inside a [dedicated worker](../output/preview.md). No named exports. |
 
 1. Find the exact spelling in [values](runtime.md) or [types](types.md). For a method look up the class. From the installed package root run `rg --no-ignore '^### ReportTemplate( |$)' docs/reference` with the requested name.

@@ -2,7 +2,7 @@
 type: reference
 title: "Build and edit reports"
 description: "createReport, createReportFromFile, FontMap, ReportResources and element lookup."
-package_version: "1.1.0"
+package_version: "1.3.0"
 ---
 
 # Build and edit reports
@@ -11,13 +11,28 @@ Use createReport for parsed objects or createReportFromFile for Node paths. Comb
 
 [`tsreport-core` or `tsreport-core/node`](../lookup.md) · [Build an invoice in TypeScript](../../start/program.md)
 
+## Editable documents
+
+Use the shared `ReportDocument` type for editable files and composition patterns. Its ordered `bands` array retains disabled bands, drafts, group names and element IDs. The authoring client owns selection, undo history and the interpretation of `testDataPath`. Core never reads test data from this field.
+
+```ts
+const source = openReportDocument(json)
+const document = createReport(source, { rows }, options)
+const saved = saveReportDocument(source, 2)
+```
+
+- `openReportDocument` reads unversioned and version 1 documents, including binary artwork. `saveReportDocument` writes `reportVersion: 1`. An unsupported version fails on read.
+- `reportModel.createDefaultTemplate(name)` and `reportModel.createDefaultElement(id, kind, x, y, width, height)` construct editable objects.
+- `compileReportDocument(source)` produces the native `ReportTemplate` for a normalized document. Disabled bands and drafts are excluded. Use `readReportTemplate(json)` for a stored document or a native template. In Node, `createReportFromFile` supports both forms for the main report and relative subreports.
+- Keep callbacks in memory. JSON expressions must be serializable. Use `parseTemplateJson` and `stringifyTemplateJson` to preserve binary arrays in partial documents.
+
 ## Runtime exports
 
 ### createReport
 
 ```text
-function createReport<T extends DataSource>(template: ReportTemplate, dataSource: T, fontMap?: FontMap): RenderDocument;
-function createReport<T extends DataSource>(template: ReportTemplate, dataSource: T, options?: CreateReportOptions): RenderDocument;
+function createReport<T extends DataSource>(template: ReportTemplate | ReportDocument, dataSource: T, fontMap?: FontMap): RenderDocument;
+function createReport<T extends DataSource>(template: ReportTemplate | ReportDocument, dataSource: T, options?: CreateReportOptions): RenderDocument;
 ```
 
 ### createReportFromFile (Node filesystem)
@@ -59,11 +74,22 @@ interface CreateReportOptions {
 }
 ```
 
+### SubreportResources
+
+```text
+interface SubreportResources extends ReportResources {
+  /** Images already registered on the containing page, keyed by their published ID. */
+  pageImages?: ReportResources['images'];
+}
+```
+
 ### ResolvedSubreportTemplate
 
 ```text
 interface ResolvedSubreportTemplate {
   template: ReportTemplate;
+  resources?: SubreportResources;
+  resolveSubreportTemplate?: SubreportTemplateResolver;
   workingDirectory?: string;
 }
 ```

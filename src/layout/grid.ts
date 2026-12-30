@@ -30,6 +30,8 @@ export interface GridMaster {
 }
 
 export interface GridItem {
+  /** Requested content height in points when rowSizing is content. */
+  height?: number
   /** Minimum spanned width in points, including padding. Never reduces columnSpan. */
   minWidth?: number
   /** Use the named master on every page carrying this record. */
@@ -48,6 +50,7 @@ export interface GridItem {
 }
 
 export interface GridOptions<T> {
+  rowSizing?: 'fixed' | 'content'
   /** Compact mode minimizes page count, then repeated headings, then penalties, then favors fuller earlier pages. */
   pagination?: 'auto' | 'compact'
   /** Compact mode sums nonnegative penalties for nonempty candidate pages after comparing heading copies. */
@@ -179,6 +182,8 @@ class GridCursor<T> {
   private readonly dy: number
   private readonly xs?: number[]
   private readonly ys?: number[]
+  private heights?: number[]
+  private bottom = Infinity
   private next = 0
   private labels?: (readonly string[] | undefined)[]
   private changes?: LabelChange[]
@@ -197,6 +202,10 @@ class GridCursor<T> {
         master = typeof selected === 'function' ? selected(number, side, opening) : selected
       }
       cache?.set(name, master)
+    }
+    if (options.rowSizing === 'content') {
+      this.heights = []
+      this.bottom = master.height - (master.margins?.bottom ?? 0)
     }
     this.measure = options.measureHeight
     this.page = { number, side, master, items: [] }
@@ -234,11 +243,28 @@ class GridCursor<T> {
     }
   }
 
+  // Preserve full row heights on a partially occupied opening sheet.
+  limitHeight(bottom: number): void {
+    if (this.heights) { this.bottom = Math.min(this.bottom, bottom); return }
+    const { rows, columns, rowGap = 0 } = this.page.master
+    for (let row = 0; row < rows; row++) {
+      const edge = this.y + (this.ys ? this.ys[row + 1]! : (row + 1) * this.dy) - rowGap
+      if (exceeds(edge, bottom, rows + 2)) {
+        this.mask.fill(1, row * columns)
+        return
+      }
+    }
+  }
+
   private rewind(length: number, position: number): void {
     const { items, master } = this.page
     while (items.length > length) {
       const cell = items.pop()!
       mark(this.mask, master.columns, cell.row, cell.column, cell.rowSpan, cell.columnSpan, 0)
+    }
+    if (this.heights) {
+      this.heights.length = length
+      this.sizeRows()
     }
     const changes = this.changes
     if (changes) {
@@ -271,6 +297,41 @@ class GridCursor<T> {
     return true
   }
 
+  // Each spanning cell constrains its bottom edge relative to its top.
+  // Solve in physical row order, including items placed in column order.
+  private sizeRows() {
+    const { master, items } = this.page
+    const gap = master.rowGap ?? 0
+    const edges = new Float64Array(master.rows + 1)
+    edges[0] = this.y
+    let used = 0
+    for (let r = 0; r < master.rows; r++) {
+      const top = edges[r]!
+      edges[r + 1] = Math.max(edges[r + 1]!, top + gap)
+      for (const reserved of master.reserved ?? []) {
+        if (r >= reserved.row && r < reserved.row + (reserved.rowSpan ?? 1))
+          edges[r + 1] = Math.max(edges[r + 1]!, top + (this.ys ? this.ys[r + 1]! - this.ys[r]! : this.dy))
+      }
+      for (let i = 0; i < items.length; i++) {
+        const cell = items[i]!
+        if (cell.row !== r) continue
+        used = Math.max(used, r + cell.rowSpan)
+        const step = (this.heights![i]! + gap) / cell.rowSpan
+        for (let k = 1; k <= cell.rowSpan; k++) edges[r + k] = Math.max(edges[r + k]!, top + step * k)
+      }
+      if (r >= used && edges[r + 1]! === top + gap) {
+        const later = items.some(cell => cell.row > r)
+        if (!later) break
+      }
+    }
+    if (used && exceeds(edges[used]! - gap, this.bottom, used + 2)) return false
+    for (const item of items) {
+      item.y = edges[item.row]!
+      item.height = edges[item.row + item.rowSpan]! - item.y - gap
+    }
+    return true
+  }
+
   private requiredRows(record: T, entry: GridEntry, width: number, row: number, minimum: number): number {
     if (!this.measure) return minimum
     const { index } = entry
@@ -282,6 +343,7 @@ class GridCursor<T> {
       entry.measured = { width, height }
     }
     const gap = this.page.master.rowGap ?? 0
+    if (this.heights) return minimum
     const height = entry.measured.height
     return this.ys ? fittingSpan(this.ys, row, minimum, gap, height, false) : equalSpan(this.dy, minimum, gap, height)
   }
@@ -322,7 +384,16 @@ class GridCursor<T> {
       }
       if (row + rs > rows) continue
       if (!free(this.mask, columns, row, column, rs, cs)) continue
+      if (this.heights) {
+        const height = spec.height ?? entry.measured?.height ?? ((this.ys ? this.ys[row + rs]! - this.ys[row]! : rs * this.dy) - (master.rowGap ?? 0))
+        this.heights.push(height)
+        items.push({ record, index, row, column, rowSpan: rs, columnSpan: cs, x: this.x + (this.xs ? this.xs[column]! : column * this.dx), y: 0, width, height })
+        const fits = this.sizeRows()
+        items.pop()
+        if (!fits) { this.heights.pop(); continue }
+      }
       if (spec.trackLabels?.length && !this.align(major, this.across ? rs : cs, spec.trackLabels)) {
+        if (this.heights) { this.heights.pop(); this.sizeRows() }
         this.next = (major + 1) * this.stride
         continue
       }
@@ -333,6 +404,7 @@ class GridCursor<T> {
         y: this.y + (this.ys ? this.ys[row]! : row * this.dy),
         width, height: (this.ys ? this.ys[row + rs]! - this.ys[row]! : rs * this.dy) - (master.rowGap ?? 0),
       })
+      if (this.heights) this.sizeRows()
       if (entry.repeated) items[items.length - 1]!.repeated = true
       return true
     }
@@ -380,6 +452,7 @@ function readRun<T>(records: readonly T[], options: GridOptions<T>, start: numbe
     if (i > start && name !== run[0]!.spec.masterName) {
       throw new Error('Conflicting grid master and keep at record ' + i)
     }
+    if (spec.height !== undefined && (!Number.isFinite(spec.height) || spec.height <= 0)) throw new RangeError('Invalid content height')
     if (spec.minWidth !== undefined && (!Number.isFinite(spec.minWidth) || spec.minWidth < 0)) {
       throw new RangeError('Invalid minimum width for grid record ' + i)
     }
@@ -448,7 +521,11 @@ function improves<T>(prior: Prefix<T> | undefined, copies: number, penalty: numb
 
 // A layer contains every reachable cut after the same number of physical
 // pages. At a given cut the active heading is fixed by the source sequence.
-function compactGrid<T>(records: readonly T[], options: GridOptions<T>): GridPage<T>[] {
+type OpeningSheet = { limits: number[]; capacity?: number; minimum: number }
+
+function compactGrid<T>(records: readonly T[], options: GridOptions<T>, areasPerPage: number, partial?: OpeningSheet): GridPage<T>[] {
+  const openingLimits = partial?.limits
+  const openingCapacity = partial?.capacity
   const runs: GridEntry[][] = []
   const headings: (GridEntry | undefined)[] = []
   let dynamic = typeof options.master === 'function'
@@ -485,8 +562,14 @@ function compactGrid<T>(records: readonly T[], options: GridOptions<T>): GridPag
       const masters = opening ? (openers ??= new Map()) : cache
       const cursor = new GridCursor(options, depth, name, opening, masters)
       const page = cursor.page
+      if (openingLimits && depth < areasPerPage) cursor.limitHeight(openingLimits[depth]!)
       const side = runs[start]![0]!.spec.breakBefore
-      if (!matchesPageSide(page, side)) {
+      if (areasPerPage > 1) {
+        page.number = (options.startPageNumber ?? 1) + Math.floor(depth / areasPerPage)
+        page.side = page.number % 2 ? 'right' : 'left'
+      }
+      const missedFirstArea = openingLimits && depth > 0 && depth < areasPerPage && start === 0
+      if (missedFirstArea || (side && side !== 'track' && (depth % areasPerPage !== 0 || (openingLimits && depth < areasPerPage))) || !matchesPageSide(page, side)) {
         // Every path reaching this forced break needs the same blank page.
         const prior = best.get(start)
         if ((!seen || !(seen[start]! & sideBit)) && improves(prior, previous.copies, previous.penalty)) {
@@ -501,7 +584,20 @@ function compactGrid<T>(records: readonly T[], options: GridOptions<T>): GridPag
         const run = i === start ? first : runs[i]!
         const before = run[0]!.spec.breakBefore
         if (i > start && (run[0]!.spec.masterName !== name || (before && before !== 'track'))) break
-        if (!cursor.placeRun(records, run)) break
+        const exceedsOpening = openingCapacity !== undefined && depth < areasPerPage &&
+          run[run.length - 1]!.index + 1 + copies > openingCapacity
+        if (exceedsOpening || !cursor.placeRun(records, run)) {
+          if (i === start && openingLimits && depth < areasPerPage && !best.has(start)) {
+            best.set(start, { previous, page, end: start, copies: previous.copies, penalty: previous.penalty, rank: 0, length: 0 })
+          }
+          break
+        }
+        // A heading alone may occupy a full sheet when requested. The
+        // minimum only constrains the partial sheet after another section.
+        if (partial && depth === 0 && page.items.length < partial.minimum) {
+          best.set(0, { previous, page, end: 0, copies: 0, penalty: 0, rank: 0, length: 0 })
+          continue
+        }
         const end = i + 1
         if (seen && (seen[end]! & sideBit)) continue
         const prior = best.get(end)
@@ -517,7 +613,7 @@ function compactGrid<T>(records: readonly T[], options: GridOptions<T>): GridPag
           penalty += value
         }
         if (improves(prior, copies, penalty)) {
-          best.set(end, { previous, page, end, copies, penalty, rank: 0, length: page.items.length })
+          best.set(end, { previous, page: options.rowSizing === 'content' ? { ...page, items: page.items.map(cell => ({ ...cell })) } : page, end, copies, penalty, rank: 0, length: page.items.length })
         }
       }
     }
@@ -531,7 +627,7 @@ function compactGrid<T>(records: readonly T[], options: GridOptions<T>): GridPag
     for (let i = 0; i < layer.length; i++) {
       const prefix = layer[i]!
       prefix.rank = i
-      if (seen) seen[prefix.end] = seen[prefix.end]! | sideBit
+      if (seen && (!openingLimits || depth >= areasPerPage)) seen[prefix.end] = seen[prefix.end]! | sideBit
     }
   }
 }
@@ -539,12 +635,17 @@ function compactGrid<T>(records: readonly T[], options: GridOptions<T>): GridPag
 
 /** Paginate records in source order, without backfilling holes left by spans. */
 export function layoutGrid<T>(records: readonly T[], options: GridOptions<T>): GridPage<T>[] {
+  return layoutGridFlow(records, options, 1)
+}
+
+// Explicit page breaks skip the remaining areas on the physical sheet.
+export function layoutGridFlow<T>(records: readonly T[], options: GridOptions<T>, areasPerPage: number, partial?: OpeningSheet): GridPage<T>[] {
   const pages: GridPage<T>[] = []
   if (options.pagePenalty && options.pagination !== 'compact') {
     throw new Error('Grid pagePenalty requires compact pagination')
   }
   if (!records.length) return pages
-  if (options.pagination === 'compact') return compactGrid(records, options)
+  if (options.pagination === 'compact') return compactGrid(records, options, areasPerPage, partial)
   let cursor: GridCursor<T> | undefined
   let heading: GridEntry | undefined
   const run: GridEntry[] = []
@@ -560,10 +661,13 @@ export function layoutGrid<T>(records: readonly T[], options: GridOptions<T>): G
         pages.push(cursor.page)
         if (cursor.page.masterName !== name) heading = undefined
       }
+      while (pages.length % areasPerPage) pages.push(new GridCursor(options, pages.length, name).page)
       cursor = new GridCursor(options, pages.length, name, opening)
     }
-    if (!matchesPageSide(cursor.page, before)) {
+    const folio = (options.startPageNumber ?? 1) + Math.floor(pages.length / areasPerPage)
+    if (!matchesPageSide(areasPerPage === 1 ? cursor.page : { number: folio, side: folio % 2 ? 'right' : 'left' }, before)) {
       pages.push(cursor.page)
+      while (pages.length % areasPerPage) pages.push(new GridCursor(options, pages.length, name).page)
       cursor = new GridCursor(options, pages.length, name, opening)
     }
 

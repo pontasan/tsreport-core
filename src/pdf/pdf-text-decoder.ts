@@ -1,4 +1,7 @@
-import { PdfDocument, PdfName, PdfStream, type PdfDict, type PdfValue } from './pdf-parser.js'
+import { collectionMaps } from './cid-unicode-data.js'
+import { inflate } from '../compression/inflate.js'
+import { decodeBase64 } from '../image/image-utils.js'
+import { PdfDocument, PdfName, PdfString, PdfStream, type PdfDict, type PdfValue } from './pdf-parser.js'
 import { resolveStandardFontName, getStandardFontMetrics } from './standard-font-metrics.js'
 import {
   decodeSimpleFontBytes,
@@ -58,6 +61,20 @@ interface PdfGlyphSource {
   outline(glyph: number, ppem?: number): PdfGlyphOutline
 }
 
+export class PdfMissingFontProgramError extends Error {
+  constructor(readonly baseFont: string, readonly familyName: string) {
+    super('PDF import error: outlining text requires an embedded or resolved font program for ' + baseFont)
+    this.name = 'PdfMissingFontProgramError'
+  }
+}
+
+export class PdfMissingGlyphError extends Error {
+  constructor(readonly baseFont: string, readonly cid: number) {
+    super('PDF import error: resolved font ' + baseFont + ' has no glyph for code ' + cid)
+    this.name = 'PdfMissingGlyphError'
+  }
+}
+
 export interface PdfFontDecoder {
   readonly dictionary: PdfDict
   baseFont: string
@@ -93,6 +110,7 @@ export interface PdfFontDecoder {
   /** Embedded-program advance in 1/1000 text-space units, or null for Type 3 fonts. */
   glyphAdvance(cid: number): number | null
   decode(bytes: Uint8Array): string
+  decodeField(bytes: Uint8Array): string
   metrics(bytes: Uint8Array): PdfTextMetrics
   /** Glyph outline in 1/1000 em glyph space (y-up). The argument is a CID for Type0 and a character code for simple fonts. */
   glyphOutline(cid: number, ppem?: number): PdfGlyphOutline
@@ -100,11 +118,12 @@ export interface PdfFontDecoder {
   type3: PdfType3Font | null
 }
 
-export function createFontDecoder(doc: PdfDocument, fontValue: PdfValue, fontResolver?: PdfFontResolver): PdfFontDecoder {
-  const font = doc.resolve(fontValue)
-  if (!(font instanceof Map)) {
+export function createFontDecoder(doc: PdfDocument, fontValue: PdfValue, fontResolver?: PdfFontResolver, outlineText = false): PdfFontDecoder {
+  const resolvedFont = doc.resolve(fontValue)
+  if (!(resolvedFont instanceof Map)) {
     throw new Error('PDF import error: font resource must be a dictionary')
   }
+  const font = resolvedFont
   const subtype = nameValue(doc.resolve(font.get('Subtype') ?? null), 'font subtype')
   const baseFont = optionalName(doc.resolve(font.get('BaseFont') ?? null)) ?? 'Unknown'
   const familyName = stripSubsetPrefix(baseFont)
@@ -112,6 +131,7 @@ export function createFontDecoder(doc: PdfDocument, fontValue: PdfValue, fontRes
   // ToUnicode describes extraction, not glyph selection or outline painting.
   const unicodeStream = doc.resolve(font.get('ToUnicode') ?? null)
   let toUnicode: PdfCMap | undefined
+  let collection: PdfCMap | null | undefined
   const descriptor = resolveFontDescriptor(doc, font)
   const cidWidths = subtype === 'Type0' ? readCidWidthsData(doc, font) : null
   const metrics = buildMetricsResolver(doc, font, descriptor, subtype, encodingCMap, cidWidths)
@@ -127,13 +147,25 @@ export function createFontDecoder(doc: PdfDocument, fontValue: PdfValue, fontRes
     bold: (flags & 0x40000) !== 0 || /bold/i.test(baseFont),
   }
   attachFontFile(doc, descriptor, info)
-  if (info.fontFile === undefined && fontResolver !== undefined) {
-    const resolved = fontResolver(info)
-    if (resolved !== null) {
-      info.fontFile = new Uint8Array(resolved.data)
-      info.fontFileFormat = resolved.format
+  let requireGlyphs = false
+  const external = info.fontFile === undefined && fontResolver !== undefined && subtype !== 'Type3'
+  function resolveProgram(): void {
+    // The composite name may include a CMap suffix. The descendant identifies the program.
+    const programName = subtype === 'Type0'
+      ? optionalName(doc.resolve(resolveDescendantFont(doc, font).get('BaseFont') ?? null))
+      : baseFont
+    const name = programName === null ? familyName : stripSubsetPrefix(programName)
+    const resolved = fontResolver!({ ...info, familyName: name })
+    if (resolved === null) {
+      if (outlineText) throw new PdfMissingFontProgramError(baseFont, name)
+      return
     }
+    requireGlyphs = resolved.requireGlyphs === true
+    info.fontFile = new Uint8Array(resolved.data)
+    info.fontFileFormat = resolved.format
   }
+  // A selected font can be used solely for positioning or invisible OCR text.
+  if (external && !outlineText) resolveProgram()
   // Predefined UTF-16/UCS-2 CMaps carry Unicode code points directly
   const encodingName = optionalName(doc.resolve(font.get('Encoding') ?? null))
   const unicodeSourceEncoding = subtype === 'Type0' && encodingName !== null
@@ -144,22 +176,14 @@ export function createFontDecoder(doc: PdfDocument, fontValue: PdfValue, fontRes
   const verticalWidths = vertical ? readVerticalWidths(doc, font) : null
   const type3 = subtype === 'Type3' ? readType3Font(doc, font) : null
   const needsEmbeddedMapping = unicodeStream === null && subtype === 'Type0' && !unicodeSourceEncoding
-  const embeddedDecoder = needsEmbeddedMapping && (info.fontFileFormat === 'truetype' || info.fontFileFormat === 'opentype')
+  const embeddedDecoder = !external && needsEmbeddedMapping && (info.fontFileFormat === 'truetype' || info.fontFileFormat === 'opentype')
     ? createEmbeddedType0Decoder(doc, font, info, encodingCMap!)
     : null
   // A Type0 font that yields no Unicode (CID-keyed bare CFF, or a subset with no
   // 'cmap' and no /ToUnicode) carries no text; its glyphs are imported as outline
   // paths instead of staticText. Bare CFF maps CID→GID via its charset; embedded
   // TrueType/OpenType subsets map through /CIDToGIDMap.
-  const glyphSource = info.fontFile === undefined
-    ? null
-    : subtype === 'Type0'
-      ? (info.fontFileFormat === 'cff'
-          ? createCffOutlineSource(info.fontFile)
-          : (info.fontFileFormat === 'truetype' || info.fontFileFormat === 'opentype')
-              ? createEmbeddedType0OutlineSource(doc, font, info)
-              : null)
-      : createEmbeddedSimpleOutlineSource(doc, font, info)
+  let glyphSource = info.fontFile === undefined ? null : createGlyphSource(doc, font, info, external, vertical)
   const outlineOnly = needsEmbeddedMapping && embeddedDecoder === null && glyphSource !== null
 
   return {
@@ -191,6 +215,17 @@ export function createFontDecoder(doc: PdfDocument, fontValue: PdfValue, fontRes
     },
     glyphAdvance(cid: number): number | null {
       return glyphSource?.advance(cid) ?? null
+    },
+    decodeField(bytes: Uint8Array): string {
+      if (!needsEmbeddedMapping) return this.decode(bytes)
+      if (collection === undefined) collection = cidUnicodeMap(doc, font)
+      if (!collection) return this.decode(bytes)
+      let text = ''
+      for (const source of this.codes(bytes)) {
+        const mapped = collection.unicode({ code: this.cid(source), length: 2, start: 0, end: 2 })
+        text += mapped ?? '\uFFFD'
+      }
+      return text
     },
     decode(bytes: Uint8Array): string {
       if (unicodeStream !== null) {
@@ -228,10 +263,27 @@ export function createFontDecoder(doc: PdfDocument, fontValue: PdfValue, fontRes
       return { w1: verticalMetrics.w1, vx: width / 2, vy: verticalMetrics.vy }
     },
     glyphOutline(cid: number, ppem?: number): PdfGlyphOutline {
-      if (glyphSource === null) throw new Error('PDF import error: glyph outlines are unavailable for this font')
+      if (glyphSource === null && external && outlineText) {
+        resolveProgram()
+        glyphSource = createGlyphSource(doc, font, info, true, vertical)
+      }
+      if (glyphSource === null) {
+        if (!info.fontFile) throw new PdfMissingFontProgramError(baseFont, familyName)
+        throw new Error('PDF import error: cannot outline the supplied font program for ' + baseFont)
+      }
+      if (requireGlyphs && !glyphSource.contains(cid)) throw new PdfMissingGlyphError(baseFont, cid)
       return glyphSource.outline(cid, ppem)
     },
   }
+}
+
+function createGlyphSource(doc: PdfDocument, font: PdfDict, info: ImportedFontInfo, external: boolean, vertical: boolean): PdfGlyphSource | null {
+  if (info.subtype !== 'Type0') return createEmbeddedSimpleOutlineSource(doc, font, info)
+  if (info.fontFileFormat === 'cff') return createCffOutlineSource(info.fontFile!)
+  if (info.fontFileFormat === 'truetype' || info.fontFileFormat === 'opentype') {
+    return createType0OutlineSource(doc, font, info, external, vertical)
+  }
+  return null
 }
 
 function createEmbeddedSimpleOutlineSource(
@@ -400,21 +452,46 @@ function readType3FontMatrix(doc: PdfDocument, font: PdfDict): PdfFontMatrix {
   return out as PdfFontMatrix
 }
 
-/** Builds a CID -> glyph outline source from a bare CFF font program. */
-// A Type0 font (CIDFontType2 or CFF-in-OpenType) with neither a /ToUnicode CMap
-// nor a 'cmap' in its embedded subset carries no Unicode information; its text is
-// imported as glyph outlines instead. The CID maps to a GID through the font's
-// /CIDToGIDMap (Identity by default), and the glyf/CFF outline is taken directly.
-function createEmbeddedType0OutlineSource(
+// External glyph order is independent of PDF CIDs. Resolve the character collection
+// and apply the font's vertical substitutions once per CID, retaining PDF advances.
+function externalCidToGid(doc: PdfDocument, font: PdfDict, program: Font, vertical: boolean): (cid: number) => number {
+  const collection = cidUnicodeMap(doc, font)
+  const ids = new Map<number, number>()
+  return function (cid) {
+    const cached = ids.get(cid)
+    if (cached !== undefined) return cached
+    const text = collection?.unicode({ code: cid, length: 2, start: 0, end: 2 })
+    if (!text || !program.hasCmap) return 0
+    const code = text.codePointAt(0)!
+    const length = code > 0xffff ? 2 : 1
+    let gid: number
+    if (text.length === length) {
+      gid = program.cmap.getGlyphId(code)
+    } else {
+      const selector = text.codePointAt(length)!
+      if (text.length !== length + (selector > 0xffff ? 2 : 1)) return 0
+      gid = program.cmap.getVariationGlyphId(code, selector) ?? 0
+    }
+    if (vertical && gid !== 0) {
+      const shaped = program.shapeText(text, { direction: 'vertical' })
+      gid = shaped.length === 1 ? shaped[0]!.glyphId : 0
+    }
+    ids.set(cid, gid)
+    return gid
+  }
+}
+
+function createType0OutlineSource(
   doc: PdfDocument,
   font: PdfDict,
   info: ImportedFontInfo,
+  external: boolean,
+  vertical: boolean,
 ): PdfGlyphSource | null {
   if (!info.fontFile) return null
   if (info.fontFileFormat === 'type1') return null
   const embedded = loadEmbeddedFont(doc, info.fontFile)
-  const descendant = resolveDescendantFont(doc, font)
-  const cidToGid = buildCidToGidResolver(doc, descendant)
+  const cidToGid = external ? externalCidToGid(doc, font, embedded, vertical) : buildCidToGidResolver(doc, resolveDescendantFont(doc, font))
   // Glyph outlines feed appendGlyphOutline, which assumes the standard
   // 1000-units/em text-space convention; TrueType outlines are in font units
   // (commonly 2048/em) and must be normalized.
@@ -765,6 +842,32 @@ function resolveUseCMap(doc: PdfDocument, dict: PdfDict, simple = false): PdfCMa
   if (value instanceof PdfName) return predefinedCMap(value.name)
   if (value instanceof PdfStream) return parsePdfCMap(doc.decodeStream(value), resolveUseCMap(doc, value.dict, simple), predefinedCMap, simple)
   throw new Error('PDF import error: UseCMap must be a name or stream')
+}
+
+const collections = new Map<string, PdfCMap>()
+
+// ISO 32000-1 9.10.2: a character collection maps CIDs, not character codes.
+function cidUnicodeMap(doc: PdfDocument, font: PdfDict): PdfCMap | null {
+  const descendant = resolveDescendantFont(doc, font)
+  const info = doc.resolve(descendant.get('CIDSystemInfo') ?? null)
+  if (!(info instanceof Map)) return null
+  const registry = doc.resolve(info.get('Registry') ?? null)
+  const ordering = doc.resolve(info.get('Ordering') ?? null)
+  if (!(registry instanceof PdfString) || !(ordering instanceof PdfString)) return null
+  if (registry.bytes.length !== 5 || String.fromCharCode(...registry.bytes) !== 'Adobe') return null
+  if (ordering.bytes.length > 6) return null
+  const key = String.fromCharCode(...ordering.bytes)
+  if (!Object.prototype.hasOwnProperty.call(collectionMaps, key)) return null
+  const supplement = doc.resolve(info.get('Supplement') ?? null)
+  if (typeof supplement !== 'number' || !Number.isSafeInteger(supplement) || supplement < 0) {
+    throw new Error('PDF import error: invalid CIDSystemInfo Supplement')
+  }
+  let map = collections.get(key)
+  if (!map) {
+    map = parsePdfCMap(inflate(decodeBase64(collectionMaps[key]!)), null, predefinedCMap)
+    collections.set(key, map)
+  }
+  return map
 }
 
 const predefinedCMapCache = new Map<string, PdfCMap>()

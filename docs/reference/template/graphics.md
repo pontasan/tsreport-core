@@ -2,7 +2,7 @@
 type: reference
 title: "Shapes, frames, images and imported vectors"
 description: "ImageDef, FrameDef, paths, masks and imported PDF vectors."
-package_version: "1.2.0"
+package_version: "1.3.0"
 ---
 
 # Shapes, frames, images and imported vectors
@@ -62,8 +62,15 @@ interface EllipseDef extends ElementBase {
 interface PathDef extends ElementBase {
   type: 'path';
   d: string;
-  pdfSourceVector?: PdfSourceVectorDef; // Compact shared vector definitions retained from an immutable PDF paint run.
-  affineTransform?: [number, number, number, number, number, number]; // Maps path coordinates into element-local coordinates before painting.
+  /** Compact shared vector definitions retained from an immutable PDF paint run. */
+  pdfSourceVector?: PdfSourceVectorDef;
+  /** Decoded field and physical type size of an imported text outline. */
+  compositionText?: {
+    value: string;
+    size: number;
+  };
+  /** Maps path coordinates into element-local coordinates before painting. */
+  affineTransform?: [number, number, number, number, number, number];
   viewBox?: [number, number, number, number];
   fill?: FillDef | null;
   fillRule?: 'nonzero' | 'evenodd';

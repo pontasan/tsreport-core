@@ -575,6 +575,8 @@ export interface RenderText extends RenderTransparencyState {
   strikethrough?: boolean
   /** Horizontal alignment (used when the renderer positions text within the width) */
   hAlign?: 'left' | 'center' | 'right'
+  /** Available inline extent for vertical text, in points. */
+  inlineHeight?: number
   /** Text block width (pt, for alignment calculation) */
   width?: number
   /** Extra letter spacing (pt, for justify distribution) */

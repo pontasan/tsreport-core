@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { buildPdfXmpPacket, createReport, Font, PdfBackend, PdfImporter, importPdfPage, renderToPdf, TextMeasurer, type PdfImportProgressStage } from '../../src/index.js'
+import { composePages, extractCompositionPage, inferPageSection, type PageComposition, buildPdfXmpPacket, createReport, Font, PdfBackend, PdfImporter, PdfMissingGlyphError, PdfMissingFontProgramError, importPdfPage, renderToPdf, TextMeasurer, type PdfImportProgressStage } from '../../src/index.js'
 import { zlibDeflate } from '../../src/compression/deflate.js'
 import { encodePngRgba } from '../../src/image/png-encoder.js'
 import { decodePng } from '../../src/image/png-parser.js'
@@ -10,7 +10,7 @@ import { evaluateCalculatorSource, evaluateTransferFunctionDef } from '../../src
 import { decodeJbig2 } from '../../src/compression/jbig2-decoder.js'
 import { decodeJpx } from '../../src/compression/jpx-decoder.js'
 import { pdfToText } from '../renderer/pdf-test-utils.js'
-import { parsePdf, type PdfDict } from '../../src/pdf/pdf-parser.js'
+import { parsePdf, PdfString, type PdfDict } from '../../src/pdf/pdf-parser.js'
 import { createFontDecoder } from '../../src/pdf/pdf-text-decoder.js'
 import { simpleFontGlyphName } from '../../src/pdf/pdf-encoding.js'
 import { generateCmykIccProfile, generateSRGBIccProfile } from '../../src/renderer/icc-profile.js'
@@ -638,6 +638,65 @@ describe('PDF page importer', () => {
     const page = importPdfPage(buildEmbeddedTextClipPdf(4), 0)
     expect(collectStaticTexts(page.elements)[0]).toMatchObject({ text: 'A' })
     expect(collectFrames(page.elements)[0]!.clipPath?.d).toContain('Z')
+  })
+
+  it.each(['<41> Tj', '[<41>] TJ'])('identifies the missing font when outlining %s', operator => {
+    const bytes = buildUnembeddedSimpleTextClipPdf(operator)
+    expect(() => importPdfPage(bytes, 0, { outlineText: true, fontResolver: () => null }))
+      .toThrow(expect.objectContaining({ name: PdfMissingFontProgramError.name, baseFont: 'Helvetica', familyName: 'Helvetica' }))
+  })
+
+  it('does not require an outline for a font selected without showing text', () => {
+    const page = importPdfPage(buildUnembeddedSimpleTextClipPdf(''), 0, { outlineText: true, fontResolver: () => null })
+    expect(collectPaths(page.elements)).toHaveLength(1)
+  })
+
+  it('requires actual glyphs only when requested by the external font resolver', () => {
+    const bytes = buildUnembeddedSimpleTextClipPdf('<00> Tj')
+    const program = { data: fontBytes, format: 'truetype' as const }
+    const options = { outlineText: true, fontResolver: () => ({ ...program, requireGlyphs: true }) }
+    expect(() => importPdfPage(bytes, 0, options)).toThrow(expect.objectContaining({
+      name: PdfMissingGlyphError.name, baseFont: 'Helvetica', cid: 0,
+    }))
+    expect(() => importPdfPage(bytes, 0, { outlineText: true, fontResolver: () => program })).not.toThrow()
+    expect(() => importPdfPage(buildUnembeddedSimpleTextClipPdf(), 0, options)).not.toThrow()
+  })
+
+  it.each(['3 Tr (abc) Tj', '3 Tr [(abc)] TJ', '0 Tr () Tj', '0 Tr [12] TJ'])('avoids font access for unpainted %s', operator => {
+    const bytes = buildUnembeddedSimpleTextClipPdf(operator)
+    const page = importPdfPage(bytes, 0, { outlineText: true, fontResolver() { throw new Error('unexpected load') } })
+    expect(collectPaths(page.elements)).toHaveLength(1)
+  })
+
+  it.each(['() Tj', '[12] TJ'])('retains an empty text clip without resolving a font for %s', operator => {
+    const bytes = buildUnembeddedSimpleTextClipPdf(operator)
+    const page = importPdfPage(bytes, 0, { outlineText: true, fontResolver() { throw new Error('unexpected load') } })
+    expect(collectPaths(page.elements)).toHaveLength(0)
+  })
+
+  it('maps the descendant character collection to the external font independently of glyph order', () => {
+    const bytes = buildPredefinedCMapPdf('0041', 'Japanese-UniJIS-UTF16-H')
+    const names: string[] = []
+    const resolver = () => ({ data: fontBytes, format: 'truetype' as const, requireGlyphs: true })
+    const page = importPdfPage(bytes, 0, { outlineText: true, fontResolver(info) {
+      names.push(info.familyName)
+      return resolver()
+    } })
+    expect(names).toEqual(['Japanese'])
+    const simple = importPdfPage(buildUnembeddedSimpleTextClipPdf('0 Tr <41> Tj', 10), 0,
+      { outlineText: true, fontResolver: resolver })
+    expect(collectPaths(page.elements)[0]!.d).toBe(collectPaths(simple.elements)[0]!.d)
+  })
+
+  it('uses vertical glyphs for external fonts with a vertical encoding CMap', () => {
+    const data = new Uint8Array(readFileSync(join(FIXTURES, 'NotoSansJP-Regular.otf')))
+    const options = { outlineText: true, fontResolver: () => ({ data, format: 'opentype' as const, requireGlyphs: true }) }
+    const horizontal = importPdfPage(buildPredefinedCMapPdf('30FC', 'Japanese', 'H'), 0, options)
+    const vertical = importPdfPage(buildPredefinedCMapPdf('30FC', 'Japanese', 'V'), 0, options)
+    const h = collectPaths(horizontal.elements)[0]!
+    const v = collectPaths(vertical.elements)[0]!
+    expect(h.width).toBeGreaterThan(h.height)
+    expect(v.height).toBeGreaterThan(v.width)
   })
 
   it('uses the public font resolver for clipping with a non-embedded font', () => {
@@ -3477,14 +3536,14 @@ function buildVariableLengthCMapPdf(): Uint8Array {
   ])
 }
 
-function buildPredefinedCMapPdf(): Uint8Array {
-  const pageStream = stream('BT /F1 10 Tf 10 50 Td <3042> Tj ET')
+function buildPredefinedCMapPdf(code = '3042', baseFont = 'Japanese', writingMode = 'H'): Uint8Array {
+  const pageStream = stream('BT /F1 10 Tf 10 50 Td <' + code + '> Tj ET')
   return buildObjectsPdf([
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
     '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
     '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n',
     `4 0 obj\n<< /Length ${pageStream.length} >>\nstream\n${pageStream}endstream\nendobj\n`,
-    '5 0 obj\n<< /Type /Font /Subtype /Type0 /BaseFont /Japanese /Encoding /UniJIS-UTF16-H /DescendantFonts [6 0 R] >>\nendobj\n',
+    '5 0 obj\n<< /Type /Font /Subtype /Type0 /BaseFont /' + baseFont + ' /Encoding /UniJIS-UTF16-' + writingMode + ' /DescendantFonts [6 0 R] >>\nendobj\n',
     '6 0 obj\n<< /Type /Font /Subtype /CIDFontType0 /BaseFont /Japanese /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 7 >> /DW 1000 >>\nendobj\n',
   ])
 }
@@ -3539,19 +3598,22 @@ function buildRotatedVerticalCidTextPdf(): Uint8Array {
   ])
 }
 
-function buildEmbeddedCmapType0Pdf(hexText: string, unicode?: string, spot = false, show = `<${hexText}> Tj`): Uint8Array {
+function buildEmbeddedCmapType0Pdf(hexText: string, unicode?: string, spot = false, show = `<${hexText}> Tj`, repeatForm = false): Uint8Array {
   const color = spot ? '/ColorSpace << /Ink [/Separation /Black /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 0 0 1] /N 1 >>] >>' : ''
-  const pageStream = stream(`${spot ? '/Ink cs 1 scn ' : ''}BT /F1 10 Tf 10 50 Td ${show} ET`)
+  const textStream = stream(`${spot ? '/Ink cs 1 scn ' : ''}BT /F1 10 Tf 10 50 Td ${show} ET`)
+  const pageStream = repeatForm ? stream('/X Do 1 0 0 1 20 0 cm /X Do') : textStream
+  const forms = repeatForm ? '/XObject << /X 9 0 R >>' : ''
   const fontStream = binaryString(fontBytes)
   return buildObjectsPdf([
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
     '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
-    `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << ${color} /Font << /F1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n`,
+    `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << ${forms} ${color} /Font << /F1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n`,
     `4 0 obj\n<< /Length ${pageStream.length} >>\nstream\n${pageStream}endstream\nendobj\n`,
     `5 0 obj\n<< /Type /Font /Subtype /Type0 /BaseFont /Roboto-Regular /Encoding /Identity-H /DescendantFonts [6 0 R]${unicode ? ' /ToUnicode 9 0 R' : ''} >>\nendobj\n`,
     '6 0 obj\n<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Roboto-Regular /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 1000 /CIDToGIDMap /Identity /FontDescriptor 7 0 R >>\nendobj\n',
     '7 0 obj\n<< /Type /FontDescriptor /FontName /Roboto-Regular /Flags 32 /FontBBox [0 -216 1146 964] /ItalicAngle 0 /Ascent 927 /Descent -244 /CapHeight 710 /StemV 80 /FontFile2 8 0 R >>\nendobj\n',
     `8 0 obj\n<< /Length ${fontStream.length} >>\nstream\n${fontStream}\nendstream\nendobj\n`,
+    ...(repeatForm ? [`9 0 obj\n<< /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << /Font << /F1 5 0 R >> >> /Length ${textStream.length} >>\nstream\n${textStream}endstream\nendobj\n`] : []),
     ...(unicode ? [`9 0 obj\n<< /Length ${unicode.length} >>\nstream\n${unicode}endstream\nendobj\n`] : []),
   ])
 }
@@ -3601,8 +3663,8 @@ function buildEmbeddedSimpleTrueTypeClipPdf(program = fontBytes, flags = 32): Ui
   ])
 }
 
-function buildUnembeddedSimpleTextClipPdf(): Uint8Array {
-  const pageStream = stream('BT /F1 40 Tf 10 50 Td 7 Tr <41> Tj ET 0 0 1 rg 0 0 100 100 re f')
+function buildUnembeddedSimpleTextClipPdf(operator = '<41> Tj', size = 40): Uint8Array {
+  const pageStream = stream('BT /F1 ' + size + ' Tf 10 50 Td 7 Tr ' + operator + ' ET 0 0 1 rg 0 0 100 100 re f')
   return buildObjectsPdf([
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
     '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
@@ -4218,3 +4280,94 @@ function binaryString(bytes: Uint8Array): string {
   for (let i = 0; i < bytes.length; i++) out += String.fromCharCode(bytes[i]!)
   return out
 }
+
+describe('Composition field extraction', () => {
+  it('keeps known CIDs around an unmapped CID in a named collection', () => {
+    const document = parsePdf(buildEmbeddedCmapType0Pdf('0022'))
+    const descendant = document.getObject(6) as PdfDict
+    const info = descendant.get('CIDSystemInfo') as PdfDict
+    info.set('Ordering', new PdfString(new TextEncoder().encode('Japan1')))
+    const decoder = createFontDecoder(document, document.getObject(5))
+    expect(decoder.decodeField(Uint8Array.of(0, 34, 255, 255, 0, 35))).toEqual('A\uFFFDB')
+  })
+
+  it('keeps non-embedded text editable without requiring an outline program', () => {
+    const input = buildSimpleFontTextPdf('/WinAnsiEncoding', '<4142>')
+    const page = importPdfPage(input, 0, { compositionText: true })
+    expect(collectStaticTexts(page.elements).map(t => t.text).join('')).toBe('AB')
+    expect(() => importPdfPage(input, 0, { preserveTextRuns: true })).toThrow('embedded or resolved')
+  })
+
+  it('shares the embedded source font between invocations of a form on a page', () => {
+    const gid = hex4(font.getGlyphId(0x41))
+    const input = buildEmbeddedCmapType0Pdf(gid, undefined, false, undefined, true)
+    const paths = collectPaths(importPdfPage(input, 0, { compositionText: true }).elements)
+    expect(paths).toHaveLength(2)
+    const first = paths[0]!.pdfSourceVector!.textRun!.font
+    expect(paths[1]!.pdfSourceVector!.textRun!.font).toBe(first)
+  })
+
+  it('uses the net TJ displacement in either direction, including the one-em boundary', () => {
+    const gid = hex4(font.getGlyphId(0x41))
+    const show = '[<' + gid + '> 1300 -301 <' + gid + '> 1000 <' + gid + '> -1000 <' + gid + '>] TJ'
+    const input = buildEmbeddedCmapType0Pdf(gid, undefined, false, show)
+    const paths = collectPaths(importPdfPage(input, 0, { compositionText: true }).elements)
+    expect(paths.map(p => p.compositionText?.value)).toEqual(['AA', 'A', 'A'])
+  })
+
+  it('keeps distant TJ fields independently editable without changing pen advances or splitting ActualText', () => {
+    const gid = hex4(font.getGlyphId(0x41))
+    const show = '[<' + gid + '> -20 <' + gid + '> -800 -1100 <' + gid + '>] TJ'
+    const input = buildEmbeddedCmapType0Pdf(gid, undefined, false, show + ' <' + gid + '> Tj')
+    const paths = collectPaths(importPdfPage(input, 0, { compositionText: true }).elements)
+    expect(paths.map(p => p.compositionText?.value)).toEqual(['AA', 'A', 'A'])
+    const preserved = collectPaths(importPdfPage(input, 0, { preserveTextRuns: true }).elements)
+    expect(preserved).toHaveLength(2)
+    expect(paths[2]!.x).toBeCloseTo(preserved[1]!.x, 6)
+    expect(paths[1]!.x - paths[0]!.x).toBeCloseTo(39.2, 5)
+    const actual = buildEmbeddedCmapType0Pdf(gid, undefined, false, '/Span << /ActualText (whole) >> BDC ' + show + ' EMC')
+    expect(collectPaths(importPdfPage(actual, 0, { compositionText: true }).elements).map(p => p.compositionText?.value)).toEqual(['whole'])
+  })
+
+  it('respects ActualText and keeps the underlying vector', () => {
+    const gid = hex4(font.getGlyphId(0x41))
+    const input = buildEmbeddedCmapType0Pdf(gid, undefined, false,
+      '/Span << /ActualText <FEFF03A9> >> BDC <' + gid + '> Tj <' + gid + '> Tj EMC <' + gid + '> Tj')
+    const parts = collectPaths(importPdfPage(input, 0, { compositionText: true }).elements)
+    expect(parts.map(p => p.compositionText?.value)).toEqual(['Ω', undefined, 'A'])
+    expect(parts.map(p => p.pdfSourceVector?.textRun?.actualText)).toEqual(['Ω', '', undefined])
+    expect(parts[0]!.d.length).toBeGreaterThan(0)
+    expect(collectStaticTexts(importPdfPage(input, 0).elements).length).toBeGreaterThan(0)
+  })
+
+  it('uses each media box, UserUnit and page rotation for physical dimensions', () => {
+    const bytes = buildObjectsPdf([
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+      '2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /Resources <<>> >>\nendobj\n',
+      '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 250 400] >>\nendobj\n',
+      '4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [10 15 210 315] /UserUnit 2 /Rotate 90 >>\nendobj\n',
+    ])
+    const pdf = PdfImporter.open(bytes)
+    const book: PageComposition = { patterns: {}, sections: [], images: {}, designs: {} }
+    for (let i = 0; i < 2; i++) {
+      const page = pdf.importPage(i, { compositionText: true })
+      const id = 'page' + i
+      const data = extractCompositionPage(page, { rows: 1, columns: 1, left: 0, top: 0,
+        pitchX: page.width, pitchY: page.height, order: 'row', slots: 'P', fields: [] }, id)
+      const { pattern, section } = inferPageSection([data], id, i + 1)
+      book.patterns[id] = pattern
+      book.sections.push(section)
+      Object.assign(book.designs, data.designs)
+    }
+    pdf.close()
+    const doc = composePages(book, 'body')
+    expect(doc.pages.map(p => [p.width, p.height])).toEqual([[250, 400], [600, 400]])
+    const result = PdfImporter.open(renderToPdf(doc, { fonts: {} }))
+    expect(result.pageCount).toBe(2)
+    expect([0, 1].map(i => {
+      const page = result.importPage(i)
+      return [page.width, page.height]
+    })).toEqual([[250, 400], [600, 400]])
+    result.close()
+  })
+})

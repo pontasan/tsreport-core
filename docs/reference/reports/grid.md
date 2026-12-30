@@ -2,7 +2,7 @@
 type: reference
 title: "Paginate records on a grid"
 description: "Plan repeated items across rows, columns and facing pages, then render them in local coordinates."
-package_version: "1.1.0"
+package_version: "1.3.0"
 ---
 
 # Paginate records on a grid
@@ -221,11 +221,17 @@ interface GridMaster {
 
 ```text
 interface GridItem {
+  /** Requested content height in points when rowSizing is content. */
+  height?: number;
+  /** Minimum spanned width in points, including padding. Never reduces columnSpan. */
   minWidth?: number;
   /** Use the named master on every page carrying this record. */
   masterName?: string;
+  /** 'all' occupies every physical row of the selected master. */
   rowSpan?: number | 'all';
+  /** 'all' occupies every physical column of the selected master. */
   columnSpan?: number | 'all';
+  /** Recto starts on an odd folio, verso on an even folio, for either binding. */
   breakBefore?: 'track' | 'page' | 'left' | 'right' | 'recto' | 'verso';
   keepWithNext?: 'track' | 'page';
   /** Ordered labels shared by each occupied track. Common positions must match. */
@@ -239,12 +245,13 @@ interface GridItem {
 
 ```text
 interface GridOptions<T> {
+  rowSizing?: 'fixed' | 'content';
   /** Compact mode minimizes page count, then repeated headings, then penalties, then favors fuller earlier pages. */
   pagination?: 'auto' | 'compact';
   /** Compact mode sums nonnegative penalties for nonempty candidate pages after comparing heading copies. */
   pagePenalty?: (page: GridPage<T>, isLast: boolean) => number;
   master: GridMaster | ((pageNumber: number, side: 'left' | 'right') => GridMaster);
-  /** Explicit names select these masters instead of the default and its side overrides. */
+  /** A name change starts an opening page. A required blank does not consume the opening. */
   namedMasters?: Readonly<Record<string, GridMaster | ((pageNumber: number, side: 'left' | 'right', opening: boolean) => GridMaster)>>;
   first?: GridMaster;
   left?: GridMaster;
@@ -300,3 +307,151 @@ interface GridRenderer<T> {
   images?: RenderDocument['images'];
 }
 ```
+
+## Editable page composition
+
+Use `PdfImporter.importPage(index, { compositionText: true, imageIdPrefix })` with a unique image prefix per source page.
+`compositionMarks(page)` returns text and image centres in points from the upper left. An embedded outline with known
+text retains the vector and exposes `compositionText`. Unmapped source characters require review.
+
+`extractCompositionPage(page, analysis, prefix)` partitions the element tree by a physical row-major slot string
+(`P` content, `H` heading, `.` empty). The region origin and cell pitches are in points. Named field centres are
+fractions of one cell. Use a unique prefix. Keep the returned designs and images separately from editable records.
+`inferPageSection(observations, name, firstPageNumber)` fits a matching grid and heading policy to consecutive
+observations. Split sections on paper size or layout changes. Page sizes come from the imported page.
+
+`paginateComposition(book)` recalculates positions after edits. `composePages(book, fontId, options, insertions)`
+uses the same layout engine as a band report. Each insertion has a zero-based index of the grid page before which
+to insert its ReportBookPart. Pass the page count to append. Supply the editing font in the font map.
+Use `compositionPart` for one calculated sheet. Page furniture is indexed by sheet within the section.
+
+Use `reconcilePageAnalyses` on consecutive proposals and mark coordinates before extraction.
+It tests photo cells against text-only headings, restores observed grid capacity across related pages,
+and locates the gap between rows. It does not synthesize missing images or text.
+Heading fields use text and image keys independent of product field labels.
+The spacing policies `facing` and `facing-left` penalize unused trailing cells on right and left
+continuation pages respectively, so a fragment can start on either side of a spread.
+
+### Editing repeated content
+
+Set `PagePattern.content.detail` or `PagePattern.content.heading` to a report template for the corresponding
+cells. Each instance receives one row containing that record's `values`. Use expressions such as
+`field.label` for text, barcodes and image sources. The child content is placed above the extracted design.
+Supply the book with its patterns when calling `compositionPart` for a sheet from `paginateComposition`.
+Each cell reserves its own box. A subreport with `fixedBox: true` clips to the element bounds,
+keeps the child left margin inside the box, and rejects page breaks and excess band height.
+Use zero margins and a detail band the size of the cell to design edge-to-edge content.
+
+For editable PDF extraction with native PDF text output, request `compositionText: true`.
+Non-embedded text stays editable. Keep embedded font dictionaries and typed arrays intact.
+Unchanged runs retain their original encoded text, fonts and glyph outlines. A changed field is
+typeset with the supplied editing font. Provide a unique image prefix per source page.
+
+Use `measureRuledTable(page, proposal)` to measure row boundaries from horizontal rules
+within a proposed table. It returns a page analysis when the evidence supports a table.
+For unequal heights, `rowEdges` stores the absolute top of each row and the bottom of the last row.
+For repeated full-width headings followed by divided detail rows, `columnEdges` stores
+the absolute left edges and the final right edge. The first edge equals `left` and
+the total width equals `columns * pitchX`. The measured edges determine occupancy and
+the grid weights. They cannot be combined with per-row card counts (`rowColumns`).
+A full-width rule moves with its heading. Interior dividers remain page furniture.
+Keep these coordinates with the analysis during extraction. Use `matchPageSection` to check
+whether consecutive observations share a pagination rule. It returns `undefined` if no rule fits.
+
+Continuation headings share the source record. `repeatDesigns` on that heading maps
+zero-based section page indices to local artwork. When loading individual pages, include
+the item's `repeatDesign` if present. A field edit still affects every occurrence.
+
+## Editable publications
+
+`openComposition(blob)` reads the TSP1 header of a saved layout and retains independent compressed page blobs. `saveComposition(project)` writes the same format. A pattern's `detail` and `heading` sources in `project.templates` are [editable report documents](create.md). The caller owns the optional metadata in each audit entry.
+
+```ts
+const project = await openComposition(file)
+const pages = paginateComposition(project.data)
+const pageBook = await materializeComposition(project, project.data, index)
+const single = createReportBook([compositionPart(pages[index], pageBook, fontId, options)])
+```
+
+Use a zero-based page index for selective resource loading. Recalculate pages after edits. `bindLayoutRows(project, sectionIndex, rows, prototype)` replaces ungrouped rows. Supply the complete section JSON for grouped data. Unbound placement guides are never saved as data.
+
+`await composeProject(project, fontId, options, resolve)` creates the whole render document and loads all page resources. When a report is inserted, the caller must resolve its workspace and path to a `ReportBookInput` containing either a native template or an editable document. The `before` position is one-based. Pass the resulting document to `renderToPdf` with the required fonts.
+
+### Multiple areas on one sheet
+
+Define `PagePattern.areas` in points. Each area has its own grid, position, ID and source. Areas must fit the page without overlapping. One main area starts the section list. A continuation consumes the next available record. After the last area, the next sheet starts with the first area. Explicit page breaks skip all remaining areas on the current sheet.
+
+```ts
+const layout = setCompositionAreas(emptyLayout(600, 800, 4, 2), 'pattern1', [
+  { id: 'A', x: 20, y: 20, width: 560, height: 360, rows: 1, columns: 4, source: { type: 'main' } },
+  { id: 'B', x: 20, y: 400, width: 560, height: 380, rows: 1, columns: 3, source: { type: 'continue', from: 'A' } },
+])
+const bound = await bindLayoutRows(layout, 0, rows, { design: 'blank', values: {} }, 'B')
+const sheets = paginateComposition(bound.data)
+```
+
+- `independent` uses `section.areaRecords[id]`. Binding to a continuation replaces the input of its source list.
+- `same` with `from` reuses the values of the source list across all connected areas on the same sheet. Its own areas must have sufficient capacity.
+- `children` with `from` and `field` reads an array of records from each parent detail, in order. Headings do not produce children. Overflow continues onto subsequent pages.
+- Each list has at most one continuation per area. Cycles, unknown references and orphaned datasets are invalid.
+
+Store one editable definition per pattern, area and band kind in `project.templates[patternId].areas[areaId].detail` or `.heading`. For a single grid without explicit areas, use `project.templates[patternId].detail` or `.heading`. The page number and record index never identify a template. Editing any placement updates every use across the document. Each record carries its own values. Imported source graphics remain in page assets. `replaced` lists source fields superseded or removed by the shared edit for each kind.
+
+Use `regroupCompositionPage` only on an unedited single source sheet with detail records and no existing area templates. It assigns original artwork to all occupied cells of the new grids by its location and keeps page decorations outside these cells. Every declared cell must contain content. The source project remains unchanged.
+
+### Starting the next pattern
+
+A section starts on a new page by default. Set `start: 'after'` and a nonnegative `gap` in points to start below the deepest occupied cell of the preceding section. The bottom margin, row heights, reserved cells and heading links constrain the remaining capacity. The following section starts on a fresh sheet when the paper dimensions differ or that section supplies its own page furniture. Explicit page breaks still apply. Use `start: 'page'` for a forced page boundary.
+
+```ts
+const items = await bindLayoutRows(emptyLayout(480, 120, 4, 2), 0, products, { design: 'blank', values: {} })
+const combined = await insertCompositionSection(items, 0, {
+  start: 'after', gap: 8, columns: 3, rows: 3,
+}, accessories)
+const pages = paginateComposition(combined.data)
+```
+
+With ten products and nine accessories, page two contains two products and the first three accessories. Each placement uses `item.pattern ?? page.pattern` to find its template. On a shared sheet `item.sectionIndex` identifies the section of an appended placement. Recalculate after changes to either dataset.
+
+### Design sheets and printed pages
+
+Use `project.data.sections.length` for the design count and `compositionDefinition(project, sectionIndex)` for one section's sample on its base paper size. It starts at the original position even when printing starts below another section. The sample uses the bound values that fit. Unbound cells exist only in this view. Check `hasCompositionRecords(section)` before requesting a printed position.
+
+For output, use `paginateComposition(project.data)`. Each item belongs to `item.sectionIndex ?? page.sectionIndex`. A section may occupy several pages or share one. Pass the actual sheet to `materializeComposition(project, project.data, sheet)` for either view and render with `compositionPart`. A design number is never a printed page index.
+
+### Page layout document
+
+See the [page layout guide](../../layout/publication.md) for definitions, printed pages and archive versions.
+
+`PageLayoutProject.layout.sections` is the ordered list of definitions. A report section selects a report and a dataset. A pattern section selects a pattern and one or more datasets. A pattern's detail and heading reference the same registry of editable `ReportDocument` objects as a standalone report. Records never own report elements. Explicit workspace links are resolved once per file per operation by the caller. Supply an authorized resolver returning the editable template, data and optional layout options.
+
+```ts
+const original = await openPageLayout(file)
+const project = insertLayoutReport(original, 1, summaryReport, summaryData)
+const saved = savePageLayout(project)
+const { document, pages } = await composePageLayout(project, fontId, options, resolve)
+```
+
+Use `insertLayoutPattern` with a zero-based position in the full section sequence, including standalone reports. The new section has its own data, ID, start and gap. Use `after` only immediately after a pattern. A placement does not inherit the original section's PDF artwork, offset, rules, underlay or fixed elements.
+
+```ts
+const first = original.layout.sections[0]
+if (first?.kind !== 'pattern') throw new Error('Expected a pattern section')
+const { patternId } = first
+const shared = insertLayoutPattern(original, 1, {
+  mode: 'reuse', patternId, start: 'page', gap: 0,
+}, otherRows)
+const resolved = await resolveLayoutReports(shared, resolve)
+const separate = insertLayoutPattern(shared, 2, {
+  mode: 'duplicate', patternId, start: 'after', gap: 6,
+  copyReports: layoutPatternReportIds(shared.layout.patterns[patternId]!),
+}, lastRows, resolved)
+```
+
+Reuse keeps the original grid and all report bindings. Duplicate creates a separate grid. Each selected report ID becomes one independent embedded report, even when used in multiple areas. Omitted IDs remain shared. Pass an empty `copyReports` array to keep all links. For copied external reports, `layout.reportOrigins` retains the original resource location for images and subreports. The report file itself is no longer needed by that copy. Resource access still requires authorization. Pass a nonempty row array or an object with `rows`. Supply independent area inputs in `areaData`, keyed by area ID. Main, continuation, child and mirrored areas follow the pattern's data flow.
+
+Each standalone report starts on a fresh sheet. Its actual page count determines the next pattern's first folio. Consecutive patterns can continue on one sheet. The page map uses zero-based definition indices. Pattern placement indices refer to the pattern projection, excluding standalone reports. Use `layoutComposition(project, resolved)` to edit grids and `pageLayoutFromComposition(view, project, resolved)` to apply changes. Updating a shared report updates every use of its ID. Edit workspace links at their source.
+
+`openPageLayout` also reads TSP1, preserving its one physical insertion anchor. New insertions use section order. The binary resources remain individually addressable. For large projects use `layoutSequence` and `paginateLayout` with actual report counts, then materialize the selected sheet. Full composition expands all assets.
+
+For runtimes that limit a single Blob to 32-bit sizes, stream each Blob in `pageLayoutParts(project)` in order to a file. Use a range-backed reader with the true file size when opening the archive.

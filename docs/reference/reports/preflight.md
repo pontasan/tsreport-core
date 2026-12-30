@@ -2,7 +2,7 @@
 type: reference
 title: "Check the finished layout"
 description: "preflight, LayoutIssueCode, node paths and expectedText."
-package_version: "1.1.0"
+package_version: "1.3.0"
 ---
 
 # Check the finished layout
@@ -29,6 +29,8 @@ interface LayoutIssue {
   code: LayoutIssueCode;
   page: number;
   path: string;
+  item?: number;
+  listing?: string;
   otherPath?: string;
   text?: string;
 }
@@ -37,16 +39,31 @@ interface LayoutIssue {
 ### LayoutIssueCode
 
 ```text
-type LayoutIssueCode = 'outside-page' | 'clipped' | 'overlap' | 'missing-glyph' | 'small-text' | 'text-overflow' | 'empty-page' | 'unmeasured' | 'content-mismatch';
+type LayoutIssueCode = 'missing-value' | 'missing-image' | 'outside-page' | 'clipped' | 'overlap' | 'missing-glyph' | 'small-text' | 'text-overflow' | 'empty-page' | 'unmeasured' | 'content-mismatch';
+```
+
+### PreflightPlacement
+
+```text
+interface PreflightPlacement {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  item: number;
+  listing?: string;
+}
 ```
 
 ### PreflightOptions
 
 ```text
 interface PreflightOptions {
+  placements?: readonly (readonly PreflightPlacement[])[];
   fontMap?: FontMap;
   minFontSize?: number;
-  expectedText?: readonly string[]; // Expected concatenated text per page, in render order.
+  /** Expected concatenated text per page, in render order. */
+  expectedText?: readonly string[];
 }
 ```
 

@@ -2,7 +2,7 @@
 type: reference
 title: "Positioned text and shaped runs"
 description: "RenderText, RenderGlyphRun, advances, offsets and clusters."
-package_version: "1.1.0"
+package_version: "1.3.0"
 ---
 
 # Positioned text and shaped runs
@@ -16,42 +16,67 @@ Use the node’s fontId and fontSize. Preserve glyph order, advances, offsets an
 ### RenderText
 
 ```text
-// Text drawing
 interface RenderText extends RenderTransparencyState {
   type: 'text';
-  x: number; // X coordinate relative to parent (pt)
-  y: number; // Y coordinate relative to parent (pt)
+  /** X coordinate relative to parent (pt) */
+  x: number;
+  /** Y coordinate relative to parent (pt) */
+  y: number;
   text: string;
-  actualText?: string; // Replacement text emitted through marked-content /ActualText.
+  /** Replacement text emitted through marked-content /ActualText. */
+  actualText?: string;
   fontId: string;
-  fontSize: number; // Font size (pt)
-  color: string; // Text color ("#RRGGBB")
+  /** Font size (pt) */
+  fontSize: number;
+  /** Text color ("#RRGGBB") */
+  color: string;
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
   strikethrough?: boolean;
-  hAlign?: 'left' | 'center' | 'right'; // Horizontal alignment (used when the renderer positions text within the width)
-  width?: number; // Text block width (pt, for alignment calculation)
-  letterSpacing?: number; // Extra letter spacing (pt, for justify distribution)
-  horizontalScale?: number; // Horizontal text scale multiplier. Default is 1.
-  baselineOffset?: number; // Explicit baseline offset from this text node's Y coordinate.
-  variation?: Record<string, number>; // Variable Font axis values
+  /** Horizontal alignment (used when the renderer positions text within the width) */
+  hAlign?: 'left' | 'center' | 'right';
+  /** Available inline extent for vertical text, in points. */
+  inlineHeight?: number;
+  /** Text block width (pt, for alignment calculation) */
+  width?: number;
+  /** Extra letter spacing (pt, for justify distribution) */
+  letterSpacing?: number;
+  /** Horizontal text scale multiplier. Default is 1. */
+  horizontalScale?: number;
+  /** Explicit baseline offset from this text node's Y coordinate. */
+  baselineOffset?: number;
+  /** Variable Font axis values */
+  variation?: Record<string, number>;
+  /** Writing mode */
   writingMode?: 'horizontal-tb' | 'vertical-rl' | 'vertical-lr';
-  glyphIds?: number[]; // Specify glyph IDs directly (bypasses cmap) — for math variant glyphs
-  glyphRun?: RenderGlyphRun; // Shaped glyph run produced by the layout engine (authoritative glyphs + positions)
-  outlineText?: boolean; // Whether to outline text (draw glyph paths)
-  pdfFontMode?: 'embedded' | 'reference'; // PDF font program handling. Preview backends intentionally ignore this.
+  /** Specify glyph IDs directly (bypasses cmap) — for math variant glyphs */
+  glyphIds?: number[];
+  /** Shaped glyph run produced by the layout engine (authoritative glyphs + positions) */
+  glyphRun?: RenderGlyphRun;
+  /** Whether to outline text (draw glyph paths) */
+  outlineText?: boolean;
+  /** PDF font program handling. Preview backends intentionally ignore this. */
+  pdfFontMode?: 'embedded' | 'reference';
   textPaintMode?: 'fill' | 'stroke' | 'fillStroke';
   textStrokeColor?: string;
   textStrokeWidth?: number;
+  /** Text direction */
   direction?: 'ltr' | 'rtl';
-  blendMode?: BlendMode; // Blend mode applied while drawing this text
-  overprintFill?: boolean; // Nonstroking overprint flag applied while drawing this text
-  overprintStroke?: boolean; // Stroking overprint flag applied while drawing this text
-  overprintMode?: OverprintMode; // PDF overprint mode
-  renderingIntent?: RenderingIntent; // PDF color rendering intent (ExtGState /RI).
-  link?: RenderLink; // Hyperlink info
-  tag?: StructureTag; // Structure tag (for Tagged PDF)
+  /** Blend mode applied while drawing this text */
+  blendMode?: BlendMode;
+  /** Nonstroking overprint flag applied while drawing this text */
+  overprintFill?: boolean;
+  /** Stroking overprint flag applied while drawing this text */
+  overprintStroke?: boolean;
+  /** PDF overprint mode */
+  overprintMode?: OverprintMode;
+  /** PDF color rendering intent (ExtGState /RI). */
+  renderingIntent?: RenderingIntent;
+  /** Hyperlink info */
+  link?: RenderLink;
+  /** Structure tag (for Tagged PDF) */
+  tag?: StructureTag;
 }
 ```
 

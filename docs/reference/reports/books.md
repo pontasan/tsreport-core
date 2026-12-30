@@ -2,7 +2,7 @@
 type: reference
 title: "Combine parts and insert contents"
 description: "createReportBook, combineReports and insertTableOfContents."
-package_version: "1.1.0"
+package_version: "1.3.0"
 ---
 
 # Combine parts and insert contents
@@ -16,8 +16,7 @@ Choose continuous numbering before layout. combineReports preserves printed numb
 ### createReportBook
 
 ```text
-// Generates multiple report templates + data as a single RenderDocument. Each part may have a different paper size and orientation (portrait and landscape can be mixed within a single PDF).
-function createReportBook(parts: ReportBookPart[], options?: ReportBookOptions): RenderDocument;
+function createReportBook(parts: ReportBookInput[], options?: ReportBookOptions): RenderDocument;
 ```
 
 ### combineReports
@@ -42,16 +41,23 @@ function insertTableOfContents(doc: RenderDocument, pageSettings: {
 
 ## Type-only exports
 
+### ReportBookInput
+
+```text
+type ReportBookInput = ReportBookPart<ReportTemplate | ReportDocument>;
+```
+
 ### ReportBookPart
 
 ```text
-// A single report that makes up a report book
-interface ReportBookPart {
-  template: ReportTemplate;
+interface ReportBookPart<T extends ReportTemplate | ReportDocument = ReportTemplate> {
+  template: T;
   data: DataSource | (DataSource & Record<string, unknown>);
   options?: CreateReportOptions;
 }
 ```
+
+Each part accepts either a native template or an [editable document](create.md). Use `ReportBookInput[]` for mixed books. Existing `ReportBookPart` annotations retain the native template type.
 
 ### ReportBookOptions
 

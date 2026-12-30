@@ -17,3 +17,8 @@
 * [Compose blocks, borders and barcodes](blocks.md) - flowLayout, FlowBlock, renderBarcode, borders and backgrounds.
 * [Lay out tables and crosstabs directly](tables.md) - layoutTable, TableDef, TableLayoutContext, layoutCrosstab and CrosstabDef.
 * [Parse and lay out formulas](math.md) - parseMathLaTeX, MathNode, layoutMathFormula and MathBox.
+* [Editable reports and template JSON](documents.md) - Keep the editable `ReportDocument` for saving.
+* [Page layout documents and print plans](publication.md) - Resolve references and paginate ordered sections.
+* [Patterns, areas and bound records](patterns.md) - Bind records and connect multiple areas on a sheet.
+* [Page analysis and source bindings](extraction.md) - Import an approved PDF with `compositionText: true`.
+* [Pattern sharing, revisions and catalog rules](revision.md) - Use `canSharePatterns` before planning.

@@ -2,6 +2,8 @@ import type { RenderDocument, RenderNode, RenderText } from '../types/render.js'
 import type { FontMap } from './engine.js'
 
 export type LayoutIssueCode =
+  | 'missing-value'
+  | 'missing-image'
   | 'outside-page'
   | 'clipped'
   | 'overlap'
@@ -16,11 +18,23 @@ export interface LayoutIssue {
   code: LayoutIssueCode
   page: number
   path: string
+  item?: number
+  listing?: string
   otherPath?: string
   text?: string
 }
 
+export interface PreflightPlacement {
+  x: number
+  y: number
+  width: number
+  height: number
+  item: number
+  listing?: string
+}
+
 export interface PreflightOptions {
+  placements?: readonly (readonly PreflightPlacement[])[]
   fontMap?: FontMap
   minFontSize?: number
   /** Expected concatenated text per page, in render order. */
@@ -80,6 +94,7 @@ class PageCheck {
     private area: Box,
     private options: PreflightOptions,
     private issues: LayoutIssue[],
+    private images: RenderDocument['images'],
   ) {}
 
   text(node: RenderText, path: string, matrix: Matrix): Box {
@@ -101,7 +116,7 @@ class PageCheck {
       length = node.width ?? 0
     }
     const slack = (node.width ?? length) - length
-    if (slack < -epsilon && !vertical)
+    if (vertical ? node.inlineHeight !== undefined && length > node.inlineHeight + epsilon : slack < -epsilon)
       this.issues.push({ code: 'text-overflow', page: this.page, path, text: node.text })
     const offset = node.hAlign === 'center' ? slack / 2 : node.hAlign === 'right' ? slack : 0
     if (node.fontSize < (this.options.minFontSize ?? 0))
@@ -178,6 +193,9 @@ class PageCheck {
       this.painted = true
       if (n.type !== 'text' && n.type !== 'image' && n.type !== 'svg' && n.type !== 'formField') continue
       const box = n.type === 'text' ? this.text(n, path, matrix) : bounds(matrix, n.x, n.y, n.width, n.height)
+      if (n.type === 'image' && !n.pdfSourceImage && !n.pdfCmykJpeg &&
+          (!this.images || !Object.prototype.hasOwnProperty.call(this.images, n.imageId) || !this.images[n.imageId]?.length))
+        this.issues.push({ code: 'missing-image', page: this.page, path, text: n.imageId })
       const text = n.type === 'text' ? n.text : undefined
       if (escapes(box, this.area)) this.issues.push({ code: 'outside-page', page: this.page, path, text })
       if (clip && escapes(box, clip)) this.issues.push({ code: 'clipped', page: this.page, path, text })
@@ -216,9 +234,31 @@ export function preflight(document: RenderDocument, options: PreflightOptions = 
   const expected = options.expectedText
   for (let i = 0; i < document.pages.length; i++) {
     const page = document.pages[i]!
-    const check = new PageCheck(i + 1, { left: 0, top: 0, right: page.width, bottom: page.height }, options, issues)
+    const check = new PageCheck(i + 1, { left: 0, top: 0, right: page.width, bottom: page.height }, options, issues, document.images)
+    const first = issues.length
     check.visit(page.children, '', [1, 0, 0, 1, 0, 0])
     check.finish()
+    const placements = options.placements?.[i]
+    if (placements?.length) {
+      const boxes = new Map(check.boxes.map(box => [box.path, box]))
+      for (let j = first; j < issues.length; j++) {
+        const issue = issues[j]!
+        const box = boxes.get(issue.path)
+        if (!box) continue
+        let best = 0
+        let match: typeof placements[number] | undefined
+        for (const p of placements) {
+          const area = Math.max(0, Math.min(box.right, p.x + p.width) - Math.max(box.left, p.x)) *
+            Math.max(0, Math.min(box.bottom, p.y + p.height) - Math.max(box.top, p.y))
+          if (area > best) { best = area; match = p }
+          else if (area === best) match = undefined
+        }
+        if (match) {
+          issue.item = match.item
+          if (match.listing !== undefined) issue.listing = match.listing
+        }
+      }
+    }
     if (expected && expected[i] !== check.content.join(''))
       issues.push({ code: 'content-mismatch', page: i + 1, path: '' })
   }

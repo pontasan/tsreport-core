@@ -1,13 +1,19 @@
 ---
 type: reference
 title: "Version guide"
-description: "Check which features and fixes are available in 1.0.2 through 1.2.0."
-package_version: "1.2.0"
+description: "Check which features and fixes are available in 1.0.2 through 1.3.0."
+package_version: "1.3.0"
 ---
 
 # Version guide
 
 Run `npm ls tsreport-core` in the consumer. The [contracts](../reference/index.md) include the features and fixes below.
+
+## Features in 1.3.0
+
+* [Editable layouts](../layout/publication.md) - Ordered sections, shared report designs, independent rows, continuation areas, placement, linked reports, snapshots, revisions and preflight.
+* [Editable reports](../reference/reports/documents.md) - Read and save report documents with ordered bands. Use `createReport` with a report document or a compiled template.
+* [PDF import](../output/import.md) - Positional input, explicit close, Node.js batch entry, font errors and [cell bindings](../reference/reports/extraction.md). The default [PDF parser](../reference/pdf/objects.md) validates strictly.
 
 ## Features in 1.2.0
 

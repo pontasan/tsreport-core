@@ -81,6 +81,8 @@ export interface PdfImportOptions {
   outlineText?: boolean
   /** Keep painted embedded text as coded PDF runs, with glyph paths for preview. Exclusive with outlineText. */
   preserveTextRuns?: boolean
+  /** Keep embedded text runs and decoded fields on glyph paths. Non-embedded text stays editable. */
+  compositionText?: boolean
   /** Keep original user-space paints on editable Form children. Implies preserveTextRuns. */
   preserveFormPaints?: boolean
   /** Target raster resolution used to grid-fit Type 1 glyph outlines. */
@@ -175,6 +177,8 @@ export interface ImportedFontInfo {
 }
 
 export interface PdfResolvedFontProgram {
+  /** Reject missing glyphs when outlining text with this external program. */
+  requireGlyphs?: boolean
   data: Uint8Array
   format: 'truetype' | 'type1' | 'cff' | 'opentype'
 }
@@ -1005,6 +1009,7 @@ export class PdfImporter {
       includeInvisibleText: options?.includeInvisibleText,
       outlineText: options?.outlineText,
       preserveTextRuns: options?.preserveTextRuns,
+      compositionText: options?.compositionText,
       canvasImages,
       preserveFormPaints: options?.preserveFormPaints,
       outlineDpi: options?.outlineDpi,
