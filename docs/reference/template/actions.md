@@ -2,7 +2,7 @@
 type: reference
 title: "Actions, destinations and raw PDF values"
 description: "PdfRawValueDef, PdfActionDef, destinations and annotation targets."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Actions, destinations and raw PDF values
@@ -73,6 +73,8 @@ interface PdfActionAnnotationTargetDef {
 ```
 
 ### PdfDestinationDef
+
+Both local `pageIndex` and remote `pageNumber` are zero-based. A template [HyperlinkDef](elements.md#hyperlinkdef) page target starts at one.
 
 ```text
 // PDF destination retained independently of source object numbers. Explicit destination coordinates are the native PDF values so import and re-output are byte-semantically stable even when the target page is rotated or scaled.

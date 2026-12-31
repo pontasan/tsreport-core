@@ -10,7 +10,7 @@ import { evaluateCalculatorSource, evaluateTransferFunctionDef } from '../../src
 import { decodeJbig2 } from '../../src/compression/jbig2-decoder.js'
 import { decodeJpx } from '../../src/compression/jpx-decoder.js'
 import { pdfToText } from '../renderer/pdf-test-utils.js'
-import { parsePdf, PdfString, type PdfDict } from '../../src/pdf/pdf-parser.js'
+import { parsePdf, PdfName, PdfString, type PdfDict } from '../../src/pdf/pdf-parser.js'
 import { createFontDecoder } from '../../src/pdf/pdf-text-decoder.js'
 import { simpleFontGlyphName } from '../../src/pdf/pdf-encoding.js'
 import { generateCmykIccProfile, generateSRGBIccProfile } from '../../src/renderer/icc-profile.js'
@@ -38,6 +38,29 @@ beforeAll(() => {
 })
 
 describe('PDF page importer', () => {
+  it('embeds separate variable font instances as editable text and preserves the caller instance', () => {
+    const bytes = readFileSync(join(FIXTURES, 'NotoSans-VariableFont_wdth,wght.ttf'))
+    const face = Font.load(bytes.buffer as ArrayBuffer)
+    face.setVariation({ wght: 300 })
+    const backend = new PdfBackend({ fonts: { menu: face } })
+    backend.beginDocument()
+    backend.beginPage(320, 220)
+    for (const [i, weight] of [400, 700, 400].entries()) {
+      backend.drawText(10, 10 + i * 40, 'Menu ' + weight, 'menu', 16, '#000000', { variation: { wght: weight } })
+      expect(face.variationCoordinates!.wght).toBe(300)
+    }
+    backend.endPage()
+    backend.endDocument()
+    const pdf = backend.toUint8Array()
+    expect(face.variationCoordinates!.wght).toBe(300)
+    const page = importPdfPage(pdf, 0)
+    expect(collectStaticTexts(page.elements).map(item => item.text)).toEqual(['Menu 400', 'Menu 700', 'Menu 400'])
+    expect(collectPaths(page.elements)).toHaveLength(0)
+    const styles = new Map(page.styles.map(style => [style.name, style]))
+    expect(collectStaticTexts(page.elements).map(item => !!styles.get(item.style!)!.bold)).toEqual([false, true, false])
+    expect(pdfToText(pdf).match(/\/Subtype \/Type0\b/g)).toHaveLength(2)
+  })
+
   function layoutPaints(page: ReturnType<typeof importPdfPage>) {
     return createReport({
       page: { width: page.width, height: page.height },
@@ -4282,6 +4305,31 @@ function binaryString(bytes: Uint8Array): string {
 }
 
 describe('Composition field extraction', () => {
+  function collectionDecoder(ordering: string, cid: number, vertical: boolean, unicode?: string, supplement = 0) {
+    const document = parsePdf(buildEmbeddedCmapType0Pdf(hex4(cid), unicode))
+    const parent = document.getObject(5) as PdfDict
+    if (vertical) parent.set('Encoding', new PdfName('Identity-V'))
+    const info = (document.getObject(6) as PdfDict).get('CIDSystemInfo') as PdfDict
+    info.set('Ordering', new PdfString(new TextEncoder().encode(ordering)))
+    info.set('Supplement', supplement)
+    return createFontDecoder(document, parent).decodeField(Uint8Array.of(cid >> 8, cid & 255))
+  }
+
+  it.each([
+    ['Japan1', 0xe6, '0\ufe00'], ['GB1', 0x560f, '\u90ce\ufe00'], ['CNS1', 0x36b0, '\ud840\udccc'],
+    ['Korea1', 0x200f, '(('], ['KR', 0x2fcf, '\u1100\u119e\u11a8'],
+  ] as const)('preserves complete %s character sequences in both writing directions', (ordering, cid, expected) => {
+    for (const vertical of [false, true]) expect(collectionDecoder(ordering, cid, vertical)).toBe(expected)
+  })
+
+  it('prefers explicit Unicode and validates the declared collection', () => {
+    const unicode = stream('1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0022> <03A9> endbfchar')
+    expect(collectionDecoder('Japan1', 34, true, unicode)).toBe('Ω')
+    expect(() => collectionDecoder('Japan1', 34, false, undefined, -1)).toThrow('Supplement')
+    expect(collectionDecoder('Other', 34, false)).toBe(collectionDecoder('Identity', 34, false))
+    expect(collectionDecoder('Other', 34, false)).not.toBe('A')
+  })
+
   it('keeps known CIDs around an unmapped CID in a named collection', () => {
     const document = parsePdf(buildEmbeddedCmapType0Pdf('0022'))
     const descendant = document.getObject(6) as PdfDict

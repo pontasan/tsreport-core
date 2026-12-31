@@ -795,6 +795,7 @@ console.log(pageCount, page.width, page.height, page.elements.length)
 ```
 
 Les `elements` et `styles` importés peuvent être placés tels quels dans les bandes d'un modèle. Le mot de passe des PDF chiffrés, l'import des annotations, la vectorisation du texte importé et plus encore se contrôlent via `PdfImportOptions`.
+
 ## Maîtriser les expressions
 
 Tout ce qui est "dynamique" dans un rapport s'écrit sous forme d'expression : le contenu imprimé par un `textField`, la condition d'impression dans `printWhenExpression`, les données d'un code-barres, les chemins d'images, les données transmises à un sous-rapport — chaque propriété de type `Expression` accepte le même langage d'expressions.
@@ -1863,6 +1864,35 @@ Données d'exemple (imprimé uniquement pour la première ligne) :
 ```
 
 Les bandes acceptent elles aussi un `printWhenExpression` du même nom, supprimant la sortie de toute la bande (par ex. n'émettre une bande de remarques que lorsque `param.showNotes` est défini). Lorsque le modèle est défini en TypeScript, le callback `onBeforeRender` de l'élément offre un contrôle encore plus fin — renvoyez `null` pour sauter l'impression de l'élément, ou renvoyez un `ElementDef` pour imprimer avec des attributs tels que texte, dimensions et couleurs remplacés sur-le-champ.
+
+## Mise en page automatique sous conditions
+
+Le menu comporte une ligne de deux colonnes par page. Seuls les plats disponibles dont le prix atteint au moins 20 sont retenus. Le risotto occupe les deux colonnes, donc les raviolis passent à la page suivante.
+
+```ts
+import { bindLayoutRows, emptyLayout, paginateComposition } from 'tsreport-core'
+
+const rows = [
+  { name: 'Risotto', price: 24, stock: 3, featured: 1 },
+  { name: 'Soup', price: 12, stock: 4, featured: 0 },
+  { name: 'Pasta', price: 28, stock: 0, featured: 0 },
+  { name: 'Ravioli', price: 25, stock: 2, featured: 0 },
+]
+const menu = await bindLayoutRows(emptyLayout(480, 240, 2, 1), 0, rows, { design: 'blank', values: {} })
+menu.data.sections[0]!.rules = {
+  flow: {
+    parameters: { minPrice: 20 },
+    filter: { expression: 'field.stock > 0 && field.price >= param.minPrice' },
+    details: [{ when: { expression: 'field.featured === 1' }, placement: { columnSpan: 'all' } }],
+  },
+}
+const pages = paginateComposition(menu.data)
+console.log(pages.map(page => page.items.map(item => item.record.values.name)))
+// [['Risotto'], ['Ravioli']]
+```
+
+[Modèle partagé et impression](./docs/layout/publication.md) · [Règles de mise en page](./docs/layout/publication.md#conditional-layouts)
+
 ## Référence des propriétés des éléments
 
 La "Liste des propriétés" jointe à l'exemple de chaque élément ne couvre que les propriétés spécifiques à cet élément. En outre, chaque élément accepte des propriétés communes pour la position, la taille, les conditions d'impression, les couleurs et plus. Cette section récapitule les propriétés communes à tous les éléments et les propriétés des styles définis dans les `styles` du modèle.

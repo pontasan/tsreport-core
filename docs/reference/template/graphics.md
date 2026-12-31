@@ -2,7 +2,7 @@
 type: reference
 title: "Shapes, frames, images and imported vectors"
 description: "ImageDef, FrameDef, paths, masks and imported PDF vectors."
-package_version: "1.3.0"
+package_version: "1.4.0"
 ---
 
 # Shapes, frames, images and imported vectors

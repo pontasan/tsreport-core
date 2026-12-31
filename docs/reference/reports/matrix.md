@@ -2,7 +2,7 @@
 type: reference
 title: "Paginate a keyed comparison matrix"
 description: "Arrange multiple records per intersection and split the result over rows and columns."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Paginate a keyed comparison matrix

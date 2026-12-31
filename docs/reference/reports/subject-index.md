@@ -2,7 +2,7 @@
 type: reference
 title: "Build a subject index"
 description: "Collect page references after layout, group terms, merge ranges and order readings."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Build a subject index

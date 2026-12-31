@@ -170,6 +170,8 @@ export function planRevision<A>(project: PageLayoutProject<A>, input: Values[], 
         for (const i of item.changes) {
           const change = changes[i]!
           const decision = decisions[i]
+          if (row.locks?.length && change.kind==='remove' && (decision==='vacate'||decision==='accept'))
+            throw new Error('Release the fixed placement before removing '+change.listingId)
           if (decision === 'vacate' && change.kind !== 'remove') throw new Error('Only withdrawn listings may be left vacant')
           if (change.kind === 'add') omit = decision !== 'accept'
           else if (change.kind === 'remove') {
@@ -184,7 +186,7 @@ export function planRevision<A>(project: PageLayoutProject<A>, input: Values[], 
         }
         if (omit) continue
         if (row.heading || row.vacant) { flush(); rows.push(row) }
-        else run.push({ row, order: item.order, pinned: !incoming.has(row.revision!.key) })
+        else run.push({ row, order: item.order, pinned: !!row.locks?.length || !incoming.has(row.revision!.key) })
       }
       flush()
       for (let i = rows.length - 1; i >= 0; i--) {

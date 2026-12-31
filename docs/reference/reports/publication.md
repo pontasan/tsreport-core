@@ -2,7 +2,7 @@
 type: reference
 title: "Page layout documents and print plans"
 description: "Public contracts for page layout documents and print plans."
-package_version: "1.3.0"
+package_version: "1.4.0"
 ---
 
 # Page layout documents and print plans
@@ -10,6 +10,10 @@ package_version: "1.3.0"
 [`tsreport-core`](../lookup.md) · [Workflow](../../layout/publication.md)
 
 Start with [a complete example](../../layout/publication.md). Resolve file references before projecting an existing layout. Keep the parent when converting back. The position in the full section sequence includes standalone reports. The position in a projected composition counts only patterns. `DesignUnderlay` belongs to `reportModel`.
+
+A live layout can map dataset keys to workspace JSON files with `layout.dataFiles`. Use the owning section’s `dataKey` or an independent area’s `areaDataKeys[areaId]`. A continuation uses its source area’s key. The host reads the file and refreshes rows with `bindLayoutRows`. Preserve the parent when calling `pageLayoutFromComposition` to retain links.
+
+`freezeLayout` moves these references to `layout.snapshot.dataFiles`. Print from the captured datasets without reading workspace files. When editing resumes, restore the references to `layout.dataFiles` and remove `layout.snapshot` together.
 
 ## Runtime exports
 
@@ -30,6 +34,8 @@ function composeLayoutBook(input: PageLayoutBook, font: string, options?: Create
 
 ### composePageLayout
 
+`font` is for editable design fields from extraction. Register fonts used by embedded reports under their own IDs. See [report binding and measurement](../../layout/publication.md#switching-reports-and-measuring-content).
+
 ```text
 function composePageLayout(project: PageLayoutProject, font: string, options?: CreateReportOptions, resolve?: LayoutReportResolver): Promise<{
   document: RenderDocument;
@@ -46,10 +52,17 @@ function freezeLayout<A>(project: PageLayoutProject<A>, resolved: ResolvedLayout
 ### insertLayoutPattern
 
 ```text
-function insertLayoutPattern<A>(project: PageLayoutProject<A>, index: number, settings: LayoutPatternPlacement, input: unknown, resolved?: ResolvedLayoutReports): PageLayoutProject<A>;
+function insertLayoutPattern<A>(project: PageLayoutProject<A>, index: number, settings: LayoutPatternPlacement | {
+  mode: 'new';
+  master: PagePattern['master'];
+  start: 'page' | 'after';
+  gap: number;
+}, input?: unknown, resolved?: ResolvedLayoutReports): PageLayoutProject<A>;
 ```
 
 ### insertLayoutReport
+
+String arguments refer to existing report and dataset keys. For a file link use a `ReportReference` object.
 
 ```text
 function insertLayoutReport<A>(project: PageLayoutProject<A>, index: number, report: ReportReference | ReportDocument | string, data?: DataSource | string): PageLayoutProject<A>;
@@ -58,7 +71,7 @@ function insertLayoutReport<A>(project: PageLayoutProject<A>, index: number, rep
 ### layoutComposition
 
 ```text
-function layoutComposition<Audit>(project: PageLayoutProject<Audit>, resolved?: ResolvedLayoutReports, fonts?: FontMap): CompositionProject<Audit>;
+function layoutComposition<Audit>(project: PageLayoutProject<Audit>, resolved?: ResolvedLayoutReports, fonts?: FontMap, images?: LayoutFitImages): CompositionProject<Audit>;
 ```
 
 ### layoutInspection
@@ -141,7 +154,7 @@ function paginateLayout(input: LayoutPlanInput, reportPages: ReportMeasure, outp
 ### preparePageLayout
 
 ```text
-function preparePageLayout(project: PageLayoutProject, resolved: ResolvedLayoutReports, fonts?: FontMap): Promise<PageLayoutBook>;
+function preparePageLayout(project: PageLayoutProject, resolved: ResolvedLayoutReports, fonts?: FontMap, images?: LayoutFitImages): Promise<PageLayoutBook>;
 ```
 
 ### removeLayoutReport
@@ -174,6 +187,38 @@ function savePageLayout(project: PageLayoutProject): Blob;
 function validatePageLayout(project: PageLayoutProject): void;
 ```
 
+### layoutPatternLimits
+
+```text
+function layoutPatternLimits(layout: PageLayout, index: number, area?: string): {
+  x: number; y: number; right: number; bottom: number; minWidth: number; minHeight: number;
+};
+```
+
+### layoutPatternFrame
+
+```text
+function layoutPatternFrame(layout: PageLayout, index: number, area?: string): LayoutFrame;
+```
+
+### setLayoutPatternFrame
+
+```text
+function setLayoutPatternFrame<A>(project: PageLayoutProject<A>, index: number, frame: LayoutFrame, area?: string): PageLayoutProject<A>;
+```
+
+### resolveLayoutFitImages
+
+```text
+function resolveLayoutFitImages(project: PageLayoutProject, resolved: ResolvedLayoutReports, load: (report: string, ref: string) => Promise<string | Uint8Array | null>): Promise<LayoutFitImages>;
+```
+
+### setLayoutPositionLock
+
+```text
+function setLayoutPositionLock<A>(project: PageLayoutProject<A>, sheets: CompositionPage[], sheet: CompositionPage, index: number, locked: boolean): PageLayoutProject<A>;
+```
+
 ## Type-only exports
 
 ### LayoutDataSource
@@ -188,6 +233,23 @@ type LayoutDataSource = DataSource & {
 
 ```text
 type LayoutDatasets = Record<string, PageRecord[] | LayoutDataSource>;
+```
+
+### LayoutFitImages
+
+```text
+type LayoutFitImages = Record<string, Record<string, string | Uint8Array>>;
+```
+
+### LayoutFrame
+
+```text
+interface LayoutFrame {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 ```
 
 ### LayoutPage
@@ -308,6 +370,7 @@ type LayoutSection = LayoutPatternSection | LayoutReportSection;
 
 ```text
 type LayoutSnapshot = LayoutResources & {
+  dataFiles?: Record<string, ReportReference>;
   reports: Record<string, {
     file: ReportReference;
     template: ReportDocument;
@@ -329,8 +392,9 @@ interface LayoutUnderlay extends DesignUnderlay<Blob> {
 
 ```text
 interface PageLayout {
+  dataFiles?: Record<string, ReportReference>;
   snapshot?: LayoutSnapshot;
-  version: 2;
+  version: 2 | 3;
   /** Resource bases for editable reports copied from files. */
   reportOrigins?: Record<string, ReportReference>;
   reports: Record<string, ReportDocument | ReportReference>;

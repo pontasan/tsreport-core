@@ -2,7 +2,7 @@
 type: reference
 title: "Files, portfolios and web capture"
 description: "PdfEmbeddedFile, PdfCollection, folder hierarchy and Web Capture."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Files, portfolios and web capture

@@ -2,7 +2,7 @@
 type: recipe
 title: "Reuse an existing PDF page"
 description: "Choose editable import, retained PDF text or paints, or single-page reconstruction."
-package_version: "1.3.0"
+package_version: "1.4.0"
 ---
 
 # Reuse an existing PDF page
@@ -11,7 +11,7 @@ Start with `Uint8Array`. Use `getPdfPageCount(bytes)` for the count, `importPdfP
 
 For large files pass a `PdfByteSource` to `PdfImporter.open`. Keep the input immutable. Its `length` is the file size in bytes. Synchronous `read(offset, length)` must return exactly the requested range (at most 64 KiB per call). Each importer owns its read window and bounded object caches. Implement optional `close()` only for an owned handle. It is called once on failed open or explicit close. Release the importer in `finally`. A closed importer cannot be reused. Process and release each returned page before requesting the next. Use a dedicated worker for synchronous disk or Blob reads.
 
-For a Node.js batch, keep the file immutable and stage pages under a job-specific key. Publish only after the promise resolves. The return value is the page count.
+For a Node.js batch, keep the file immutable and stage pages under a job-specific key. Publish only after the promise resolves. The return value is the page count. The host supplies `path: string`, `signal: AbortSignal` and `stagePage(index: number, page: ImportedPage, pageCount: number): Promise<void>`. Import `ImportedPage` as a type from `tsreport-core`.
 
 ```ts
 import { importPdfFilePages } from 'tsreport-core/pdf-batch'
@@ -25,6 +25,8 @@ const count = await importPdfFilePages(path, {
 })
 ```
 
+`memoryBudgetMiB` must be a safe integer of at least 1536 or the call throws `RangeError`. The `tsreport-core/pdf-batch` runtime requires Node even when its types resolve. Keep the package external when bundling or ship `pdf-page-worker.cjs` beside the batch module.
+
 The callback runs serially in completion order with a zero-based index. Each worker waits for its callback to finish before taking another page. Release the page after staging it. The limit is the smallest of logical CPU count, optional positive integer concurrency, page count and one worker per 1536 MiB of budget. Budget each simultaneous job separately. This estimate controls admission only. The 512 MiB old-generation limit per worker excludes image buffers and other external allocations. Select a smaller concurrency for unusually large pages.
 
 Pass serializable import settings, including credentials, in `importOptions`. Progress, font and output-profile callbacks require the synchronous API. An abort, a worker or consumer error, or a detected file change rejects the promise. Discard staged results on failure. Deploy the package with `pdf-page-worker.cjs` beside the batch entry point.
@@ -33,6 +35,7 @@ Page import, canvas image workers, transparency analysis and merging use structu
 
 | Goal | Call on the opened importer | Result |
 | --- | --- | --- |
+| Read the paper size only | `input.importPageBoxes(index).mediaBox` | `[0, 0, width, height]` in points including rotation and unit scale. See [page boxes](../reference/pdf/import.md#importedpageboxes). |
 | Edit objects or add fields | `input.importPage(index)` | ImportedPage with elements, styles and resources |
 | Paint lettering as paths | `input.importPage(index, { outlineText: true })` | Glyph outlines |
 | Retain encoded text | `input.importPage(index, { preserveTextRuns: true })` | Glyph preview and source runs for PDF |
@@ -59,19 +62,23 @@ import { PdfImporter, type ReportTemplate } from 'tsreport-core'
 
 export function importSheet(bytes: Uint8Array, index: number) {
   const input = PdfImporter.open(bytes)
-  const page = input.importPage(index, { imageIdPrefix: 'sheet' + index + '-' })
-  const group = page.pageProperties.transparencyGroup
-  const template: ReportTemplate = {
-    page: { width: page.width, height: page.height, ...(group && { transparencyGroup: group }) },
-    styles: page.styles,
-    bands: { details: [{ height: page.height, elements: page.elements }] },
+  try {
+    const page = input.importPage(index, { imageIdPrefix: 'sheet' + index + '-' })
+    const group = page.pageProperties.transparencyGroup
+    const template: ReportTemplate = {
+      page: { width: page.width, height: page.height, ...(group && { transparencyGroup: group }) },
+      styles: page.styles,
+      bands: { details: [{ height: page.height, elements: page.elements }] },
+    }
+    return { template, data: { rows: [{}] }, resources: { images: page.images }, fontInfo: page.fonts }
+  } finally {
+    input.close()
   }
-  return { template, data: { rows: [{}] }, resources: { images: page.images }, fontInfo: page.fonts }
 }
 ```
 
 * Layout with `createReport(template, data, { fontMap, resources })`. The sheet uses the imported width, height and transparency group with zero margins. The importer has applied page rotation and user units. Append overlay fields to the detail elements. Preserve image IDs.
-* `fontInfo` contains `ImportedFontInfo[]`. Build the [layout and renderer maps](../fonts/setup.md) using style `fontFamily` IDs. `normalizePdfEmbeddedFont(info)` returns bytes or `null`. Use `fontResolver` for missing programs and a full face covering new text when the embedded subset is insufficient.
+* `fontInfo` contains `ImportedFontInfo[]`. Build the [layout and renderer maps](../fonts/setup.md) using style `fontFamily` IDs. `normalizePdfEmbeddedFont(info)` returns bytes or `null`. For non-null bytes use `Font.load(Uint8Array.from(bytes).buffer)` to pass exactly that slice. Use `fontResolver` for missing programs and a full face covering new text when the embedded subset is insufficient.
 * `includeAnnotationAppearances` defaults to true with `annotationIntent: 'screen'`. Choose `'print'` for print visibility. Inspect `importAnnotations(index)`, `importFormFields()` and `importOutlines()` independently. Recreate the document features needed for export. Inspect `pageProperties` and `optionalContentProperties` before discarding the imported page.
 
 ## Retained content
@@ -89,7 +96,11 @@ import { PdfImporter } from 'tsreport-core'
 
 export function rebuildDrawing(bytes: Uint8Array, index: number) {
   const input = PdfImporter.open(bytes)
-  return input.rebuildPageDrawing(index)
+  try {
+    return input.rebuildPageDrawing(index)
+  } finally {
+    input.close()
+  }
 }
 ```
 

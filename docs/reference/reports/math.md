@@ -2,7 +2,7 @@
 type: reference
 title: "Parse and lay out formulas"
 description: "parseMathLaTeX, MathNode, layoutMathFormula and MathBox."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Parse and lay out formulas
@@ -23,11 +23,13 @@ function parseMathLaTeX(input: string): MathNode;
 ### layoutMathFormula
 
 ```text
-// Lay out a LaTeX math string into render nodes
+// Lay out the MathNode AST returned by parseMathLaTeX
 function layoutMathFormula(ast: MathNode, font: Font, fontId: string, fontSize: number, color: string, devicePpem?: number): MathBox;
 ```
 
 ## Type-only exports
+
+`MathStyle` is exported only as a type. Use the numeric literals below in expressions. Member access such as `MathStyle.Display` is unavailable.
 
 ### MathBox
 

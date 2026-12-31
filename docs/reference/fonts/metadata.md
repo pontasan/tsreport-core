@@ -2,7 +2,7 @@
 type: reference
 title: "Font tables, names, character maps and permissions"
 description: "FontEmbeddingPermissions, CmapTable, name and header records."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Font tables, names, character maps and permissions

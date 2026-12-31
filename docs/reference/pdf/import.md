@@ -2,7 +2,7 @@
 type: reference
 title: "Importer, pages and font resources"
 description: "PdfImporter.open, importPage, rebuildPageDrawing, ImportedPage and PdfImportOptions."
-package_version: "1.3.0"
+package_version: "1.4.0"
 ---
 
 # Importer, pages and font resources
@@ -199,6 +199,12 @@ interface ImportedPageProperties {
 
 ### ImportedPageBoxes
 
+For dimensions only use `const [, , width, height] = input.importPageBoxes(index).mediaBox` on an open `PdfImporter`. This reads page geometry without importing page contents. The zero-based index selects the page. Close the importer after the last read.
+
+`mediaBox` is normalized to `[0, 0, width, height]` in points. Both `importPageBoxes` and `importPage` apply `/UserUnit` and `/Rotate`. A 90° or 270° rotation exchanges width and height. Optional boxes use the same top-left coordinate space and contain `[left, top, right, bottom]`. Compute their width and height by subtraction. Use the media box for paper size even if a smaller crop box exists.
+
+To reuse that paper size set [page.width and page.height](../../layout/bands.md#page-size-in-points) without a named size or orientation override.
+
 ```text
 // Page boundary boxes in report top-left coordinates, each as [x1, y1, x2, y2]. mediaBox always equals [0, 0, pageWidth, pageHeight]; the others are present only when the page declares them.
 interface ImportedPageBoxes {
@@ -343,3 +349,5 @@ Set `requireGlyphs` to true to reject missing glyphs in the supplied program dur
 * [PdfPageTransitionDef](../template/graphics.md)
 * [PdfOptionalContentPropertiesDef](../template/layers.md)
 * [StyleDef](../template/text.md)
+
+For [Node batch import](../../output/import.md), `memoryBudgetMiB` must be a safe integer ≥ 1536. The runtime requires the `node` export condition and the adjacent `pdf-page-worker.cjs` file.

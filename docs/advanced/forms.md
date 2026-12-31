@@ -2,7 +2,7 @@
 type: recipe
 title: "Inspect forms, add annotations and apply redactions"
 description: "Distinguish typed fields, widgets, annotations, standalone FDF and XFA packets."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Inspect forms, add annotations and apply redactions
@@ -20,3 +20,5 @@ const catalog: PdfDict = new Map([['FDF', fdf]])
 const result = parseFdf(writeFdf({ catalog }))
 if (!Array.isArray(result.fdf.get('Fields'))) throw new Error('Missing fields')
 ```
+
+[Applying redactions](../reference/pdf/edit.md#applypdfredactions) rebuilds every page with original text outlined. Check remaining artwork and supply complete fonts for overlay text. Input encryption is not carried over.

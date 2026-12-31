@@ -1868,6 +1868,34 @@ PDFを開いた人が入力できるフォームフィールドを配置しま�
 
 バンドにも同名の`printWhenExpression`を指定でき、バンドごと出力を抑制できます（例: 備考バンドを`param.showNotes`のときだけ出す）。テンプレートをTypeScriptで定義する場合は、要素の`onBeforeRender`コールバックでさらに細かく制御できます——`null`を返せばその要素の印字をスキップ、`ElementDef`を返せば文字列・寸法・色などの属性をその場で上書きして印字します。
 
+## 条件に応じてメニューを自動組版する
+
+1ページに横2列、縦1行で料理を並べます。在庫があり、価格が20以上の料理が対象です。おすすめのリゾットを2列分の幅で掲載するため、ラビオリは次のページに移ります。
+
+```ts
+import { bindLayoutRows, emptyLayout, paginateComposition } from 'tsreport-core'
+
+const rows = [
+  { name: 'Risotto', price: 24, stock: 3, featured: 1 },
+  { name: 'Soup', price: 12, stock: 4, featured: 0 },
+  { name: 'Pasta', price: 28, stock: 0, featured: 0 },
+  { name: 'Ravioli', price: 25, stock: 2, featured: 0 },
+]
+const menu = await bindLayoutRows(emptyLayout(480, 240, 2, 1), 0, rows, { design: 'blank', values: {} })
+menu.data.sections[0]!.rules = {
+  flow: {
+    parameters: { minPrice: 20 },
+    filter: { expression: 'field.stock > 0 && field.price >= param.minPrice' },
+    details: [{ when: { expression: 'field.featured === 1' }, placement: { columnSpan: 'all' } }],
+  },
+}
+const pages = paginateComposition(menu.data)
+console.log(pages.map(page => page.items.map(item => item.record.values.name)))
+// [['Risotto'], ['Ravioli']]
+```
+
+この例ではページごとの配置を確認できます。印刷するには、[共通の明細帳票を割り当てて `composePageLayout` を呼び出します](./docs/layout/publication.md)。[条件式と改ページの例](./docs/layout/publication.md#conditional-layouts)も参照してください。
+
 ## 要素プロパティリファレンス
 
 各要素のサンプルに付けた「プロパティ一覧」は、その要素だけが持つプロパティです。加えてどの要素にも、位置・サイズ・印字条件・色などの共通プロパティを指定できます。ここでは全要素に共通するプロパティと、テンプレートの`styles`で定義するスタイルのプロパティをまとめます。

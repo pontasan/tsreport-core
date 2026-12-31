@@ -2,7 +2,7 @@
 type: catalog
 title: "Runtime API by task"
 description: "Find a value export and jump to its declaration by use case."
-package_version: "1.3.0"
+package_version: "1.4.0"
 ---
 
 # Runtime API by task
@@ -31,10 +31,10 @@ Node.js only. Import `importPdfFilePages` from [`tsreport-core/pdf-batch`](pdf/i
 * [Lay out tables and crosstabs directly](reports/tables.md) - layoutCrosstab, layoutTable
 * [Parse and lay out formulas](reports/math.md) - layoutMathFormula, parseMathLaTeX
 * [Editable reports and template JSON](reports/documents.md) - compileReportDocument, convertShapeStroke, decodeTemplateValue, encodeTemplateValue, isOutputBand, isReportInput, openReportDocument, parseTemplateJson, readReportTemplate, reportModel, resolveReportTemplate, saveReportDocument, stringifyTemplateJson
-* [Page layout documents and print plans](reports/publication.md) - bindLayoutReport, composeLayoutBook, composePageLayout, freezeLayout, insertLayoutPattern, insertLayoutReport, layoutComposition, layoutInspection, layoutPatternReportIds, layoutReportInput, layoutSequence, layoutUnderlaysForSections, measureLayoutReports, moveLayoutSection, openPageLayout, pageLayoutFromComposition, pageLayoutFromReports, pageLayoutParts, paginateLayout, preparePageLayout, removeLayoutReport, renderLayoutPart, resolveLayoutReports, savePageLayout, validatePageLayout
+* [Page layout documents and print plans](reports/publication.md) - bindLayoutReport, composeLayoutBook, composePageLayout, freezeLayout, insertLayoutPattern, insertLayoutReport, layoutComposition, layoutInspection, layoutPatternReportIds, layoutReportInput, layoutSequence, layoutUnderlaysForSections, measureLayoutReports, moveLayoutSection, openPageLayout, pageLayoutFromComposition, pageLayoutFromReports, pageLayoutParts, paginateLayout, preparePageLayout, removeLayoutReport, renderLayoutPart, resolveLayoutReports, layoutPatternFrame, layoutPatternLimits, setLayoutPatternFrame, resolveLayoutFitImages, setLayoutPositionLock, savePageLayout, validatePageLayout
 * [Patterns, areas and bound records](reports/patterns.md) - applyCompositionEdit, areaDataSource, assembleComposition, bindLayoutRows, commonReportFields, composePages, composeProject, compositionAreas, compositionDefinition, compositionFieldElements, compositionPart, emptyLayout, fitCompositionTemplate, hasCompositionRecords, insertCompositionSection, materializeComposition, openComposition, packAssets, paginateComposition, paginateSection, placementPreview, readComposition, regroupCompositionPage, saveComposition, setCompositionAreas, unpackAssets, validateComposition
 * [Page analysis and source bindings](reports/extraction.md) - bindCompositionCells, compositionBindingIssue, compositionCells, compositionEvidence, compositionImageStats, compositionIssue, compositionMarks, designBounds, emptyCompositionSlots, extractCompositionPage, inferPageSection, matchPageSection, measureRuledTable, reconcilePageAnalyses
-* [Pattern sharing, revisions and catalog rules](reports/revision.md) - canSharePatterns, catalogIndex, planPatternSharing, planRevision, revisionRecords, storeRevisionRows, validateListingIds
+* [Pattern sharing, revisions and catalog rules](reports/revision.md) - canSharePatterns, catalogIndex, LayoutConflictError, planPatternSharing, planRevision, revisionRecords, storeRevisionRows, validateListingIds
 
 ## Render tree and drawing backends
 

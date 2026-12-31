@@ -795,6 +795,7 @@ console.log(pageCount, page.width, page.height, page.elements.length)
 ```
 
 Die importierten `elements` und `styles` können direkt in Vorlagenbänder platziert werden. Passwörter für verschlüsselte PDFs, der Import von Anmerkungen, die Umwandlung importierten Texts in Pfade und mehr werden über `PdfImportOptions` gesteuert.
+
 ## Ausdrücke meistern
 
 Alles „Dynamische“ in einem Bericht wird als Ausdruck geschrieben: der Inhalt, den ein `textField` druckt, die Druckbedingung in `printWhenExpression`, Barcode-Daten, Bildpfade, an einen Subreport übergebene Daten — jede Eigenschaft vom Typ `Expression` akzeptiert dieselbe Ausdruckssprache.
@@ -1863,6 +1864,35 @@ Beispieldaten (nur für die erste Zeile gedruckt):
 ```
 
 Auch Bänder akzeptieren ein gleichnamiges `printWhenExpression`, das die Ausgabe des gesamten Bandes unterdrückt (z. B. ein Bemerkungsband nur ausgeben, wenn `param.showNotes` gesetzt ist). Ist die Vorlage in TypeScript definiert, gibt der `onBeforeRender`-Callback des Elements noch feinere Kontrolle — geben Sie `null` zurück, um das Drucken des Elements zu überspringen, oder ein `ElementDef`, um mit an Ort und Stelle überschriebenen Attributen wie Text, Abmessungen und Farben zu drucken.
+
+## Automatischer Seitenumbruch mit Bedingungen
+
+Pro Seite gibt es eine Zeile mit zwei Spalten. Nur verfügbare Gerichte ab 20 erscheinen auf der Karte. Das Risotto belegt beide Spalten, daher stehen die Ravioli auf der nächsten Seite.
+
+```ts
+import { bindLayoutRows, emptyLayout, paginateComposition } from 'tsreport-core'
+
+const rows = [
+  { name: 'Risotto', price: 24, stock: 3, featured: 1 },
+  { name: 'Soup', price: 12, stock: 4, featured: 0 },
+  { name: 'Pasta', price: 28, stock: 0, featured: 0 },
+  { name: 'Ravioli', price: 25, stock: 2, featured: 0 },
+]
+const menu = await bindLayoutRows(emptyLayout(480, 240, 2, 1), 0, rows, { design: 'blank', values: {} })
+menu.data.sections[0]!.rules = {
+  flow: {
+    parameters: { minPrice: 20 },
+    filter: { expression: 'field.stock > 0 && field.price >= param.minPrice' },
+    details: [{ when: { expression: 'field.featured === 1' }, placement: { columnSpan: 'all' } }],
+  },
+}
+const pages = paginateComposition(menu.data)
+console.log(pages.map(page => page.items.map(item => item.record.values.name)))
+// [['Risotto'], ['Ravioli']]
+```
+
+[Gemeinsame Detailvorlage und Druckausgabe](./docs/layout/publication.md) · [Layoutregeln](./docs/layout/publication.md#conditional-layouts)
+
 ## Referenz der Elementeigenschaften
 
 Die jedem Elementbeispiel beigefügte „Eigenschaftsliste“ deckt nur die für dieses Element spezifischen Eigenschaften ab. Darüber hinaus akzeptiert jedes Element gemeinsame Eigenschaften für Position, Größe, Druckbedingungen, Farben und mehr. Dieser Abschnitt fasst die für alle Elemente gemeinsamen Eigenschaften und die Eigenschaften der in den `styles` der Vorlage definierten Stile zusammen.

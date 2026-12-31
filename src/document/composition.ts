@@ -1,3 +1,4 @@
+import { catalogSection } from '../layout/catalog.js'
 import { layoutRows } from './layout-data.js'
 import { areaPlan, areaSlots, type CompositionArea } from '../layout/composition-areas.js'
 import { sourceArtwork, composePages, paginateComposition, type CompositionPage, type PageRecord, type PageSection, type PageComposition } from '../layout/composition.js'
@@ -26,6 +27,7 @@ export type CompositionProject<Audit = unknown> = {
   data: CompositionData
   audit: Audit[]
   assets: Blob[]
+  ruleReports?: Record<string, AreaTemplates>
   templates?: Record<string, PatternTemplates>
   insertion?: { before: number; file: ReportReference }
 }
@@ -117,7 +119,14 @@ export function validateComposition(project: CompositionProject) {
     }
   }
   const pages = paginateComposition(placementPreview(project).data)
-  if (!pages.length) throw new Error('No pages')
+  if (!pages.length) {
+    // Filters may leave a valid design with no printable rows.
+    const { sections, patterns } = project.data
+    if (!sections.length || sections.some(s => hasCompositionRecords(s) && hasCompositionRecords(catalogSection(s, patterns)))) {
+      throw new Error('No pages')
+    }
+    for (let i = 0; i < project.data.sections.length; i++) compositionDefinition(project, i)
+  }
   const insertion = project.insertion
   if (insertion && (!Number.isInteger(insertion.before) || insertion.before < 1 || insertion.before > pages.length)) {
     throw new Error('Report insertion outside the layout')
@@ -129,7 +138,10 @@ export function validateComposition(project: CompositionProject) {
 // Individual pages can be opened without expanding the entire publication.
 export function saveComposition(project: CompositionProject): Blob {
   const fitted = project.data.sections.some(s => hasIndependentEdges(s.offset))
-  return packLayoutArchive(fitted ? 0x54535033 : 0x54535031, {
+  const extended = project.data.sections.some(section => section.rules?.flow ||
+    section.records.some(row => row.groupedText) || section.furniture.some(row => row.groupedText) ||
+    Object.values(section.areaRecords ?? {}).some(rows => rows.some(row => row.groupedText)))
+  return packLayoutArchive(extended ? 0x54535035 : fitted ? 0x54535033 : 0x54535031, {
     data: project.data, templates: project.templates, insertion: project.insertion, audit: project.audit,
   }, project.assets)
 }
@@ -165,6 +177,7 @@ function compilePair(templates: AreaTemplates) {
 
 export async function materializeComposition(project: CompositionProject, data: CompositionData = project.data, only?: number | CompositionPage): Promise<PageComposition> {
   const result: PageComposition = { patterns: { ...data.patterns }, sections: data.sections, images: {}, designs: {} }
+  if (project.ruleReports) result.ruleReports = Object.fromEntries(Object.entries(project.ruleReports).map(([id, pair]) => [id, compilePair(pair)]))
   for (const [id, templates] of Object.entries(project.templates ?? {})) {
     const pattern = data.patterns[id]!
     if (pattern.areas) {
@@ -236,22 +249,58 @@ export function placementPreview<Audit = unknown>(project: CompositionProject<Au
   return { ...project, data: { patterns, sections: [{ ...sections[0]!, records }] } }
 }
 
-/** One design sheet per section. Use the base master, without a preceding
- * section, physical folio or facing-page adjustment. Keep the bound records by reference. */
-export function compositionDefinition(project: CompositionProject, sectionIndex: number): CompositionPage {
+// Use actual placement decisions and measured heights. A record that continued
+// into another area must never be rendered in the box it could not fit.
+function measuredSample(sheet: CompositionPage, sectionIndex: number, pages: readonly CompositionPage[]) {
+  const areas = new Map<string | undefined, CompositionPage['items']>()
+  for (const page of pages) {
+    for (const item of page.items) {
+      if ((item.sectionIndex ?? page.sectionIndex) !== sectionIndex || (item.pattern ?? page.pattern) !== sheet.pattern) continue
+      const x = item.sectionOrigin?.x ?? page.master.margins?.left ?? 0
+      const y = item.sectionOrigin?.y ?? page.master.margins?.top ?? 0
+      let cells = areas.get(item.area)
+      if (!cells) areas.set(item.area, cells = [])
+      cells.push({ area: item.area, row: item.row, column: item.column, columnSpan: item.columnSpan, width: item.width, height: item.height,
+        x: item.x - x + (sheet.master.margins?.left ?? 0), y: item.y - y + (sheet.master.margins?.top ?? 0),
+        record: item.record, repeated: item.repeated, repeatDesign: item.repeatDesign })
+    }
+    if (areas.size) break
+  }
+  // Retain editable empty frames for every area skipped by the flow.
+  const items: CompositionPage['items'] = []
+  for (const slot of sheet.items) {
+    const placed = areas.get(slot.area)
+    if (placed) {
+      if (!items.length || items[items.length - 1]!.area !== slot.area) {
+        for (const item of placed) items.push(item)
+      }
+    } else {
+      slot.record.vacant = true
+      items.push(slot)
+    }
+  }
+  return items
+}
+
+/** One design sheet per section on the base master. Pass the physical sheets
+ * from paginateLayout for mixed documents with standalone report pages. */
+export function compositionDefinition(project: CompositionProject, sectionIndex: number, printed?: readonly CompositionPage[]): CompositionPage {
   const section = project.data.sections[sectionIndex]
   if (!section) throw new RangeError('Unknown composition section')
   const id = section.pattern
   const pattern = project.data.patterns[id]!
   const offset = section.offset
+  const measured = section.rules?.flow?.fitReports?.length
+  const sample = measured ? { ...section, records: [], areaRecords: {} } : section
   const data = {
     patterns: { [id]: { ...pattern, right: undefined, left: undefined } },
-    sections: [{ ...section, offset: offset && { x: offset.x, y: offset.y, endX: offset.endX, endY: offset.endY },
+    sections: [{ ...sample, offset: offset && { x: offset.x, y: offset.y, endX: offset.endX, endY: offset.endY },
       rules: undefined, start: 'page' as const }],
   }
   const pages = paginateComposition(placementPreview({ ...project, data }).data)
   const sheet = pages.find(page => page.items.length)
   if (!sheet) throw new Error('No placements in composition definition')
+  if (measured) sheet.items = measuredSample(sheet, sectionIndex, printed ?? paginateComposition(project.data))
   return { ...sheet, number: sectionIndex + 1, sectionIndex }
 }
 
@@ -265,11 +314,27 @@ export async function compositionFieldElements(project: CompositionProject, desi
 
 function extractReportFields(original: SheetAssets['designs'][string], replaced: readonly string[]) {
   const fields = sourceFields(original)
+  if (original.textGroups) {
+    const byPath = new Map(fields.map(field => [field.path, field]))
+    for (const { paths } of Object.values(original.textGroups)) {
+      const first = byPath.get(paths[0]!)!
+      for (let i = 1; i < paths.length; i++) {
+        const next = byPath.get(paths[i]!)!
+        const right = Math.max(first.x + first.width, next.x + next.width)
+        const bottom = Math.max(first.y + first.height, next.y + next.height)
+        first.x = Math.min(first.x, next.x)
+        first.y = Math.min(first.y, next.y)
+        first.width = right - first.x
+        first.height = bottom - first.y
+      }
+    }
+  }
   const styles = new Map(original.styles.map(style => [style.name, style]))
   const result = []
   for (const field of fields) {
     const { name, x, y, width, height, element } = field
-    if (replaced.includes(name)) continue
+    const group = original.textGroups?.[name]
+    if (group && field.path !== group.paths[0] || replaced.includes(name)) continue
     const image = element.type === 'image'
     const item = createDefaultElement('source_' + name, image ? 'image' : 'textField', x, y, width, height)
     if (image) {
@@ -392,7 +457,7 @@ export async function regroupCompositionPage<Audit>(project: CompositionProject<
   areas: CompositionArea[], analysis: PageAnalysis): Promise<CompositionProject<Audit>> {
   const section = project.data.sections[sectionIndex]!
   const id = section.pattern
-  if (project.data.patterns[id]!.areas || project.templates?.[id] || section.furniture.length !== 1 ||
+  if (section.rules || project.data.patterns[id]!.areas || project.templates?.[id] || section.furniture.length !== 1 ||
       section.records.some(r => r.heading || r.placement) || areas.some(a => a.source.type !== 'main' && a.source.type !== 'continue')) {
     throw new Error('Expected a single unmodified detail page')
   }
@@ -428,9 +493,9 @@ export async function regroupCompositionPage<Audit>(project: CompositionProject<
   return next
 }
 
-export function areaDataSource(data: CompositionData, sectionIndex: number, areaId: string): CompositionArea {
+export function areaDataSource(data: CompositionData, sectionIndex: number, areaId: string, patternId?: string): CompositionArea {
   const section = data.sections[sectionIndex]!
-  const pattern = data.patterns[section.pattern]!
+  const pattern = data.patterns[patternId ?? section.pattern]!
   const { areas } = areaPlan(pattern, section)
   let area = areas.find(a => a.id === areaId)
   if (!area) throw new Error('Unknown area: ' + areaId)
@@ -441,7 +506,8 @@ export function areaDataSource(data: CompositionData, sectionIndex: number, area
   return area
 }
 
-export async function bindLayoutRows<Audit = unknown>(project: CompositionProject<Audit>, sectionIndex: number, input: unknown, prototype: PageRecord, areaId?: string): Promise<CompositionProject<Audit>> {
+export async function bindLayoutRows<Audit = unknown>(project: CompositionProject<Audit>, sectionIndex: number, input: unknown, prototype: PageRecord, areaId?: string,
+  remeasure?: (updated: CompositionProject<Audit>) => Promise<CompositionProject<Audit>>): Promise<CompositionProject<Audit>> {
   const rows = layoutRows(input)
   const sections = project.data.sections.slice()
   const section = sections[sectionIndex]!
@@ -450,26 +516,37 @@ export async function bindLayoutRows<Audit = unknown>(project: CompositionProjec
   if (target && !own && target.source.type !== 'main') throw new Error('Bind data on the source area')
   const previous = own ? section.areaRecords?.[target!.id] ?? [] : section.records
   if (previous.some(record => record.heading)) throw new Error('Grouped data requires the complete section JSON')
+  // Empty definition slots represent geometry, not a withdrawn source row.
+  if (prototype.vacant) {
+    const detail = previous.find(row => !row.vacant)
+    if (detail) prototype = detail
+  }
   let required: string[] = []
   if (prototype.design !== 'blank') {
     const index = Number(prototype.design.split('_')[0])
     const resources = await unpackAssets(project.assets[index]!)
     required = Object.values(resources.designs[prototype.design]!.fields)
   }
-  const { revision, ...base } = prototype
+  if (previous.some(row=>row.locks?.length)) throw new Error('Release fixed placements before replacing the dataset')
+  // Only the original data definition owns reusable row metadata.
+  const original = previous.find(row => row.values === (prototype.sourceValues ?? prototype.values))
+  const { vacant, revision, locks, fitCells, fit, decisions, sourceValues, measuredByWidth, report, ...base } = original ?? prototype
   const records = rows.map(values => ({ ...base, values }))
   sections[sectionIndex] = own
     ? { ...section, areaRecords: { ...section.areaRecords, [target!.id]: records } }
     : { ...section, records }
   const data = { ...project.data, sections }
-  const result = { ...project, data }
+  const updated = { ...project, data }
+  if (!own && !remeasure && (section.cells || section.measured || section.fitted))
+    throw new Error('Recompute layout measurements when replacing measured rows')
+  const result = remeasure ? await remeasure(updated) : updated
   const pages = validateComposition(result)
   if (required.length) {
-    const changed = new Set<PageRecord>(records)
+    const changed = new Set(records.map(row=>row.values))
     const pair = project.templates?.[section.pattern]
     for (const page of pages) {
       for (const item of page.items) {
-        if (!changed.has(item.record)) continue
+        if (!changed.has(item.record.sourceValues ?? item.record.values)) continue
         const replaced = (item.area === undefined ? pair : pair?.areas?.[item.area])?.replaced?.detail
         for (const name of required) {
           if (!replaced?.includes(name) && typeof item.record.values[name] !== 'string') {

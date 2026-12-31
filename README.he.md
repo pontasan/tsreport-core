@@ -795,6 +795,7 @@ console.log(pageCount, page.width, page.height, page.elements.length)
 ```
 
 את ה-`elements` וה-`styles` המיובאים אפשר למקם ישירות ברצועות של תבנית. סיסמאות לקובצי PDF מוצפנים, ייבוא הערות (annotations), המרת טקסט מיובא לקווי מתאר ועוד — נשלטים דרך `PdfImportOptions`.
+
 ## שליטה מלאה בביטויים
 
 כל דבר "דינמי" בדוח נכתב כביטוי: התוכן ש-`textField` מדפיס, תנאי ההדפסה ב-`printWhenExpression`, נתוני ברקוד, נתיבי תמונות, נתונים המועברים לתת-דוח — כל פרופרטי שהטיפוס שלו הוא `Expression` מקבל את אותה שפת ביטויים.
@@ -1863,6 +1864,35 @@ fonts.math = math
 ```
 
 גם רצועות מקבלות `printWhenExpression` בעל אותו שם, המדכא את הפלט של הרצועה כולה (למשל פליטת רצועת הערות רק כאשר `param.showNotes` מוגדר). כשהתבנית מוגדרת ב-TypeScript, ה-callback ‏`onBeforeRender` של הרכיב נותן שליטה עדינה עוד יותר — החזירו `null` כדי לדלג על הדפסת הרכיב, או החזירו `ElementDef` כדי להדפיס עם מאפיינים כגון טקסט, מידות וצבעים הנדרסים במקום.
+
+## עימוד אוטומטי של תפריט לפי תנאים
+
+בכל עמוד יש שורה אחת ובה שתי עמודות. מוצגות רק מנות זמינות שמחירן 20 ומעלה. הריזוטו תופס את שתי העמודות ולכן הרביולי עובר לעמוד הבא.
+
+```ts
+import { bindLayoutRows, emptyLayout, paginateComposition } from 'tsreport-core'
+
+const rows = [
+  { name: 'Risotto', price: 24, stock: 3, featured: 1 },
+  { name: 'Soup', price: 12, stock: 4, featured: 0 },
+  { name: 'Pasta', price: 28, stock: 0, featured: 0 },
+  { name: 'Ravioli', price: 25, stock: 2, featured: 0 },
+]
+const menu = await bindLayoutRows(emptyLayout(480, 240, 2, 1), 0, rows, { design: 'blank', values: {} })
+menu.data.sections[0]!.rules = {
+  flow: {
+    parameters: { minPrice: 20 },
+    filter: { expression: 'field.stock > 0 && field.price >= param.minPrice' },
+    details: [{ when: { expression: 'field.featured === 1' }, placement: { columnSpan: 'all' } }],
+  },
+}
+const pages = paginateComposition(menu.data)
+console.log(pages.map(page => page.items.map(item => item.record.values.name)))
+// [['Risotto'], ['Ravioli']]
+```
+
+[תבנית פרטים משותפת והדפסה](./docs/layout/publication.md) · [כללי עימוד](./docs/layout/publication.md#conditional-layouts)
+
 ## רפרנס פרופרטי של רכיבים
 
 "רשימת הפרופרטי" הנלווית לדוגמה של כל רכיב מכסה רק את הפרופרטי הייחודיים לאותו רכיב. בנוסף, כל רכיב מקבל פרופרטי משותפים למיקום, גודל, תנאי הדפסה, צבעים ועוד. הפרק הזה מסכם את הפרופרטי המשותפים לכל הרכיבים ואת הפרופרטי של הסגנונות המוגדרים ב-`styles` של התבנית.

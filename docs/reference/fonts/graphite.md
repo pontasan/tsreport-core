@@ -2,7 +2,7 @@
 type: reference
 title: "Graphite features, glyphs and compression"
 description: "GraphiteFeatTable, shaping options, glyph metadata and LZ4 blocks."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Graphite features, glyphs and compression
@@ -34,6 +34,8 @@ function compressGraphiteTable(data: Uint8Array, table: 'Glat' | 'Silf'): Uint8A
 ```
 
 ## Type-only exports
+
+Class declarations in this section describe instances. They provide no constructors or `instanceof` targets at the package entry.
 
 ### GraphiteGlyphMetadata
 

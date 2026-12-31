@@ -2,7 +2,7 @@
 type: reference
 title: "Measure, shape and subset text"
 description: "Choose TextMeasurer, layoutText or Font methods for independent typography work."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Measure, shape and subset text
@@ -25,6 +25,7 @@ export function inspectText(font: Font, text: string) {
 
 * `measure` returns a width in pt at the requested size. `layoutText` takes a required `maxWidth`. Match line spacing, indents, writing mode, direction and OpenType settings to the element. Its default Unicode normalization is NFC. Use `unicodeNormalization: "none"` to retain the input sequence.
 * In a [style](../elements/text.md), use `writingMode: "vertical-rl"` or `"vertical-lr"` for vertical columns. `direction: "rtl"`, `"ltr"` or `"auto"` controls bidirectional text. Preserve logical character order. Set `openTypeScript`, `openTypeLanguage` and `openTypeFeatures` when needed, e.g. `{ liga: 0 }` to disable a feature.
+* `StyleDef` and `TextLayoutOptions` take `openTypeFeatures: { liga: 0 }`. For `font.shapeText(text, options)` and `measurer.measure(text, 12, options)` use `featureSettings: [{ tag: 'liga', value: 0 }]` in the options.
 * For individual glyphs use `font.getGlyphId(codePoint)` then `font.getGlyph(id).outline`. For shaped runs use `font.shapeText(text, { direction: 'vertical' })` or horizontal shaping. Inspect `glyphId`, `cluster` (source code-point index), advances and offsets. `graphemeBreaks(text)` indexes `[...text]` by code point. Apply those offsets to the code-point array before joining. String slicing uses UTF-16 offsets.
 * `font.subset(text)` returns an `ArrayBuffer`. `font.subsetWithMapping(text, extraGlyphIds)` also returns `oldToNewGlyphId` alongside `buffer`. Supply additional glyph IDs for variants. Use `subsetPreservingTables` to retain glyph IDs and variation tables. Reopen and shape the required strings to validate the subset.
 

@@ -795,6 +795,7 @@ console.log(pageCount, page.width, page.height, page.elements.length)
 ```
 
 Os `elements` e `styles` importados podem ser colocados diretamente nas bandas do template. Senhas de PDFs criptografados, importação de anotações, conversão do texto importado em contornos e mais são controlados via `PdfImportOptions`.
+
 ## Dominando as expressões
 
 Tudo o que é "dinâmico" em um relatório é escrito como expressão: o conteúdo que um `textField` imprime, a condição de impressão em `printWhenExpression`, os dados de código de barras, os caminhos de imagem, os dados passados a um sub-relatório — toda propriedade cujo tipo é `Expression` aceita a mesma linguagem de expressões.
@@ -1863,6 +1864,35 @@ Dados de exemplo (impresso apenas para a primeira linha):
 ```
 
 As bandas também aceitam um `printWhenExpression` homônimo, suprimindo a saída da banda inteira (por exemplo, emitir uma banda de observações somente quando `param.showNotes` estiver definido). Quando o template é definido em TypeScript, o callback `onBeforeRender` do elemento dá um controle ainda mais fino — retorne `null` para pular a impressão do elemento, ou retorne um `ElementDef` para imprimir com atributos como texto, dimensões e cores sobrescritos na hora.
+
+## Diagramação automática com regras
+
+O cardápio tem uma linha com duas colunas por página. Só entram pratos disponíveis com preço igual ou superior a 20. O risoto ocupa as duas colunas e o ravióli passa para a página seguinte.
+
+```ts
+import { bindLayoutRows, emptyLayout, paginateComposition } from 'tsreport-core'
+
+const rows = [
+  { name: 'Risotto', price: 24, stock: 3, featured: 1 },
+  { name: 'Soup', price: 12, stock: 4, featured: 0 },
+  { name: 'Pasta', price: 28, stock: 0, featured: 0 },
+  { name: 'Ravioli', price: 25, stock: 2, featured: 0 },
+]
+const menu = await bindLayoutRows(emptyLayout(480, 240, 2, 1), 0, rows, { design: 'blank', values: {} })
+menu.data.sections[0]!.rules = {
+  flow: {
+    parameters: { minPrice: 20 },
+    filter: { expression: 'field.stock > 0 && field.price >= param.minPrice' },
+    details: [{ when: { expression: 'field.featured === 1' }, placement: { columnSpan: 'all' } }],
+  },
+}
+const pages = paginateComposition(menu.data)
+console.log(pages.map(page => page.items.map(item => item.record.values.name)))
+// [['Risotto'], ['Ravioli']]
+```
+
+[Modelo compartilhado e impressão](./docs/layout/publication.md) · [Regras de diagramação](./docs/layout/publication.md#conditional-layouts)
+
 ## Referência de propriedades dos elementos
 
 A "Lista de propriedades" anexada ao exemplo de cada elemento cobre apenas as propriedades específicas daquele elemento. Além delas, todo elemento aceita propriedades comuns de posição, tamanho, condições de impressão, cores e mais. Esta seção resume as propriedades comuns a todos os elementos e as propriedades dos estilos definidos em `styles` do template.

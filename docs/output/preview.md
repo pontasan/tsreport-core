@@ -2,7 +2,7 @@
 type: recipe
 title: "Preview PDF bytes or render Canvas, PNG and SVG"
 description: "Select PdfCanvasViewer, CanvasBackend, renderPageToPng or SvgBackend by input and completion condition."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Preview PDF bytes or render Canvas, PNG and SVG
@@ -121,3 +121,5 @@ export function svgPages(doc: RenderDocument, fonts: Record<string, Font>) {
 * Rebuild the document after changing rows, template geometry or measurement fonts. For WebP or AVIF in PDF output see [image preparation](../elements/images.md).
 
 [Canvas options](../reference/render/canvas.md) and [SVG options](../reference/render/svg.md).
+
+Use `getPdfPageCount(bytes)` to size PDF navigation. Target a DOM canvas on the main thread. `renderPageToPng` creates an HTML canvas. Viewer and backend rendering manage pixel dimensions, CSS size and the 2D transform. Do not pre-scale the context. Allow `blob:` in `img-src` when loading blob-backed images. A PDF image worker handles decoding, not the DOM render target.

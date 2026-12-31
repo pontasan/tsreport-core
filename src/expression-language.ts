@@ -76,6 +76,7 @@ export type ExpressionReferenceMap = Record<string, unknown>
 
 export interface ExpressionEvaluationOptions {
   readonly now?: () => Date
+  readonly strictScalars?: boolean
 }
 
 export class ExpressionLanguageError extends Error {
@@ -158,7 +159,7 @@ export function evaluateExpressionAst(
     case 'binary':
       return evaluateBinaryExpression(ast, references, options)
     case 'conditional':
-      return evaluateExpressionAst(ast.test, references, options)
+      return conditionValue(evaluateExpressionAst(ast.test, references, options), options)
         ? evaluateExpressionAst(ast.consequent, references, options)
         : evaluateExpressionAst(ast.alternate, references, options)
     case 'template':
@@ -176,6 +177,7 @@ function evaluateUnaryExpression(
   options?: ExpressionEvaluationOptions,
 ): unknown {
   const value = evaluateExpressionAst(ast.argument, references, options)
+  if (options?.strictScalars && typeof value !== (ast.operator === '!' ? 'boolean' : 'number')) throw new TypeError('Invalid unary operand')
   switch (ast.operator) {
     case '+':
       return +(value as number)
@@ -186,18 +188,20 @@ function evaluateUnaryExpression(
   }
 }
 
+function conditionValue(value: unknown, options?: ExpressionEvaluationOptions): unknown {
+  if (options?.strictScalars && typeof value !== 'boolean') throw new TypeError('Expected a boolean operand')
+  return value
+}
+
 function evaluateBinaryExpression(
   ast: BinaryExpressionNode,
   references: ExpressionReferenceMap,
   options?: ExpressionEvaluationOptions,
 ): unknown {
-  if (ast.operator === '&&') {
-    const left = evaluateExpressionAst(ast.left, references, options)
-    return left ? evaluateExpressionAst(ast.right, references, options) : left
-  }
-  if (ast.operator === '||') {
-    const left = evaluateExpressionAst(ast.left, references, options)
-    return left ? left : evaluateExpressionAst(ast.right, references, options)
+  if (ast.operator === '&&' || ast.operator === '||') {
+    const left = conditionValue(evaluateExpressionAst(ast.left, references, options), options)
+    if (ast.operator === '&&' ? !left : left) return left
+    return conditionValue(evaluateExpressionAst(ast.right, references, options), options)
   }
   if (ast.operator === '??') {
     const left = evaluateExpressionAst(ast.left, references, options)
@@ -207,6 +211,12 @@ function evaluateBinaryExpression(
   const left = evaluateExpressionAst(ast.left, references, options)
   const right = evaluateExpressionAst(ast.right, references, options)
 
+  if (options?.strictScalars && ast.operator !== '===' && ast.operator !== '!==') {
+    const strings = typeof left === 'string' && typeof right === 'string'
+    if (strings && ['<', '>', '<=', '>='].includes(ast.operator)) return ast.operator === '<' ? left < right : ast.operator === '>' ? left > right : ast.operator === '<=' ? left <= right : left >= right
+    if (typeof left !== 'number' || typeof right !== 'number') throw new TypeError('Expected numeric operands')
+    if (ast.operator === '/' && !right) throw new RangeError('Division by zero')
+  }
   switch (ast.operator) {
     case '+':
       return (left as never) + (right as never)
@@ -266,6 +276,7 @@ function evaluateCallExpression(
   for (let i = 0; i < ast.arguments.length; i++) {
     args[i] = evaluateExpressionAst(ast.arguments[i]!, references, options)
   }
+  if (options?.strictScalars && args.some(value => typeof value !== 'number')) throw new TypeError('Expected numeric arguments')
   return builtin(args)
 }
 

@@ -2,7 +2,7 @@
 type: recipe
 title: "Resolve and scale images"
 description: "Bind bytes by ID, handle missing assets and prepare WebP or AVIF for PDF."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Resolve and scale images
@@ -45,3 +45,5 @@ Use the same `pageOptions`, `catalog` and `collection` in both steps so referenc
 * [Shapes, frames, images and imported vectors](../reference/template/graphics.md)
 * [Browser image preparation](../reference/assets/browser.md)
 * [Read, edit, render and convert DXF drawings](../reference/assets/dxf.md)
+
+For `preflight(doc)` supply the image bytes during layout via `createReport(template, data, { resources: { images } })`. Images supplied only at export cannot satisfy the earlier `missing-image` check.

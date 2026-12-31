@@ -1,13 +1,22 @@
 ---
 type: reference
 title: "Version guide"
-description: "Check which features and fixes are available in 1.0.2 through 1.3.0."
-package_version: "1.3.0"
+description: "Check which features and fixes are available in 1.0.2 through 1.4.0."
+package_version: "1.4.0"
 ---
 
 # Version guide
 
 Run `npm ls tsreport-core` in the consumer. The [contracts](../reference/index.md) include the features and fixes below.
+
+## Features in 1.4.0
+
+* [Conditional layout](../layout/publication.md#conditional-layouts) supports parameters, calculations, sorting, filtering, grouped totals, alternate page and detail designs, measured heights and fixed listing positions.
+* [Source bindings](../reference/reports/extraction.md) support explicit groups of text runs in one value. Use a 1.4.0 or newer reader for layouts that use these features.
+* [Paragraph layout](paragraphs.md) supports line breaks between ruby pairs, polygonal float contours and footnotes that continue across pages.
+* [Pattern geometry](../layout/publication.md#editing-pattern-geometry) exposes `layoutPatternFrame`, `layoutPatternLimits` and `setLayoutPatternFrame`. A pattern can be inserted before binding rows.
+* [Preflight](../reference/reports/preflight.md) reports `text-overflow` for a group marked `textTruncated`, even if no line fits.
+* [Text measurement](../reference/reports/text.md) selects a supported regular or bold variable font weight before shaping. An explicit `variation.wght` takes precedence.
 
 ## Features in 1.3.0
 

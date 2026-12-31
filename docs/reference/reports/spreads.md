@@ -2,7 +2,7 @@
 type: reference
 title: "Flow records over facing pages"
 description: "Compose columns on two facing pages, span the spine, and split the final drawing into clipped page fragments."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Flow records over facing pages

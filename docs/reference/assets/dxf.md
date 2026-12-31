@@ -2,7 +2,7 @@
 type: reference
 title: "Read, edit, render and convert DXF drawings"
 description: "Ordered groups, drawing creation, ASCII and binary files, legacy encodings, PDF/SVG/Canvas rendering, PDF to DXF conversion and Slide archives."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Read, edit, render and convert DXF drawings
@@ -993,14 +993,14 @@ const page = renderDxfToPage(drawing, { width: 800, height: 600 })
 // Native vector ImageDef asset inside a report (renders identically to PDF, Web Canvas and SVG)
 const dxfAsset = writeDxf(drawing, { format: 'binary' })
 const report = createReport({
-  page: { width: 595, height: 842, margin: { top: 20, right: 20, bottom: 20, left: 20 } },
+  page: { width: 595, height: 842, margins: { top: 20, right: 20, bottom: 20, left: 20 } },
   bands: {
     title: {
       height: 320,
       elements: [{ type: 'image', x: 0, y: 0, width: 500, height: 300, source: 'plan' }],
     },
   },
-}, { rows: [{}], images: { plan: dxfAsset } })
+}, { rows: [{}] }, { resources: { images: { plan: dxfAsset } } })
 void [pdfBytes, svgMarkup, page, report]
 ```
 
@@ -1037,6 +1037,8 @@ void [convertPdfDrawing, captureViaBackend, pdfToDxf, renderToDxf]
 
 * `DxfBackend` implements `RenderBackend`, converting top-down `pt` page coordinates into bottom-up DXF coordinates (`'mm'`, `'in'` or `'pt'`) while analytically recovering `LINE`, `LWPOLYLINE` (including rounded-rectangle `bulge` arcs), `CIRCLE`, rotated `ELLIPSE`, lossless degree-3 clamped `SPLINE`, multi-loop solid and gradient `HATCH` (classifying disjoint outer rings vs holes/islands under `'nonzero'` and `'evenodd'`), `TEXT` / `MTEXT` + `STYLE` (preserving 90/180/270 and arbitrary rotation, `oblique` and `widthFactor`), Optional Content `LAYER`s, dashed `LTYPE`s, `lineWeight`, `trueColor` + nearest ACI, and `IMAGE` + `IMAGEDEF`. `rotate(angleDeg)` takes degrees and default layer `'0'` is pre-initialized so single-page `renderPage(page, new DxfBackend())` works without `beginDocument()`.
 * Multi-page documents emit tiled Model Space frames paired with Paper Space `LAYOUT` tabs and `VIEWPORT` windows when `multiPage` is `'layouts'`. `pdfToDxf` and `pdfToDxfWithAssets` also convert embedded 3D `U3D` and `PRC` PDF annotations into 3D DXF `MESH` entities.
+
+For DXF text in `renderDxfToPage` or `renderDxfToDocument`, pass the same registered fonts to the DXF renderer and PDF backend. Without a face map, standard IDs such as `Helvetica` require `standardFonts: DXF_STANDARD_PDF_FONTS` on a manually created `PdfBackend`. For characters outside WinAnsi or archival and print profiles supply embeddable faces covering the drawing.
 
 ## Runtime exports
 

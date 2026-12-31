@@ -136,6 +136,7 @@ export function createFontDecoder(doc: PdfDocument, fontValue: PdfValue, fontRes
   const cidWidths = subtype === 'Type0' ? readCidWidthsData(doc, font) : null
   const metrics = buildMetricsResolver(doc, font, descriptor, subtype, encodingCMap, cidWidths)
   const flags = numberValue(doc.resolve(descriptor?.get('Flags') ?? null), 0)
+  const weight = numberValue(doc.resolve(descriptor?.get('FontWeight') ?? null), 0)
   const info: ImportedFontInfo = {
     baseFont,
     familyName,
@@ -144,7 +145,7 @@ export function createFontDecoder(doc: PdfDocument, fontValue: PdfValue, fontRes
     italic: (flags & 0x40) !== 0,
     serif: (flags & 0x02) !== 0,
     fixedPitch: (flags & 0x01) !== 0,
-    bold: (flags & 0x40000) !== 0 || /bold/i.test(baseFont),
+    bold: (flags & 0x40000) !== 0 || (weight > 0 ? weight >= 700 : /bold/i.test(baseFont)),
   }
   attachFontFile(doc, descriptor, info)
   let requireGlyphs = false

@@ -1865,6 +1865,34 @@ fonts.math = math
 
 带区上也可指定同名的 `printWhenExpression`，把整个带区的输出抑制掉（例: 只在 `param.showNotes` 时输出备注带区）。用 TypeScript 定义模板时，还可以用元素的 `onBeforeRender` 回调做更精细的控制——返回 `null` 则跳过该元素的打印，返回 `ElementDef` 则当场覆盖字符串、尺寸、颜色等属性后打印。
 
+## 按条件自动排版菜单
+
+每页一行两列，只列出有库存且价格不低于 20 的菜品。推荐菜意大利烩饭占满两列，因此意大利饺排到下一页。
+
+```ts
+import { bindLayoutRows, emptyLayout, paginateComposition } from 'tsreport-core'
+
+const rows = [
+  { name: 'Risotto', price: 24, stock: 3, featured: 1 },
+  { name: 'Soup', price: 12, stock: 4, featured: 0 },
+  { name: 'Pasta', price: 28, stock: 0, featured: 0 },
+  { name: 'Ravioli', price: 25, stock: 2, featured: 0 },
+]
+const menu = await bindLayoutRows(emptyLayout(480, 240, 2, 1), 0, rows, { design: 'blank', values: {} })
+menu.data.sections[0]!.rules = {
+  flow: {
+    parameters: { minPrice: 20 },
+    filter: { expression: 'field.stock > 0 && field.price >= param.minPrice' },
+    details: [{ when: { expression: 'field.featured === 1' }, placement: { columnSpan: 'all' } }],
+  },
+}
+const pages = paginateComposition(menu.data)
+console.log(pages.map(page => page.items.map(item => item.record.values.name)))
+// [['Risotto'], ['Ravioli']]
+```
+
+[共用明细报表与打印](./docs/layout/publication.md) · [排版规则](./docs/layout/publication.md#conditional-layouts)
+
 ## 元素属性参考
 
 各元素示例所附的「属性一览」是该元素独有的属性。此外任何元素都可以指定位置、尺寸、打印条件、颜色等通用属性。这里汇总全元素通用的属性，以及在模板 `styles` 中定义的样式属性。

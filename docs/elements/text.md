@@ -2,7 +2,7 @@
 type: reference
 title: "Text and styles"
 description: "Set typography, alignment, wrapping and conditional styles on staticText and textField."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Text and styles

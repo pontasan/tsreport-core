@@ -23,9 +23,8 @@ export interface StyledRun {
 /**
  * Parses HTML markup and returns an array of StyledRun
  */
-export function parseMarkup(html: string): StyledRun[] {
+export function parseMarkup(html: string, styleStack: Partial<StyledRun>[] = [{}]): StyledRun[] {
   const runs: StyledRun[] = []
-  const styleStack: Partial<StyledRun>[] = [{}]
 
   let pos = 0
   while (pos < html.length) {
@@ -69,7 +68,7 @@ export function parseMarkup(html: string): StyledRun[] {
   return runs
 }
 
-function currentStyle(stack: Partial<StyledRun>[]): Partial<StyledRun> {
+export function currentStyle(stack: Partial<StyledRun>[]): Partial<StyledRun> {
   const merged: Partial<StyledRun> = {}
   for (const style of stack) {
     if (style.bold !== undefined) merged.bold = style.bold
@@ -175,7 +174,7 @@ function extractAttr(attrs: string, name: string): string | null {
   return match ? match[1]! : null
 }
 
-function decodeEntities(text: string): string {
+export function decodeEntities(text: string): string {
   // Process &amp; last (decoding it first would double-decode &amp;lt; → &lt; → <)
   return text
     .replace(/&lt;/g, '<')

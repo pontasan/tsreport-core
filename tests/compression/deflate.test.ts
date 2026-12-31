@@ -16,6 +16,16 @@ describe('deflate', () => {
     }
   })
 
+  it('indexes periodic matches up to the search depth including both boundary triples', () => {
+    for (const period of [1, 2, 3, 4, 7, 17, 63, 129, 257]) {
+      const bytes = Uint8Array.from({ length: 66001 }, (_, i) => (i % period) * 137)
+      for (const at of [257, 258, 32900, 65535]) bytes[at]! ^= 3
+      for (const depth of [1, 4, 128]) {
+        expect(inflateRawSync(deflate(bytes, depth)).equals(bytes)).toBe(true)
+      }
+    }
+  })
+
   it('locates all four mismatch positions and exact three-byte tails without including guard bytes', () => {
     for (let offset = 0; offset < 4; offset++) {
       const data = new Uint8Array(400).fill(121).subarray(3, 390)

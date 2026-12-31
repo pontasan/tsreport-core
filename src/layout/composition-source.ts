@@ -105,7 +105,7 @@ export function designBounds(design: PageDesign, x: number, y: number): Bounds[]
 }
 
 export function sourceFields(design: PageDesign) {
-  const fields: (Bounds & { name: string; element: ElementDef; size: number; imagePlacement?: Matrix })[] = []
+  const fields: (Bounds & { path: string; name: string; element: ElementDef; size: number; imagePlacement?: Matrix })[] = []
   function visit(elements: ElementDef[], matrix: Matrix, prefix: string, clip?: Bounds) {
     for (const [index, element] of elements.entries()) {
       const m = transform(matrix, element)
@@ -127,7 +127,7 @@ export function sourceFields(design: PageDesign) {
           m[2] * element.height / visible.width, m[3] * element.height / visible.height,
           (m[4] - visible.x) / visible.width, (m[5] - visible.y) / visible.height]
       }
-      fields.push({ ...visible, element, name, size, imagePlacement })
+      fields.push({ ...visible, path, element, name, size, imagePlacement })
     }
   }
   visit(design.elements, identity, '')
@@ -613,7 +613,7 @@ export function extractCompositionPage(page: ImportedPage, analysis: PageAnalysi
 }
 
 export function extractCells(page: SourcePage, analysis: PageAnalysis, prefix: string, cells?: Cell[],
-  direct?: ReadonlyMap<ElementDef, { name: string; group: number; order: number }>): PageExtraction {
+  direct?: ReadonlyMap<ElementDef, { name: string; group: number; order: number; part?: number; count?: number }>): PageExtraction {
   const issue = compositionIssue(analysis, page.width, page.height)
   if (issue) throw new Error(issue)
   const { left, top, columns, rows, slots, pitchX, pitchY, order, fields } = analysis
@@ -750,7 +750,7 @@ export function extractCells(page: SourcePage, analysis: PageAnalysis, prefix: s
     const indices: number[] = []
     const design: PageDesign = { elements: [], fields: {}, styles: page.styles, paint: { source: prefix, indices } }
     const marks: CellMark[] = []
-    const retained: { name: string; group: number; order: number; path: string }[] = []
+    const retained: { name: string; group: number; order: number; path: string; part?: number; count?: number; value: string }[] = []
     function attach(list: ElementDef[], parent: string): void {
       for (let i = 0; i < list.length; i++) {
         const e = list[i]!
@@ -761,7 +761,7 @@ export function extractCells(page: SourcePage, analysis: PageAnalysis, prefix: s
           const f = locations.get(e)
           if (!f) continue
           const role = direct?.get(e)
-          if (role) retained.push({ ...role, path })
+          if (role) retained.push({ ...role, path, value: f.value })
           marks.push({ path, kind: f.kind, value: f.value, height: f.size / cellHeight,
             x: (f.x - x) / cellWidth, y: (f.y - y) / cellHeight })
         }
@@ -773,11 +773,29 @@ export function extractCells(page: SourcePage, analysis: PageAnalysis, prefix: s
     if (direct) {
       design.directFields = true
       const totals = new Map<string, number>()
-      retained.sort((a, b) => a.group - b.group || a.order - b.order)
-      for (const { name, path } of retained) {
+      retained.sort((a, b) => a.group - b.group || a.order - b.order || a.name.localeCompare(b.name) || (a.part ?? 0) - (b.part ?? 0))
+      for (let index = 0; index < retained.length;) {
+        const { name, group, order, count = 1 } = retained[index]!
         const n = (totals.get(name) ?? 0) + 1
         totals.set(name, n)
-        bound!.set(path, n === 1 ? name : name + '_' + n)
+        const key = n === 1 ? name : name + '_' + n
+        if (count === 1) {
+          bound!.set(retained[index++]!.path, key)
+          continue
+        }
+        const paths: string[] = [], pieces: string[] = []
+        for (let part = 0; part < count; part++) {
+          const run = retained[index++]
+          if (run?.group !== group || run.order !== order || run.name !== name || run.part !== part) {
+            throw new Error('Area splits a text field: ' + name)
+          }
+          bound!.set(run.path, key)
+          paths.push(run.path)
+          pieces.push(run.value)
+        }
+        record.groupedText = true
+        const groups = design.textGroups ??= Object.create(null)
+        groups[key] = { paths, pieces }
       }
     }
     const reservedNames = new Set(bound?.values())
@@ -793,7 +811,7 @@ export function extractCells(page: SourcePage, analysis: PageAnalysis, prefix: s
         } while (reservedNames.has(name))
       }
       design.fields[path] = name
-      record.values[name] = value
+      record.values[name] = design.textGroups?.[name]?.pieces.join('') ?? value
     }
     for (const e of elements) design.elements.push({ ...e, x: e.x - x, y: e.y - y })
     designs[key] = design

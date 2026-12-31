@@ -2,7 +2,7 @@
 type: reference
 title: "Compose blocks, borders and barcodes"
 description: "flowLayout, FlowBlock, renderBarcode, borders and backgrounds."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Compose blocks, borders and barcodes

@@ -2,7 +2,7 @@
 type: reference
 title: "Fit text in a box"
 description: "layoutText, TextLayoutOptions, truncation and renderTextToGroup."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Fit text in a box
@@ -100,6 +100,8 @@ interface LayoutLine {
 
 ### TextContentStyle
 
+With a measurer, `renderTextToGroup` selects regular (400) or bold (700) before shaping if the variable font supports the requested weight. Regular text preserves an explicitly selected font instance. Bold text keeps an already bold face. An explicit `variation.wght` takes precedence. Other axes in the style are retained. Measure and render with the same font. Embedded PDF text uses a static subset per distinct set of axis coordinates, including its own glyph mapping, widths and Unicode map.
+
 ```text
 // Style information passed to renderTextToGroup.
 interface TextContentStyle {
@@ -185,3 +187,5 @@ interface TextContentElement {
 * [BlendMode, OverprintMode, RenderNode](../render/tree.md)
 * [UnicodeNormalizationForm](unicode.md)
 * [LineSpacingDef](../template/text.md)
+
+See [TabStopDef](../template/text.md#tabstopdef-local-to-textproperties-and-textlayoutoptions) for tab stop fields.

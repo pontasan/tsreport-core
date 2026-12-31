@@ -2,7 +2,7 @@
 type: catalog
 title: "Type exports by subject"
 description: "Search all type-only exports by exact spelling."
-package_version: "1.3.0"
+package_version: "1.4.0"
 ---
 
 # Type exports by subject
@@ -31,10 +31,10 @@ Node.js only. Import the type `PdfBatchOptions` from [`tsreport-core/pdf-batch`]
 * [Lay out tables and crosstabs directly](reports/tables.md) - CrosstabDef, CrosstabGroupDef, CrosstabLayoutContext, CrosstabMeasureDef, TableCellDef, TableCellStyleDef, TableColumnDef, TableDef, TableLayoutContext, TableRowDef
 * [Parse and lay out formulas](reports/math.md) - AtomType, MathAccent, MathBox, MathDelimited, MathFraction, MathGlyph, MathLayoutContext, MathMatrix, MathNode, MathOperator, MathRadical, MathRow, MathScript, MathSpace, MathStyle, MathText
 * [Editable reports and template JSON](reports/documents.md) - ReportDocument
-* [Page layout documents and print plans](reports/publication.md) - LayoutDataSource, LayoutDatasets, LayoutPage, LayoutPattern, LayoutPatternPlacement, LayoutPatternSection, LayoutPlanInput, LayoutReportBinding, LayoutReportResolver, LayoutReportSection, LayoutResources, LayoutSection, LayoutSnapshot, LayoutUnderlay, PageLayout, PageLayoutBook, PageLayoutProject, ResolvedLayoutReport, ResolvedLayoutReports
+* [Page layout documents and print plans](reports/publication.md) - LayoutDataSource, LayoutDatasets, LayoutFitImages, LayoutFrame, LayoutPage, LayoutPattern, LayoutPatternPlacement, LayoutPatternSection, LayoutPlanInput, LayoutReportBinding, LayoutReportResolver, LayoutReportSection, LayoutResources, LayoutSection, LayoutSnapshot, LayoutUnderlay, PageLayout, PageLayoutBook, PageLayoutProject, ResolvedLayoutReport, ResolvedLayoutReports
 * [Patterns, areas and bound records](reports/patterns.md) - AreaSource, AreaTemplates, CompositionArea, CompositionData, CompositionPage, CompositionProject, PageComposition, PageDesign, PagePattern, PageRecord, PageSection, PatternTemplates, ReportReference, SheetAssets, SheetObservation
 * [Page analysis and source bindings](reports/extraction.md) - CompositionBinding, CompositionCell, CompositionImageStat, CompositionMark, PageAnalysis, PageEvidence, PageExtraction, PageField
-* [Pattern sharing, revisions and catalog rules](reports/revision.md) - CatalogRules, PatternExclusion, PatternMatch, PatternSharingPlan, RevisionChange, RevisionDecision, RevisionOptions, RevisionSource
+* [Pattern sharing, revisions and catalog rules](reports/revision.md) - CatalogRules, LayoutCondition, LayoutDecision, LayoutDetail, LayoutFlow, LayoutGroup, LayoutOrder, LayoutParameter, ReportFit, PatternExclusion, PatternMatch, PatternSharingPlan, RevisionChange, RevisionDecision, RevisionOptions, RevisionSource
 
 ## Template schema
 

@@ -2,7 +2,7 @@
 type: reference
 title: "PDF backend and output settings"
 description: "PdfBackendOptions, PDF resources, catalog and toUint8Array."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # PDF backend and output settings
@@ -73,6 +73,8 @@ class PdfBackend implements RenderBackend {
 ## Type-only exports
 
 ### PdfBackendOptions
+
+Keep the required `fonts` record. A text element using `pdfFontMode: "reference"` still requires its `Font` for metrics. For Standard-14 output `standardFonts` maps IDs to standard names and takes precedence over `fonts`. A mapped ID needs no binary. For Standard-14 only, supply `fonts: {}`. Use embedded fonts for wider character coverage and conformance output.
 
 ```text
 interface PdfBackendOptions {

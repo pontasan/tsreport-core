@@ -2,7 +2,7 @@
 type: recipe
 title: "Inspect and convert font resources"
 description: "Choose a face, inspect shaping options, rasterize a glyph and package a web font."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Inspect and convert font resources
@@ -28,3 +28,5 @@ export function packageFace(buffer: ArrayBuffer) {
 * Use `face.getHintedGlyph(gid, ppem)` for device geometry and `face.rasterizeTrueTypeGlyph(gid, ppem)` for [bitmap output](../reference/fonts/raster.md). Check for absent bitmap data. For color inspect `getPaintTree`, `getColorLayers`, `getSvgGlyphDocument` and `getBitmapGlyphRender`. Resolve [palette entries and transforms](../reference/fonts/color.md) for the representation actually present.
 * Use `toWoff()` or `toWoff2()` for one face. Inspect `webFontContainer` for metadata. [buildFontCollection](../reference/fonts/containers.md) accepts standalone SFNT buffers. Reopen with `fontIndex` or call `getCollectionFont`. Pass one string per face to `subsetCollection`. For a compressed collection use `wrapWoff2Collection`.
 * Rebuilding a collection omits signatures. Sign the final resource with `signOpenTypeResource` if required. Reopen it and inspect `verifySignatures()`. Keep font and [PDF signatures](signatures.md) separate.
+
+Read `font.embeddingPermissions` before packaging a subset. OS/2 `fsType` may require the entire font or prohibit embedding. See [font setup](../fonts/setup.md).

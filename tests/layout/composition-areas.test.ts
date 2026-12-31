@@ -175,6 +175,9 @@ describe('Linked area invariants', () => {
     project.assets = [await packAssets({ designs: source.designs, images: source.images })]
     project.audit = [analysis]
     const areas = [{ ...compositionAreas(project, 'pattern1')[0]!, columns: 1 }]
+    const conditional = structuredClone(project)
+    conditional.data.sections[0]!.rules = { sort: { field: 'code' } }
+    await expect(regroupCompositionPage(conditional, 0, areas, analysis)).rejects.toThrow('unmodified')
     const merged = await regroupCompositionPage(project, 0, areas, analysis)
     expect(merged.data.sections[0]!.records[0]!.values).toEqual({ code: '1', code_2: '0', code_3: '3', text: '2', text_2: '4' })
     expect((await composeProject(merged, 'body')).pages).toEqual((await composeProject(project, 'body')).pages)

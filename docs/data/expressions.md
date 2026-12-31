@@ -2,10 +2,12 @@
 type: reference
 title: "Expression syntax and formatting"
 description: "Choose a literal, a parsed string expression or a TypeScript callback and test its result."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Expression syntax and formatting
+
+These rules apply to report elements. For `section.rules.flow` see [LayoutFlow expressions](../layout/publication.md#rule-scope-and-precedence). Layout conditions use `flow.parameters`, restrict callable functions and require boolean results. Use `page` in page and detail decisions. `PAGE_NUMBER` belongs to report expressions.
 
 Use literal text in `staticText.text`. In an `Expression` property, a string is source code for the built-in parser. JSON `"expression": "'Paid'"` prints a constant. `"expression": "field.status"` reads a value. Apply the same quoting to `templateExpression`, `formula`, `svgContent` and `hyperlink.target`. Use the literal ID `source: 'logo'` or the expression `sourceExpression: 'field.logo'` for images.
 
@@ -30,3 +32,5 @@ if (result !== '1,200') throw new Error(String(result))
 ## API reference
 
 * [Parse, evaluate and format expressions](../reference/reports/expressions.md)
+
+For constant LaTeX and form values see [math and form expressions](../elements/special.md). A backslash in an expression string passes through two string parsers when embedded in JSON.

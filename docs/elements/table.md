@@ -2,7 +2,7 @@
 type: recipe
 title: "Repeat table rows and merge cells"
 description: "Bind nested arrays with table, format values in the correct scope and check page boundaries."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Repeat table rows and merge cells
@@ -32,3 +32,5 @@ Insert this `TableElementDef` in `bands.details[0].elements[]` with band height 
 
 * [Element union, callbacks and nested data](../reference/template/elements.md)
 * [Lay out tables and crosstabs directly](../reference/reports/tables.md)
+
+`autoWidth` uses `minWidth` and `maxWidth` in root `layoutMode: 'flow'` with a font map. In band mode and direct `layoutTable` calls supply the final widths. Omit a cell’s `backcolor` to inherit the column background or set it to `null` to clear it.

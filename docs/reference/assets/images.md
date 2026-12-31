@@ -2,7 +2,7 @@
 type: reference
 title: "Image inspection, PNG, JPEG and JBIG2"
 description: "normalizeImageData, getImageDimensions and PNG, JPEG or JBIG2 decoding."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Image inspection, PNG, JPEG and JBIG2

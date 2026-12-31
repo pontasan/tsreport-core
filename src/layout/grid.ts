@@ -122,6 +122,7 @@ function free(mask: Uint8Array, columns: number, row: number, col: number, heigh
 interface GridEntry {
   index: number
   spec: GridItem
+  measurements?: Record<string, number> | ((width:number)=>string | import('./report-fit.js').CellMetrics)
   measured?: { width: number, height: number }
   repeated?: true
 }
@@ -256,6 +257,40 @@ class GridCursor<T> {
     }
   }
 
+  remaining(limit?: number): FlowSpace {
+    const { master } = this.page
+    const { columns, rows } = master
+    let freeCells = 0
+    let first = rows
+    for (let i = this.next; i < this.mask.length; i++) {
+      const major = Math.floor(i / this.stride)
+      const minor = i % this.stride
+      const row = this.across ? major : minor
+      const col = this.across ? minor : major
+      if (this.mask[row * columns + (master.direction === 'rtl' ? columns - 1 - col : col)]) continue
+      freeCells++
+      first = Math.min(row, first)
+    }
+    let top = this.y + (this.ys ? this.ys[first]! : first * this.dy)
+    if (this.heights) {
+      top = this.y
+      for (const item of this.page.items) if (item.row < first)
+        top = Math.max(top, item.y + item.height + (master.rowGap ?? 0))
+    }
+    const bottom = Math.min(master.height - (master.margins?.bottom ?? 0), limit ?? Infinity)
+    return { freeCells, availableHeight: Math.max(0, bottom - top) }
+  }
+
+  columnWidths(spans: Set<number | 'all'>, target: Set<number>) {
+    const { columns, columnGap = 0 } = this.page.master
+    for (const count of spans) {
+      const n = count === 'all' ? columns : count
+      if (n > columns) continue
+      if (!this.xs) target.add(n * this.dx - columnGap)
+      else for (let i = 0; i <= columns - n; i++) target.add(this.xs[i+n]! - this.xs[i]! - columnGap)
+    }
+  }
+
   private rewind(length: number, position: number): void {
     const { items, master } = this.page
     while (items.length > length) {
@@ -333,6 +368,14 @@ class GridCursor<T> {
   }
 
   private requiredRows(record: T, entry: GridEntry, width: number, row: number, minimum: number): number {
+    if (entry.measurements) {
+      const candidate = typeof entry.measurements==='function' ? entry.measurements(width) : entry.measurements[width]
+      if (typeof candidate==='string') throw new RangeError(candidate)
+      const height = typeof candidate==='object' ? candidate.height : candidate
+      if (!(height !== undefined && height > 0)) throw new Error('Missing text measurement at width ' + width)
+      entry.measured = { width, height }
+      return minimum
+    }
     if (!this.measure) return minimum
     const { index } = entry
     if (entry.measured?.width !== width) {
@@ -362,7 +405,7 @@ class GridCursor<T> {
     let cs = minColumns
     let width = cs * this.dx - gap
     let rs = minimum
-    if (!this.xs && !this.ys) {
+    if (!this.xs && !this.ys && typeof entry.measurements!=='function') {
       rs = this.requiredRows(record, entry, width, 0, minimum)
       if (rs > rows) return false
     }
@@ -378,7 +421,8 @@ class GridCursor<T> {
         if (offset + cs > columns) continue
       }
       const column = reverse ? columns - offset - cs : offset
-      if (this.xs || this.ys) {
+      if (typeof entry.measurements==='function' && !free(this.mask,columns,row,column,minimum,cs)) continue
+      if (this.xs || this.ys || typeof entry.measurements==='function') {
         if (this.xs) width = this.xs[column + cs]! - this.xs[column]! - gap
         rs = this.requiredRows(record, entry, width, row, minimum)
       }
@@ -467,6 +511,61 @@ function readRun<T>(records: readonly T[], options: GridOptions<T>, start: numbe
     run.push({ index: i, spec })
     if (!spec.keepWithNext) break
   }
+}
+
+export function collectGridWidths(master: GridMaster, spans: Set<number | 'all'>, target: Set<number>) {
+  new GridCursor({master}, 0).columnWidths(spans, target)
+}
+
+export interface FlowSpace {
+  freeCells: number
+  availableHeight: number
+}
+
+/** Consume one area. Only successful runs advance the caller's stream. */
+export function takeGrid<T>(records: readonly T[], start: number, options: GridOptions<T>,
+  firstArea: boolean, opening: boolean, limit: number | undefined, capacity: number | undefined, repeat: number | undefined,
+  decide: (row: T, index: number, space: FlowSpace) => { record: T; placement: GridItem }, measurements?: (row: T) => GridEntry['measurements']) {
+  const cursor = new GridCursor(options, 0)
+  if (limit !== undefined) cursor.limitHeight(limit)
+  let next = start
+  let sideBreak = false
+  let blocked = false
+  const prepared = new Map<number, T>()
+  let space: FlowSpace
+  const spec = { ...options, item(row: T, index: number) {
+    const result = decide(row, index, space)
+    prepared.set(index, result.record)
+    return result.placement
+  } }
+  while (next < records.length) {
+    space = cursor.remaining(limit)
+    if (!space.freeCells) break
+    const run: GridEntry[] = []
+    readRun(records, spec, next, run)
+    const first = run[0]!.spec
+    if (first.breakBefore && first.breakBefore !== 'track') {
+      if (!opening || next !== start) { blocked = true; break }
+      if (!matchesPageSide(cursor.page, first.breakBefore)) { sideBreak = true; break }
+    }
+    if (firstArea && next === start && repeat !== undefined && first.repeatHeader === undefined) {
+      run.unshift({ index: repeat, spec: spec.item(records[repeat]!, repeat), repeated: true })
+    }
+    if (measurements) for (const entry of run) entry.measurements = measurements(prepared.get(entry.index)!)
+    if (capacity !== undefined && cursor.page.items.length + run.length > capacity) break
+    const count = cursor.page.items.length
+    if (!cursor.placeRun(records, run)) break
+    for (let i = count; i < cursor.page.items.length; i++) {
+      const item = cursor.page.items[i]!
+      item.record = prepared.get(item.index)!
+    }
+    for (const entry of run) {
+      if (entry.repeated) continue
+      if (entry.spec.repeatHeader !== undefined) repeat = entry.spec.repeatHeader ? entry.index : undefined
+      next++
+    }
+  }
+  return { page: cursor.page, next, repeat, sideBreak, blocked }
 }
 
 function nextHeading(run: GridEntry[], heading?: GridEntry): GridEntry | undefined {

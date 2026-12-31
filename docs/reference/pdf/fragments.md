@@ -2,7 +2,7 @@
 type: reference
 title: "PDF fragment identifiers"
 description: "parsePdfFragmentIdentifier, serialization and target resolution."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # PDF fragment identifiers

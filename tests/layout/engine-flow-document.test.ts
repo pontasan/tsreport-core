@@ -239,6 +239,58 @@ describe('flow composition', () => {
     expect(items.map((n) => n.x)).toEqual([30, 40, 50, 30, 40, 50, 0, 10, 20, 30, 40, 50])
   })
 
+  it('breaks between paired readings without detaching either reading', () => {
+    const b = paragraph(15, { markup: 'html' })
+    const doc = one(make([b]), '<ruby><rb>東</rb><rt>とう</rt><rb>京</rb><rt>きょう</rt></ruby>')
+    const items = place(doc.pages[0]!.children)
+    expect(items.map(n => n.text)).toEqual(['東', 'とう', '京', 'きょう'])
+    expect(items[2]!.y - items[0]!.y).toBe(20)
+    expect(items[3]!.y - items[1]!.y).toBe(20)
+  })
+
+  it.each(['left', 'right'] as const)('wraps each line around a %s triangular figure', side => {
+    const b = paragraph(60)
+    const x = side === 'left' ? 0 : 40
+    b.paragraph = { float: { side, element: { type: 'rectangle', x: 0, y: 0, width: 40, height: 40 },
+      contour: [{ x, y: 0 }, { x: 40 - x, y: 0 }, { x, y: 40 }] } }
+    const items = place(one(make([b]), '一二三四五六七八九十百千').pages[0]!.children)
+    expect(items.map(n => n.x)).toEqual([...(x ? [0, 10, 0, 10, 20, 30] : [40, 50, 20, 30, 40, 50]), 0, 10, 20, 30, 40, 50])
+    b.paragraph.float!.contour![1]!.x = 50
+    expect(() => one(make([b]), '文')).toThrow('Invalid float contour')
+  })
+
+  it('continues a paragraph footnote above each footer without losing the following body', () => {
+    const b = paragraph(60)
+    const note = paragraph(10, { expression: "'一二三四五六七八九'" })
+    note.paragraph = { orphans: 2, widows: 2 }
+    b.paragraph = { footnote: note }
+    const tpl = make([b, fixed("'next'")], 90)
+    tpl.bands.pageFooter = fixed("'foot'", 10)
+    const doc = one(tpl, '本文')
+    expect(doc.pages).toHaveLength(3)
+    const matches = doc.pages.map(p => place(p.children).filter(n => '一二三四五六七八九'.includes(n.text)))
+    expect(matches.map(page => page.map(n => n.text).join(''))).toEqual(['一二三', '四五六七', '八九'])
+    expect(text(doc).map(lines => lines.at(-1))).toEqual(['foot', 'foot', 'foot'])
+    expect(text(doc)[2]).toContain('next')
+    expect(preflight(doc).filter(i => i.code === 'outside-page' || i.code === 'clipped')).toEqual([])
+  })
+
+  it('continues body and notes together when both span multiple pages', () => {
+    const b = paragraph(10)
+    b.paragraph = { footnote: paragraph(10, { expression: "'一二三四五六'" }) }
+    const doc = one(make([b], 80), '甲乙丙丁戊己')
+    expect(doc.pages.map(page => place(page.children).sort((a, b) => a.y - b.y).map(n => n.text).join('')))
+      .toEqual(['甲乙一二', '丙丁三四', '戊己五六'])
+  })
+
+  it('preserves outer decoration across ruby and omits pronunciation delimiters', () => {
+    const b = paragraph(90, { markup: 'html' })
+    const doc = one(make([b]), '<b>前<ruby><rb>東</rb><rp>（</rp><rt>とう</rt><rp>）</rp></ruby>後</b>外')
+    const nodes = doc.pages[0]!.children.flatMap(n => n.type === 'group' ? n.children : [n])
+    expect(nodes.flatMap(n => n.type === 'text' ? [[n.text, !!n.bold]] : []))
+      .toEqual([['前', true], ['東', true], ['とう', true], ['後', true], ['外', false]])
+  })
+
   it('places vertical ruby, horizontal digits and double-line notes', () => {
     const b = paragraph(120, { height: 60, markup: 'html' })
     const tpl = make([b])

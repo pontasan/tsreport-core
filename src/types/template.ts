@@ -274,7 +274,7 @@ export interface ParagraphDef {
   widows?: number
   japanese?: boolean
   hangingPunctuation?: boolean
-  float?: { side: 'left' | 'right'; gap?: number; element: ImageDef | SvgElementDef | RectangleDef }
+  float?: { side: 'left' | 'right'; gap?: number; contour?: { x: number; y: number }[]; element: ImageDef | SvgElementDef | RectangleDef }
   footnote?: BandDef
 }
 

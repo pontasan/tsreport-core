@@ -2,7 +2,7 @@
 type: reference
 title: "Rewrite, append revisions, linearize and redact"
 description: "appendIncrementalUpdate, rewritePdfToTraditional, linearizePdf and applyPdfRedactions."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Rewrite, append revisions, linearize and redact
@@ -11,9 +11,13 @@ Incremental updates retain prior bytes. Use applyPdfRedactions to apply Redact a
 
 [`tsreport-core`](../lookup.md) · [Inspect and rewrite existing PDF files](../../advanced/objects.md)
 
+`rewritePdfToTraditional`, `linearizePdf` and `mergePdfFiles` produce unencrypted output. Redaction also creates a new document and does not inherit encryption. Its `output` options control the new PDF. Rewriting changes signed bytes. See [signature input requirements](../signatures/sign.md).
+
 ## Runtime exports
 
 ### applyPdfRedactions
+
+All pages are imported with `outlineText: true`. Omit `preserveTextRuns` and `preserveFormPaints`. Surviving original text becomes paths and loses text extraction. Supply a complete face in `options.fonts` for overlay text when the source has only a subset.
 
 ```text
 // Applies Redact annotations and returns a newly reconstructed PDF. The original content streams and object graph are never copied into the result.

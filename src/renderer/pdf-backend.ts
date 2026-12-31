@@ -1248,7 +1248,7 @@ export class PdfBackend implements RenderBackend {
 
   // Font tracking
   private fontRefMap = new Map<string, string>()  // fontId → "/F0"
-  private fontUses = new Map<string, { fontId: string, mode: 'embedded' | 'reference' }>()
+  private fontUses = new Map<string, { fontId: string, mode: 'embedded' | 'reference', coordinates?: Readonly<Record<string, number>> | null }>()
   /** fontId -> canonical standard-14 name (reference mode) */
   private standardFonts = new Map<string, string>()
   private verticalTextFonts = new Set<string>()  // fontIds needing an Identity-V Type0 variant
@@ -1758,14 +1758,25 @@ export class PdfBackend implements RenderBackend {
     }
     const font = this.fonts[fontId]
     if (!font) throw new Error(`Font not found: ${fontId}`)
-    const fontMode = options?.pdfFontMode ?? 'embedded'
-    const fontUseKey = fontMode === 'reference' ? `${fontId}\u0000reference` : fontId
-
-    // Apply Variable Font axis values (reset after drawing)
-    const hasVariation = !!options?.variation
-    if (hasVariation) {
-      font.setVariation(options!.variation!)
+    const previous = font.variationCoordinates
+    if (options?.variation) font.setVariation(options.variation)
+    try {
+      this.drawFontText(font, x, y, text, fontId, fontSize, color, options, explicitActualText)
+    } finally {
+      if (options?.variation) font.setVariation(previous ?? {})
     }
+  }
+
+  private drawFontText(
+    font: Font, x: number, y: number, text: string,
+    fontId: string, fontSize: number, color: string, options: TextDrawOptions | undefined,
+    explicitActualText: string | null,
+  ): void {
+    const fontMode = options?.pdfFontMode ?? 'embedded'
+    // Coordinates are clamped and ordered by fvar. Each instance needs its own widths and GID map.
+    const coordinates = font.variationCoordinates
+    const fontUseKey = fontMode === 'reference' ? `${fontId}\u0000reference`
+      : coordinates === null ? fontId : fontId + '\u0000' + JSON.stringify(coordinates)
 
     const m = font.metrics
     const scale = fontSize / m.unitsPerEm
@@ -1786,7 +1797,7 @@ export class PdfBackend implements RenderBackend {
     // no /Font resource exists. CFF2 (variable) fonts ARE embeddable: the
     // instance is baked into a static CID-keyed CFF (see subsetCff2ByGlyphIds).
     const cannotEmbed = !font.hasScalableOutlines
-    // When a variation is specified, draw in path mode (the subset does not retain gvar).
+    // Only an embedded subset can carry the static outlines of a selected variation.
     // Also fall back to path mode when bold/italic flags are set (glyph coordinate manipulation is impossible in Text mode).
     // Preset glyphIds (math variants/assemblies) prefer path drawing to avoid PDF viewer-dependent differences.
     // A MATH table alone does not force path mode: plain text in a math font
@@ -1796,7 +1807,7 @@ export class PdfBackend implements RenderBackend {
       || options?.glyphRun?.yScales !== undefined
       || options?.glyphRun?.outlineOverrides !== undefined
       || options?.glyphRun?.mergeGroups !== undefined
-    const forcePathMode = !!options?.outlineText || hasVariation || needsSyntheticBold || needsSyntheticItalic || hasPresetGlyphIds || hasAatShapeOverrides
+    const forcePathMode = !!options?.outlineText || (fontMode === 'reference' && coordinates !== null) || needsSyntheticBold || needsSyntheticItalic || hasPresetGlyphIds || hasAatShapeOverrides
 
     // Shaped glyph run: provided by the layout engine, or shaped here for direct
     // vertical calls (vertical alternates vert/vrt2 apply to every vertical path).
@@ -1881,10 +1892,10 @@ export class PdfBackend implements RenderBackend {
     const nonFillTextPaint = textPaint.mode !== 'fill'
 
     // Maintain the font subset even for path drawing (for PDF structure/validation and ToUnicode).
-    // A non-embeddable font (CFF2 or bitmap-only) is not registered: its glyphs
+    // A non-embeddable font (bitmap-only) is not registered: its glyphs
     // are drawn purely as paths / bitmap images referenced by no text operator,
     // so no /Font resource is needed for it.
-    const ref = cannotEmbed || options?.outlineText === true ? '' : this.ensureFontRef(fontId, fontMode)
+    const ref = cannotEmbed || options?.outlineText === true ? '' : this.ensureFontRef(fontId, fontMode, fontUseKey, coordinates)
 
     // Vertical text renders as real CID text with Identity-V unless the run
     // carries cross-column GPOS placements (rare) or path mode is forced.
@@ -1903,7 +1914,7 @@ export class PdfBackend implements RenderBackend {
     }
 
     if (forcePathMode || hasV1ColorGlyphs || hasColorGlyphs || hasSvgOrBitmapGlyphs || (isVertical && (verticalCrossOffsets || verticalRotations))) {
-      // Path mode drawing (color / variation / vertical writing)
+      // Path mode drawing (color / synthetic style / vertical writing)
       const baseY = baseline
       let cx = drawX
       let cy = baseY
@@ -2127,11 +2138,6 @@ export class PdfBackend implements RenderBackend {
       this.currentOps.push(`${pn(strikeThick)} w`)
       this.currentOps.push(`${pn(drawX)} ${pn(strikeY)} m ${pn(drawX + textExtent)} ${pn(strikeY)} l S`)
       this.popGraphicsState()
-    }
-
-    // Reset Variable Font axis values (prevent leakage into other drawText calls)
-    if (hasVariation) {
-      font.setVariation({})
     }
   }
 
@@ -4035,183 +4041,192 @@ export class PdfBackend implements RenderBackend {
         continue
       }
 
-      const embedding = font.embeddingPermissions
-      let embeddedGlyphs = used
-      if (embedding.noSubsetting) {
-        embeddedGlyphs = new Set<number>()
-        for (let glyphId = 0; glyphId < font.numGlyphs; glyphId++) embeddedGlyphs.add(glyphId)
-      }
-      // Build the embedded font with GID mapping. OS/2 licensing restrictions
-      // are enforced by Font.subsetByGlyphIds; NO_SUBSETTING retains every glyph.
-      const subsetResult = font.subsetByGlyphIds(embeddedGlyphs, cpMap)
-      const oldToNew = subsetResult.oldToNewGlyphId
+      const previous = font.variationCoordinates
+      const selectInstance = fontUse.coordinates !== undefined && fontUse.coordinates !== previous
+      if (selectInstance) font.setVariation(fontUse.coordinates ?? {})
+      try {
+        const embedding = font.embeddingPermissions
+        let embeddedGlyphs = used
+        if (embedding.noSubsetting) {
+          embeddedGlyphs = new Set<number>()
+          for (let glyphId = 0; glyphId < font.numGlyphs; glyphId++) embeddedGlyphs.add(glyphId)
+        }
+        // Build the embedded font with GID mapping. OS/2 licensing restrictions
+        // are enforced by Font.subsetByGlyphIds; NO_SUBSETTING retains every glyph.
+        const subsetResult = font.subsetByGlyphIds(embeddedGlyphs, cpMap)
+        const oldToNew = subsetResult.oldToNewGlyphId
 
-      const baseName = font.postScriptName || fontId
-      const subsetName = embedding.noSubsetting
-        ? escapePdfNameBody(baseName)
-        : `${generateSubsetPrefix()}+${escapePdfNameBody(baseName)}`
+        const baseName = font.postScriptName || fontId
+        const subsetName = embedding.noSubsetting
+          ? escapePdfNameBody(baseName)
+          : `${generateSubsetPrefix()}+${escapePdfNameBody(baseName)}`
 
-      // Store the GID remapping table (for content stream rewriting)
-      this.fontGidRemap.set(fontUseKey, oldToNew)
+        // Store the GID remapping table (for content stream rewriting)
+        this.fontGidRemap.set(fontUseKey, oldToNew)
 
-      // Font metrics
-      const m = font.metrics
-      const scale1000 = 1000 / m.unitsPerEm
+        // Font metrics
+        const m = font.metrics
+        const scale1000 = 1000 / m.unitsPerEm
 
-      // /W array (new GID → width in 1/1000 em units)
-      const widthEntries: string[] = []
-      const sortedGids = [...used].sort((a, b) => a - b)
-      for (let gi = 0; gi < sortedGids.length; gi++) {
-        const gid = sortedGids[gi]!
-        const newGid = oldToNew.get(gid) ?? gid
-        const aw = font.getAdvanceWidth(gid)
-        widthEntries.push(`${newGid} [${Math.round(aw * scale1000)}]`)
-      }
-      const defaultWidth = Math.round(font.getAdvanceWidth(0) * scale1000)
-
-      // ToUnicode CMap (based on new GIDs)
-      const toUnicodeCmap = buildToUnicodeCMap(cpMap, this.glyphSourceTexts.get(fontUseKey), oldToNew)
-
-      // Object allocation
-      const fontFileId = alloc()
-      const descriptorId = alloc()
-      const cidFontId = alloc()
-      const type0Id = alloc()
-      const toUnicodeId = alloc()
-      const cidSetId = pdfa === 'PDF/A-1b' ? alloc() : 0
-
-      // FontFile2 (TrueType) or FontFile3 /CIDFontType0C (CFF, including a CFF2
-      // font baked to a static CFF at its current instance)
-      const isCff = font.isCff || font.isCff2
-      w.beginObj(fontFileId)
-      if (isCff) {
-        const cffData = subsetResult.cidKeyedCff ?? new Uint8Array(subsetResult.buffer)
-        writeStream(fontFileId, cffData, '/Subtype /CIDFontType0C ')
-      } else {
-        const subsetBytes = new Uint8Array(subsetResult.buffer)
-        const origLen = subsetBytes.length
-        writeStream(fontFileId, subsetBytes, `/Length1 ${origLen} `)
-      }
-      w.endObj()
-
-      if (cidSetId !== 0) {
-        const subsetCids = new Set<number>(oldToNew.values())
-        subsetCids.add(0)
-        let highestCid = 0
-        for (const cid of subsetCids) if (cid > highestCid) highestCid = cid
-        const cidSet = new Uint8Array((highestCid >> 3) + 1)
-        for (const cid of subsetCids) cidSet[cid >> 3]! |= 1 << (7 - (cid & 7))
-        w.beginObj(cidSetId)
-        writeStream(cidSetId, cidSet)
-        w.endObj()
-      }
-
-      // FontDescriptor
-      let flags = 4  // Symbolic
-      if (m.italicAngle !== 0) flags |= 64  // Italic
-      const ascent = Math.round(m.ascender * scale1000)
-      const descent = Math.round(m.descender * scale1000)
-      const capH = Math.round((m.capHeight || m.ascender) * scale1000)
-      const stemV = m.isBold ? 120 : 80
-
-      // FontBBox: scan the actual bboxes of all glyphs in the subset
-      // ascender/descender alone would clip large variant glyphs (math ∫ etc.)
-      let bboxXMin = 0
-      let bboxYMin = descent
-      let bboxXMax = 1000
-      let bboxYMax = ascent
-      for (let gi = 0; gi < sortedGids.length; gi++) {
-        const gid = sortedGids[gi]!
-        const g = font.getGlyph(gid)
-        // FontBBox must encompass every glyph (ISO 32000-1 9.8.1): round the
-        // low corners down and the high corners up so scaling to 1000/upm never
-        // shrinks the box inside a glyph's true extent.
-        const gxMin = Math.floor(g.xMin * scale1000)
-        const gyMin = Math.floor(g.yMin * scale1000)
-        const gxMax = Math.ceil(g.xMax * scale1000)
-        const gyMax = Math.ceil(g.yMax * scale1000)
-        if (gxMin < bboxXMin) bboxXMin = gxMin
-        if (gyMin < bboxYMin) bboxYMin = gyMin
-        if (gxMax > bboxXMax) bboxXMax = gxMax
-        if (gyMax > bboxYMax) bboxYMax = gyMax
-      }
-
-      w.writeDeferredDict(descriptorId, [
-        '/Type /FontDescriptor',
-        `/FontName /${subsetName}`,
-        `/Flags ${flags}`,
-        `/FontBBox [${bboxXMin} ${bboxYMin} ${bboxXMax} ${bboxYMax}]`,
-        `/ItalicAngle ${m.italicAngle}`,
-        `/Ascent ${Math.max(ascent, bboxYMax)}`,
-        `/Descent ${Math.min(descent, bboxYMin)}`,
-        `/CapHeight ${capH}`,
-        `/StemV ${stemV}`,
-        isCff ? `/FontFile3 ${fontFileId} 0 R` : `/FontFile2 ${fontFileId} 0 R`,
-        ...(cidSetId === 0 ? [] : [`/CIDSet ${cidSetId} 0 R`]),
-      ])
-
-      // CIDFont
-      const cidSubtype = isCff ? '/CIDFontType0' : '/CIDFontType2'
-      const cidFontEntries = [
-        '/Type /Font',
-        `/Subtype ${cidSubtype}`,
-        `/BaseFont /${subsetName}`,
-        '/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >>',
-        `/FontDescriptor ${descriptorId} 0 R`,
-        `/DW ${defaultWidth}`,
-        `/W [${widthEntries.join(' ')}]`,
-      ]
-      // Vertical metrics for Identity-V use: w1y (downward advance), and the
-      // position vector from the horizontal to the vertical origin
-      if (this.verticalTextFonts.has(fontUseKey)) {
-        const w2Entries: string[] = []
+        // /W array (new GID → width in 1/1000 em units)
+        const widthEntries: string[] = []
+        const sortedGids = [...used].sort((a, b) => a - b)
         for (let gi = 0; gi < sortedGids.length; gi++) {
           const gid = sortedGids[gi]!
           const newGid = oldToNew.get(gid) ?? gid
-          const ah = Math.round(font.getAdvanceHeight(gid) * scale1000)
-          const vx = Math.round(font.getAdvanceWidth(gid) * scale1000 / 2)
-          const vy = Math.round(font.getVerticalOrigin(gid) * scale1000)
-          w2Entries.push(`${newGid} [${-ah} ${vx} ${vy}]`)
+          const aw = font.getAdvanceWidth(gid)
+          widthEntries.push(`${newGid} [${Math.round(aw * scale1000)}]`)
         }
-        cidFontEntries.push('/DW2 [880 -1000]')
-        cidFontEntries.push(`/W2 [${w2Entries.join(' ')}]`)
-      }
-      // CIDToGIDMap is mandatory for CIDFontType2 (TrueType)
-      // Identity = CID values are used directly as GIDs
-      if (!isCff) {
-        cidFontEntries.push('/CIDToGIDMap /Identity')
-      }
-      w.writeDeferredDict(cidFontId, cidFontEntries)
+        const defaultWidth = Math.round(font.getAdvanceWidth(0) * scale1000)
 
-      // ToUnicode
-      const cmapBytes = encodeAscii(toUnicodeCmap)
-      w.beginObj(toUnicodeId)
-      writeStream(toUnicodeId, cmapBytes)
-      w.endObj()
+        // ToUnicode CMap (based on new GIDs)
+        const toUnicodeCmap = buildToUnicodeCMap(cpMap, this.glyphSourceTexts.get(fontUseKey), oldToNew)
 
-      // Type0 font
-      w.writeDeferredDict(type0Id, [
-        '/Type /Font',
-        '/Subtype /Type0',
-        `/BaseFont /${subsetName}`,
-        '/Encoding /Identity-H',
-        `/DescendantFonts [${cidFontId} 0 R]`,
-        `/ToUnicode ${toUnicodeId} 0 R`,
-      ])
+        // Object allocation
+        const fontFileId = alloc()
+        const descriptorId = alloc()
+        const cidFontId = alloc()
+        const type0Id = alloc()
+        const toUnicodeId = alloc()
+        const cidSetId = pdfa === 'PDF/A-1b' ? alloc() : 0
 
-      fontObjects.set(refName, type0Id)
+        // FontFile2 (TrueType) or FontFile3 /CIDFontType0C (CFF, including a CFF2
+        // font baked to a static CFF at its current instance)
+        const isCff = font.isCff || font.isCff2
+        w.beginObj(fontFileId)
+        if (isCff) {
+          const cffData = subsetResult.cidKeyedCff ?? new Uint8Array(subsetResult.buffer)
+          writeStream(fontFileId, cffData, '/Subtype /CIDFontType0C ')
+        } else {
+          const subsetBytes = new Uint8Array(subsetResult.buffer)
+          const origLen = subsetBytes.length
+          writeStream(fontFileId, subsetBytes, `/Length1 ${origLen} `)
+        }
+        w.endObj()
 
-      if (this.verticalTextFonts.has(fontUseKey)) {
-        const type0VId = alloc()
-        w.writeDeferredDict(type0VId, [
+        if (cidSetId !== 0) {
+          const subsetCids = new Set<number>(oldToNew.values())
+          subsetCids.add(0)
+          let highestCid = 0
+          for (const cid of subsetCids) if (cid > highestCid) highestCid = cid
+          const cidSet = new Uint8Array((highestCid >> 3) + 1)
+          for (const cid of subsetCids) cidSet[cid >> 3]! |= 1 << (7 - (cid & 7))
+          w.beginObj(cidSetId)
+          writeStream(cidSetId, cidSet)
+          w.endObj()
+        }
+
+        // FontDescriptor
+        let flags = 4  // Symbolic
+        if (m.italicAngle !== 0) flags |= 64  // Italic
+        const ascent = Math.round(m.ascender * scale1000)
+        const descent = Math.round(m.descender * scale1000)
+        const capH = Math.round((m.capHeight || m.ascender) * scale1000)
+        const stemV = m.isBold ? 120 : 80
+
+        // FontBBox: scan the actual bboxes of all glyphs in the subset
+        // ascender/descender alone would clip large variant glyphs (math ∫ etc.)
+        let bboxXMin = 0
+        let bboxYMin = descent
+        let bboxXMax = 1000
+        let bboxYMax = ascent
+        for (let gi = 0; gi < sortedGids.length; gi++) {
+          const gid = sortedGids[gi]!
+          const g = font.getGlyph(gid)
+          // FontBBox must encompass every glyph (ISO 32000-1 9.8.1): round the
+          // low corners down and the high corners up so scaling to 1000/upm never
+          // shrinks the box inside a glyph's true extent.
+          const gxMin = Math.floor(g.xMin * scale1000)
+          const gyMin = Math.floor(g.yMin * scale1000)
+          const gxMax = Math.ceil(g.xMax * scale1000)
+          const gyMax = Math.ceil(g.yMax * scale1000)
+          if (gxMin < bboxXMin) bboxXMin = gxMin
+          if (gyMin < bboxYMin) bboxYMin = gyMin
+          if (gxMax > bboxXMax) bboxXMax = gxMax
+          if (gyMax > bboxYMax) bboxYMax = gyMax
+        }
+
+        w.writeDeferredDict(descriptorId, [
+          '/Type /FontDescriptor',
+          `/FontName /${subsetName}`,
+          `/Flags ${flags}`,
+          `/FontBBox [${bboxXMin} ${bboxYMin} ${bboxXMax} ${bboxYMax}]`,
+          `/ItalicAngle ${m.italicAngle}`,
+          `/Ascent ${Math.max(ascent, bboxYMax)}`,
+          `/Descent ${Math.min(descent, bboxYMin)}`,
+          `/CapHeight ${capH}`,
+          `/StemV ${stemV}`,
+          ...(Number(pdfVersion) >= 1.5 && font.variationCoordinates?.wght !== undefined
+            ? [`/FontWeight ${Math.min(900, Math.max(100, Math.round(m.weightClass / 100) * 100))}`] : []),
+          isCff ? `/FontFile3 ${fontFileId} 0 R` : `/FontFile2 ${fontFileId} 0 R`,
+          ...(cidSetId === 0 ? [] : [`/CIDSet ${cidSetId} 0 R`]),
+        ])
+
+        // CIDFont
+        const cidSubtype = isCff ? '/CIDFontType0' : '/CIDFontType2'
+        const cidFontEntries = [
+          '/Type /Font',
+          `/Subtype ${cidSubtype}`,
+          `/BaseFont /${subsetName}`,
+          '/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >>',
+          `/FontDescriptor ${descriptorId} 0 R`,
+          `/DW ${defaultWidth}`,
+          `/W [${widthEntries.join(' ')}]`,
+        ]
+        // Vertical metrics for Identity-V use: w1y (downward advance), and the
+        // position vector from the horizontal to the vertical origin
+        if (this.verticalTextFonts.has(fontUseKey)) {
+          const w2Entries: string[] = []
+          for (let gi = 0; gi < sortedGids.length; gi++) {
+            const gid = sortedGids[gi]!
+            const newGid = oldToNew.get(gid) ?? gid
+            const ah = Math.round(font.getAdvanceHeight(gid) * scale1000)
+            const vx = Math.round(font.getAdvanceWidth(gid) * scale1000 / 2)
+            const vy = Math.round(font.getVerticalOrigin(gid) * scale1000)
+            w2Entries.push(`${newGid} [${-ah} ${vx} ${vy}]`)
+          }
+          cidFontEntries.push('/DW2 [880 -1000]')
+          cidFontEntries.push(`/W2 [${w2Entries.join(' ')}]`)
+        }
+        // CIDToGIDMap is mandatory for CIDFontType2 (TrueType)
+        // Identity = CID values are used directly as GIDs
+        if (!isCff) {
+          cidFontEntries.push('/CIDToGIDMap /Identity')
+        }
+        w.writeDeferredDict(cidFontId, cidFontEntries)
+
+        // ToUnicode
+        const cmapBytes = encodeAscii(toUnicodeCmap)
+        w.beginObj(toUnicodeId)
+        writeStream(toUnicodeId, cmapBytes)
+        w.endObj()
+
+        // Type0 font
+        w.writeDeferredDict(type0Id, [
           '/Type /Font',
           '/Subtype /Type0',
           `/BaseFont /${subsetName}`,
-          '/Encoding /Identity-V',
+          '/Encoding /Identity-H',
           `/DescendantFonts [${cidFontId} 0 R]`,
           `/ToUnicode ${toUnicodeId} 0 R`,
         ])
-        fontObjects.set(refName + 'V', type0VId)
+
+        fontObjects.set(refName, type0Id)
+
+        if (this.verticalTextFonts.has(fontUseKey)) {
+          const type0VId = alloc()
+          w.writeDeferredDict(type0VId, [
+            '/Type /Font',
+            '/Subtype /Type0',
+            `/BaseFont /${subsetName}`,
+            '/Encoding /Identity-V',
+            `/DescendantFonts [${cidFontId} 0 R]`,
+            `/ToUnicode ${toUnicodeId} 0 R`,
+          ])
+          fontObjects.set(refName + 'V', type0VId)
+        }
+      } finally {
+        if (selectInstance) font.setVariation(previous ?? {})
       }
     }
 
@@ -6785,13 +6800,15 @@ export class PdfBackend implements RenderBackend {
     this.currentOps.push(`${paint.mode === 'fill' ? 0 : paint.mode === 'stroke' ? 1 : 2} Tr`)
   }
 
-  private ensureFontRef(fontId: string, mode: 'embedded' | 'reference' = 'embedded'): string {
-    const fontUseKey = mode === 'reference' ? `${fontId}\u0000reference` : fontId
+  private ensureFontRef(
+    fontId: string, mode: 'embedded' | 'reference' = 'embedded', fontUseKey = fontId,
+    coordinates?: Readonly<Record<string, number>> | null,
+  ): string {
     let ref = this.fontRefMap.get(fontUseKey)
     if (!ref) {
       ref = `/F${this.fontCounter++}`
       this.fontRefMap.set(fontUseKey, ref)
-      this.fontUses.set(fontUseKey, { fontId, mode })
+      this.fontUses.set(fontUseKey, { fontId, mode, coordinates })
     }
     return ref
   }

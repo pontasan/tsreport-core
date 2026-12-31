@@ -2,7 +2,7 @@
 type: reference
 title: "Arrange measured boxes"
 description: "Align mixed sizes and baselines, wrap intact groups, and measure a stack before grid pagination."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Arrange measured boxes

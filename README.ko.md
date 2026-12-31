@@ -1865,6 +1865,34 @@ PDF를 연 사람이 입력할 수 있는 폼 필드를 배치합니다. `fieldT
 
 밴드에도 동명의 `printWhenExpression`을 지정할 수 있어, 밴드째로 출력을 억제할 수 있습니다(예: 비고 밴드를 `param.showNotes`일 때만 내보냄). 템플릿을 TypeScript로 정의하는 경우는 요소의 `onBeforeRender` 콜백으로 더욱 세밀하게 제어할 수 있습니다——`null`을 반환하면 그 요소의 인쇄를 건너뛰고, `ElementDef`를 반환하면 문자열·치수·색 등의 속성을 그 자리에서 덮어써 인쇄합니다.
 
+## 조건에 따른 메뉴 자동 배치
+
+한 페이지에 2열 1행으로 메뉴를 배치합니다. 재고가 있고 가격이 20 이상인 요리만 표시합니다. 추천 요리인 리소토가 두 열을 모두 차지하므로 라비올리는 다음 페이지에 표시됩니다.
+
+```ts
+import { bindLayoutRows, emptyLayout, paginateComposition } from 'tsreport-core'
+
+const rows = [
+  { name: 'Risotto', price: 24, stock: 3, featured: 1 },
+  { name: 'Soup', price: 12, stock: 4, featured: 0 },
+  { name: 'Pasta', price: 28, stock: 0, featured: 0 },
+  { name: 'Ravioli', price: 25, stock: 2, featured: 0 },
+]
+const menu = await bindLayoutRows(emptyLayout(480, 240, 2, 1), 0, rows, { design: 'blank', values: {} })
+menu.data.sections[0]!.rules = {
+  flow: {
+    parameters: { minPrice: 20 },
+    filter: { expression: 'field.stock > 0 && field.price >= param.minPrice' },
+    details: [{ when: { expression: 'field.featured === 1' }, placement: { columnSpan: 'all' } }],
+  },
+}
+const pages = paginateComposition(menu.data)
+console.log(pages.map(page => page.items.map(item => item.record.values.name)))
+// [['Risotto'], ['Ravioli']]
+```
+
+[공통 상세 보고서와 인쇄](./docs/layout/publication.md) · [배치 규칙](./docs/layout/publication.md#conditional-layouts)
+
 ## 요소 프로퍼티 레퍼런스
 
 각 요소의 샘플에 붙인 "프로퍼티 일람"은 그 요소만이 가지는 프로퍼티입니다. 더해서 어느 요소에든 위치·크기·인쇄 조건·색 등의 공통 프로퍼티를 지정할 수 있습니다. 여기서는 전체 요소에 공통되는 프로퍼티와, 템플릿의 `styles`로 정의하는 스타일의 프로퍼티를 정리합니다.

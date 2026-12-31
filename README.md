@@ -1,6 +1,6 @@
 # tsreport-core
 
-[AI manual](./docs/index.md) (English, OKF) · [API reference](./docs/reference/index.md) · [Flow layout and preflight](./docs/development/index.md) · [Browser PDF viewer](./docs/output/preview.md)
+[AI manual](./docs/index.md) (English, OKF) · [API reference](./docs/reference/index.md) · [Page layout](./docs/layout/publication.md) · [Flow layout and preflight](./docs/development/index.md) · [Browser PDF viewer](./docs/output/preview.md)
 
 English | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | [한국어](./README.ko.md) | [Tiếng Việt](./README.vi.md) | [ไทย](./README.th.md) | [Bahasa Indonesia](./README.id.md) | [Deutsch](./README.de.md) | [Français](./README.fr.md) | [Español](./README.es.md) | [Português](./README.pt.md) | [العربية](./README.ar.md) | [עברית](./README.he.md)
 
@@ -800,6 +800,7 @@ console.log(pageCount, page.width, page.height, page.elements.length)
 ```
 
 The imported `elements` and `styles` can be placed straight into template bands. Passwords for encrypted PDFs, annotation import, converting imported text to outlines, and more are controlled via `PdfImportOptions`.
+
 ## Mastering expressions
 
 Everything "dynamic" in a report is written as an expression: the content a `textField` prints, the print condition in `printWhenExpression`, barcode data, image paths, data passed to a subreport — every property whose type is `Expression` accepts the same expression language.
@@ -1868,6 +1869,35 @@ Sample data (printed only for the first row):
 ```
 
 Bands accept a `printWhenExpression` of the same name too, suppressing the whole band's output (e.g. emit a remarks band only when `param.showNotes` is set). When the template is defined in TypeScript, the element's `onBeforeRender` callback gives even finer control — return `null` to skip printing the element, or return an `ElementDef` to print with attributes such as text, dimensions, and colors overridden on the spot.
+
+## Automatic page layout with rules
+
+Plan a two-column menu with one row per page. Keep dishes in stock priced at 20 or more. Risotto spans both columns, so Ravioli starts on the next page.
+
+```ts
+import { bindLayoutRows, emptyLayout, paginateComposition } from 'tsreport-core'
+
+const rows = [
+  { name: 'Risotto', price: 24, stock: 3, featured: 1 },
+  { name: 'Soup', price: 12, stock: 4, featured: 0 },
+  { name: 'Pasta', price: 28, stock: 0, featured: 0 },
+  { name: 'Ravioli', price: 25, stock: 2, featured: 0 },
+]
+const menu = await bindLayoutRows(emptyLayout(480, 240, 2, 1), 0, rows, { design: 'blank', values: {} })
+menu.data.sections[0]!.rules = {
+  flow: {
+    parameters: { minPrice: 20 },
+    filter: { expression: 'field.stock > 0 && field.price >= param.minPrice' },
+    details: [{ when: { expression: 'field.featured === 1' }, placement: { columnSpan: 'all' } }],
+  },
+}
+const pages = paginateComposition(menu.data)
+console.log(pages.map(page => page.items.map(item => item.record.values.name)))
+// [['Risotto'], ['Ravioli']]
+```
+
+For printable output, [bind a shared detail report and call `composePageLayout`](./docs/layout/publication.md). See [conditional layout rules](./docs/layout/publication.md#conditional-layouts).
+
 ## Element property reference
 
 The "Property list" attached to each element's sample covers only the properties specific to that element. In addition, every element accepts common properties for position, size, print conditions, colors, and more. This section summarizes the properties common to all elements and the properties of the styles defined in the template's `styles`.

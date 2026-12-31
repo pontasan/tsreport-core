@@ -795,6 +795,7 @@ console.log(pageCount, page.width, page.height, page.elements.length)
 ```
 
 `elements` dan `styles` hasil impor dapat langsung ditempatkan ke dalam band template. Kata sandi untuk PDF terenkripsi, impor anotasi, konversi teks hasil impor menjadi outline, dan lainnya dikendalikan melalui `PdfImportOptions`.
+
 ## Menguasai ekspresi
 
 Segala yang "dinamis" dalam laporan ditulis sebagai ekspresi: konten yang dicetak `textField`, kondisi cetak di `printWhenExpression`, data barcode, path gambar, data yang diberikan ke subreport — setiap properti bertipe `Expression` menerima bahasa ekspresi yang sama.
@@ -1863,6 +1864,35 @@ Data contoh (dicetak hanya untuk baris pertama):
 ```
 
 Band juga menerima `printWhenExpression` dengan nama yang sama, menekan output seluruh band (mis. keluarkan band keterangan hanya saat `param.showNotes` diatur). Saat template didefinisikan dalam TypeScript, callback `onBeforeRender` milik elemen memberi kendali yang lebih halus lagi — kembalikan `null` untuk melewati pencetakan elemen, atau kembalikan `ElementDef` untuk mencetak dengan atribut seperti teks, dimensi, dan warna yang ditimpa di tempat.
+
+## Tata letak otomatis dengan aturan
+
+Setiap halaman menu berisi satu baris dengan dua kolom. Hanya hidangan yang tersedia dengan harga minimal 20 yang ditampilkan. Risotto menempati kedua kolom sehingga ravioli muncul di halaman berikutnya.
+
+```ts
+import { bindLayoutRows, emptyLayout, paginateComposition } from 'tsreport-core'
+
+const rows = [
+  { name: 'Risotto', price: 24, stock: 3, featured: 1 },
+  { name: 'Soup', price: 12, stock: 4, featured: 0 },
+  { name: 'Pasta', price: 28, stock: 0, featured: 0 },
+  { name: 'Ravioli', price: 25, stock: 2, featured: 0 },
+]
+const menu = await bindLayoutRows(emptyLayout(480, 240, 2, 1), 0, rows, { design: 'blank', values: {} })
+menu.data.sections[0]!.rules = {
+  flow: {
+    parameters: { minPrice: 20 },
+    filter: { expression: 'field.stock > 0 && field.price >= param.minPrice' },
+    details: [{ when: { expression: 'field.featured === 1' }, placement: { columnSpan: 'all' } }],
+  },
+}
+const pages = paginateComposition(menu.data)
+console.log(pages.map(page => page.items.map(item => item.record.values.name)))
+// [['Risotto'], ['Ravioli']]
+```
+
+[Templat bersama dan pencetakan](./docs/layout/publication.md) · [Aturan tata letak](./docs/layout/publication.md#conditional-layouts)
+
 ## Referensi properti elemen
 
 "Daftar properti" yang menyertai contoh setiap elemen hanya mencakup properti yang khusus bagi elemen tersebut. Sebagai tambahan, setiap elemen menerima properti umum untuk posisi, ukuran, kondisi pencetakan, warna, dan lainnya. Bagian ini merangkum properti yang umum untuk semua elemen serta properti dari style yang didefinisikan dalam `styles` milik template.

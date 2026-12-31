@@ -2,7 +2,7 @@
 type: reference
 title: "Password and recipient encryption"
 description: "PdfEncryptionOptions, PdfPubSecEncryptionOptions and PubSecCredential."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Password and recipient encryption

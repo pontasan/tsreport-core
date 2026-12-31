@@ -2,14 +2,14 @@
 type: reference
 title: "WebP, AVIF and raster decoders"
 description: "parseWebpInfo, parseAvifInfo, decodeWebp, decodeAvif and RasterImageDecoder."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # WebP, AVIF and raster decoders
 
-Metadata parsing needs no external decoder. Pixel decoding requires Node with sharp. The default PDF raster decoder handles PNG. Inject a decoder per export for WebP or AVIF. extractPrimaryAv1Payload always throws.
+Metadata parsing needs no external decoder. For `decodeWebp`, `decodeAvif` and `createNodeExternalRasterImageDecoder`, import from `tsreport-core/node` and install the optional `sharp` package. Use the root entry for metadata and the pure decoder in browser bundles. The default PDF raster decoder handles PNG. Inject a decoder per export for WebP or AVIF. extractPrimaryAv1Payload always throws.
 
-[`tsreport-core/node`](../lookup.md) · [Choose a decoder or compression wrapper](../../advanced/codecs.md)
+[`tsreport-core`](../lookup.md) · [Choose a decoder or compression wrapper](../../advanced/codecs.md)
 
 ## Runtime exports
 

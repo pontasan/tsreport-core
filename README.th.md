@@ -795,6 +795,7 @@ console.log(pageCount, page.width, page.height, page.elements.length)
 ```
 
 `elements` และ `styles` ที่นำเข้ามาสามารถวางลงในแบนด์ของเทมเพลตได้ทันที รหัสผ่านของ PDF ที่เข้ารหัสลับ การนำเข้าคำอธิบายประกอบ การแปลงข้อความที่นำเข้าเป็นเส้นโครงร่าง และอื่น ๆ ควบคุมได้ผ่าน `PdfImportOptions`
+
 ## การใช้นิพจน์อย่างเชี่ยวชาญ
 
 ทุกสิ่งที่ "ไดนามิก" ในรายงานเขียนเป็นนิพจน์ทั้งสิ้น: เนื้อหาที่ `textField` พิมพ์, เงื่อนไขการพิมพ์ใน `printWhenExpression`, ข้อมูลบาร์โค้ด, พาธรูปภาพ, ข้อมูลที่ส่งให้รายงานย่อย — ทุกพร็อพเพอร์ตีที่มีชนิดเป็น `Expression` รับภาษานิพจน์เดียวกัน
@@ -1863,6 +1864,35 @@ fonts.math = math
 ```
 
 แบนด์ก็รับ `printWhenExpression` ชื่อเดียวกันนี้ได้ด้วย ซึ่งจะระงับเอาต์พุตของทั้งแบนด์ (เช่น ส่งออกแบนด์หมายเหตุเฉพาะเมื่อมีการตั้ง `param.showNotes`) เมื่อเทมเพลตถูกนิยามใน TypeScript คอลแบ็ก `onBeforeRender` ของเอลิเมนต์ให้การควบคุมที่ละเอียดยิ่งกว่านั้น — คืน `null` เพื่อข้ามการพิมพ์เอลิเมนต์ หรือคืน `ElementDef` เพื่อพิมพ์โดยเขียนทับแอตทริบิวต์เช่นข้อความ ขนาด และสี ณ จุดนั้นเลย
+
+## จัดหน้าเมนูอัตโนมัติตามเงื่อนไข
+
+แต่ละหน้ามีหนึ่งแถวสองคอลัมน์ แสดงเฉพาะอาหารที่มีพร้อมขายและราคาอย่างน้อย 20 ริซอตโตเป็นเมนูแนะนำที่ใช้พื้นที่ทั้งสองคอลัมน์ ราวิโอลีจึงอยู่ในหน้าถัดไป
+
+```ts
+import { bindLayoutRows, emptyLayout, paginateComposition } from 'tsreport-core'
+
+const rows = [
+  { name: 'Risotto', price: 24, stock: 3, featured: 1 },
+  { name: 'Soup', price: 12, stock: 4, featured: 0 },
+  { name: 'Pasta', price: 28, stock: 0, featured: 0 },
+  { name: 'Ravioli', price: 25, stock: 2, featured: 0 },
+]
+const menu = await bindLayoutRows(emptyLayout(480, 240, 2, 1), 0, rows, { design: 'blank', values: {} })
+menu.data.sections[0]!.rules = {
+  flow: {
+    parameters: { minPrice: 20 },
+    filter: { expression: 'field.stock > 0 && field.price >= param.minPrice' },
+    details: [{ when: { expression: 'field.featured === 1' }, placement: { columnSpan: 'all' } }],
+  },
+}
+const pages = paginateComposition(menu.data)
+console.log(pages.map(page => page.items.map(item => item.record.values.name)))
+// [['Risotto'], ['Ravioli']]
+```
+
+[ใช้รายงานรายละเอียดร่วมกันและพิมพ์](./docs/layout/publication.md) · [กฎการจัดหน้า](./docs/layout/publication.md#conditional-layouts)
+
 ## อ้างอิงพร็อพเพอร์ตี้ของเอลิเมนต์
 
 "รายการพร็อพเพอร์ตี้" ที่แนบมากับตัวอย่างของแต่ละเอลิเมนต์ครอบคลุมเฉพาะพร็อพเพอร์ตี้ที่เจาะจงกับเอลิเมนต์นั้นเท่านั้น นอกเหนือจากนั้น ทุกเอลิเมนต์ยังรับพร็อพเพอร์ตี้ร่วมสำหรับตำแหน่ง ขนาด เงื่อนไขการพิมพ์ สี และอื่น ๆ ด้วย หัวข้อนี้สรุปพร็อพเพอร์ตี้ที่ทุกเอลิเมนต์มีร่วมกัน และพร็อพเพอร์ตี้ของสไตล์ที่นิยามไว้ใน `styles` ของเทมเพลต

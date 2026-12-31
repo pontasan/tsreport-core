@@ -2,7 +2,7 @@
 type: reference
 title: "Parse, evaluate and format expressions"
 description: "Expression validation, parsing, evaluation, formatting and caching."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Parse, evaluate and format expressions
@@ -207,9 +207,12 @@ type ExpressionReferenceMap = Record<string, unknown>;
 
 ### ExpressionEvaluationOptions
 
+`evaluateScopedExpression` and `evaluateExpressionAst` accept `strictScalars`. [LayoutFlow expressions](../../layout/publication.md#rule-scope-and-precedence) enable it automatically. Logical conditions require booleans. Arithmetic requires numbers and division by zero throws. Ordered comparisons accept two numbers or two strings. Strict equality and inequality do not coerce operands.
+
 ```text
 interface ExpressionEvaluationOptions {
   readonly now?: () => Date;
+  readonly strictScalars?: boolean;
 }
 ```
 

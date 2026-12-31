@@ -2,7 +2,7 @@
 type: recipe
 title: "Resolve page references by recomposing"
 description: "Insert a total or destination into flowing text and distinguish physical pages from book numbering."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Resolve page references by recomposing
@@ -30,3 +30,7 @@ Expect `See 2 of 2` then `Terms`. `{{pages}}` counts physical pages within this 
 For a sorted list of terms with page ranges, collect markers after pagination and [build a subject index](../reference/reports/subject-index.md).
 
 For fixed boxes use [deferred evaluation](../data/timing.md). In a continuously numbered book, `PAGE_NUMBER` includes preceding parts. `{{pages}}` remains local to each recomposed part. Test a transition from a single-digit to a two-digit destination where the inserted number can change wrapping.
+
+## API reference
+
+[Report options](../reference/reports/create.md) · [Subject index](../reference/reports/subject-index.md)

@@ -2,7 +2,7 @@
 type: troubleshooting
 title: "Trace incorrect output"
 description: "Locate the first failing stage from input through layout to rendering."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Trace incorrect output
@@ -12,6 +12,10 @@ Find the first failing stage. Preserve the exception, minimal input, assets and 
 | Symptom | Inspect | Action |
 | --- | --- | --- |
 | No details or repeated report | [Rows and bands](../data/binding.md) | `rows: []` selects noData. `rows: [{}]` runs details once. Put a full-dataset table in a once-only band. |
+| `No pages` with a visible design | [Filtered records](../layout/publication.md#conditional-layouts) | Inspect the print plan and `flow.parameters`. A design sheet can still display filtered source rows. |
+| `Unavailable layout variable` or `Expected a boolean` | [LayoutFlow scope](../layout/publication.md#rule-scope-and-precedence) | Check the rule stage. Compare numeric flags explicitly. Use `page` only in page or detail decisions. |
+| `Conflicting layout rules` or `LayoutConflictError` | [LayoutFlow](../reference/reports/revision.md#layoutflow) | Check mixed top-level and flow settings first. For conflicting matches inspect `kind` and `rules` before choosing precedence. |
+| `Recompute layout measurements when replacing measured rows` | [bindLayoutRows](../reference/reports/patterns.md#bindlayoutrows) | Supply a remeasurement callback and use the returned project. |
 | Literal text or `null` | [Expression](../data/expressions.md) | Check `text` vs `expression`, quoting, parameter keys and the actual row. |
 | Parent value repeated in child rows | [Table cells](../elements/table.md) | Check the installed build and `dataSourceExpression`. Use the [two-row test](../elements/table.md) for computed expressions. |
 | Wrong total | [Timing](../data/timing.md) | Check sort keys, group resets, increment condition and evaluation boundary. |

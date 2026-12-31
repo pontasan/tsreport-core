@@ -101,6 +101,8 @@ export function areaTop(pattern: PagePattern, area: CompositionArea, master: Gri
 export function paginateAreas(pattern: PagePattern, section: PageSection, first: number,
   openingBottom: number | undefined, place: (records: PageRecord[], chain: CompositionArea[], capacity?: number) => { items: Item[] }[]): CompositionPage[] {
   const { areas, next } = areaPlan(pattern, section)
+  // A forced side break must be resolved before independent lists advance.
+  if (section.rules?.flow) areas.unshift(...areas.splice(areas.findIndex(a => a.source.type === 'main'), 1))
   const pages: CompositionPage[] = []
   const openingMaster = (first % 2 ? pattern.right : pattern.left) ?? pattern.master
   const capacity = new Map<string, number>()
@@ -148,7 +150,7 @@ export function paginateAreas(pattern: PagePattern, section: PageSection, first:
       const rows = source.type === 'main' ? section.records : section.areaRecords?.[id] ?? []
       let count = 0
       for (const row of rows) {
-        if (!reserve(id, row.values, row.heading)) break
+        if (!row.generated && !reserve(id, row.values, row.heading)) break
         count++
       }
       capacity.set(id, count)
@@ -197,11 +199,11 @@ export function paginateAreas(pattern: PagePattern, section: PageSection, first:
     let position = 0
     for (const [parentPage, items] of parents) {
       if (page < parentPage) { page = parentPage; position = 0 }
-      if (source.type === 'same' && items.length > (page === 0 ? initial : slots).length) {
+      if (source.type === 'same' && items.filter(i => !i.record.generated).length > (page === 0 ? initial : slots).length) {
         throw new RangeError('Matching records do not fit area: ' + area.id)
       }
       for (const item of items) {
-        if (source.type === 'children' && item.record.heading) continue
+        if (item.record.generated || (source.type === 'children' && item.record.heading)) continue
         const rows = source.type === 'same' ? [item.record.values] : item.record.values[source.field]
         if (!Array.isArray(rows)) throw new TypeError('Expected child rows for area: ' + area.id)
         for (const values of rows) {

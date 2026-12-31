@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Font } from '../../src/font.js'
 import { TextMeasurer } from '../../src/measure/text-measurer.js'
+import { preflight } from '../../src/layout/preflight.js'
 import { layoutText } from '../../src/layout/text-layout.js'
 import { renderTextToGroup, type TextContentStyle } from '../../src/layout/engine.js'
 import { PdfBackend } from '../../src/renderer/pdf-backend.js'
@@ -160,6 +161,22 @@ function extractFontFile2(bytes: Uint8Array): Uint8Array {
 // ─── PDF: kerning ───
 
 describe('シェープ済みグリフランのPDF出力', () => {
+  it('reports omitted lines only if the final fitted text is truncated', () => {
+    const measurer = new TextMeasurer(notoSans)
+    const input = { x: 10, y: 20, width: 150, height: 21 }
+    const text = 'First line\nSecond line'
+    const layout = (height: number, shrinkToFit = false, stretch = false) =>
+      renderTextToGroup(text, { ...input, height, shrinkToFit }, baseStyle(12), measurer, stretch)
+    const clipped = layout(21)
+    expect(clipped).toMatchObject({ textTruncated: true, children: [{ text: 'First line' }] })
+    const pages = [layout(70), clipped, layout(1), layout(21, true), layout(21, false, true)]
+      .map(node => ({ width: 595, height: 842, children: [node] }))
+    const placements = pages.map(() => [{ x: 0, y: 0, width: 180, height: 110, item: 3 }])
+    const issues = preflight({ pages }, { placements }).filter(issue => issue.code === 'text-overflow')
+    expect(issues[0]).toMatchObject({ text: 'First line', item: 3 })
+    expect(issues.map(issue => issue.page)).toEqual([2, 3])
+  })
+
   it('明示ベースラインは要素高による行切捨てを受けずPDF座標まで維持される', () => {
     const fontSize = 12
     const node = renderTextToGroup(

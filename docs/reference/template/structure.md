@@ -2,7 +2,7 @@
 type: reference
 title: "Page, band and data definitions"
 description: "ReportTemplate, DataSource, PageSettings, BandDef, groups and variables."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Page, band and data definitions
@@ -41,6 +41,8 @@ interface ReportTemplate {
 }
 ```
 
+For separate ruby readings in rich text, pair each base and reading inside one ruby element, for example `<ruby><rb>東</rb><rt>とう</rt><rb>京</rb><rt>きょう</rt></ruby>`. A line can break between pairs. For a horizontal side float, supply a polygon in figure-local points. Keep at least three vertices within its bounding rectangle. Text clears the outermost contour edge across the line height. For footnotes spanning pages, set `footnote.paragraph` and supply one measured text element. Its orphan and widow limits apply independently of the main paragraph. Nested notes and floats inside these notes are unsupported.
+
 ### ParagraphDef
 
 ```text
@@ -52,6 +54,7 @@ interface ParagraphDef {
   float?: {
     side: 'left' | 'right';
     gap?: number;
+    contour?: { x: number; y: number }[];
     element: ImageDef | SvgElementDef | RectangleDef;
   };
   footnote?: BandDef;
@@ -59,6 +62,8 @@ interface ParagraphDef {
 ```
 
 ### DataSource
+
+For report images pass `createReport(template, data, { resources: { images } })`. The engine resolves image IDs from the options, not from `data.resources`.
 
 ```text
 interface DataSource {

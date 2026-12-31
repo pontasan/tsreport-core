@@ -2,7 +2,7 @@
 type: reference
 title: "Flow records through linked frames"
 description: "Measure atomic blocks at each frame width, paginate across irregular page layouts and repeat headings."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Flow records through linked frames

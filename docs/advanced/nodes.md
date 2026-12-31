@@ -2,7 +2,7 @@
 type: recipe
 title: "Draw without a template"
 description: "Build a RenderDocument from blocks, then render to an existing or custom backend."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Draw without a template

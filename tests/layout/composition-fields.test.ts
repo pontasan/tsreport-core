@@ -1,6 +1,7 @@
+import { compositionPart } from '../../src/layout/composition.js'
 import { expect, it } from 'vitest'
 import { encodePngRgba } from '../../src/image/png-encoder.js'
-import { compositionImageStats, pageLayoutFromReports, openPageLayout, savePageLayout, compositionBindingIssue, compositionCells, bindCompositionCells, inferPageSection, paginateComposition, compositionMarks, extractCompositionPage, type ImportedPage, type PageAnalysis } from '../../src/index.js'
+import { saveComposition, openComposition, pageLayoutFromComposition, emptyLayout, packAssets, unpackAssets, compositionFieldElements, compositionImageStats, pageLayoutFromReports, openPageLayout, savePageLayout, compositionBindingIssue, compositionCells, bindCompositionCells, inferPageSection, paginateComposition, compositionMarks, extractCompositionPage, type ImportedPage, type PageAnalysis } from '../../src/index.js'
 
 const plan: PageAnalysis = { rows: 1, columns: 2, pitchX: 100, pitchY: 100, top: 0, left: 0, order: 'row', slots: 'PP',
   fields: [{ kind: 'text', name: 'itemCode', x: .25, y: .65 }, { kind: 'text', name: 'unit_price', x: .75, y: .65 },
@@ -151,6 +152,55 @@ it('assigns exact IDs in logical rather than paint order and keeps independent s
   expect(sheet.records[1]!.values).toEqual({ photo: 'img' })
   expect(sheet.designs['0_0']!.fields).toEqual({ 0: 'text', 1: 'pageReference', 2: 'label_2', 3: 'label' })
   expect(compositionCells(sheet, placed)).toEqual(cells)
+})
+
+it('edits a split value as a single field without shifting a second identifier or adjacent attribute', async () => {
+  const { sheet, placed } = extractForAssignment()
+  const cells = compositionCells(sheet, placed)
+  for (const ids of [[[0]], [[0, 0]], [[0, 5]], [[0, 1], 1]]) {
+    expect(compositionBindingIssue(cells, [{ cell: 0, role: 'code', ids }])).toBeDefined()
+  }
+  expect(compositionBindingIssue(cells, [{ cell: 1, role: 'photo', ids: [[0, 1]] }])).toBeDefined()
+  bindCompositionCells(sheet, placed, [{ cell: 0, role: 'code', ids: [[3, 2], 0] }])
+  expect(sheet.records[0]!.values).toEqual({ code: 'rightleft', code_2: 'A1', text: '7/9' })
+  expect(compositionCells(sheet, placed)).toEqual(cells)
+  const project = emptyLayout(200, 100, 1, 2)
+  project.assets = [await packAssets({ images: sheet.images, designs: sheet.designs })]
+  const items = await compositionFieldElements(project, '0_0')
+  expect(items.filter(f => f.item.expression === 'field.code').map(f => [f.item.x, f.item.width])).toEqual([[55, 25]])
+  const { pattern, section } = inferPageSection([sheet], 'p', 1)
+  project.data = { patterns: { p: pattern }, sections: [section] }
+  project.audit = [{ page: 1 }]
+  const legacy = saveComposition(project)
+  expect(new DataView(await legacy.slice(0, 4).arrayBuffer()).getUint32(0)).toBe(0x54535035)
+  const parent = pageLayoutFromComposition(await openComposition(legacy))
+  const reopened = await openPageLayout(savePageLayout(parent))
+  expect(reopened.layout.version).toBe(3)
+  const loaded = await unpackAssets(reopened.assets[0]!)
+  const restored = { ...sheet, designs: loaded.designs }
+  restored.records[0]!.values.code = '1234e\u0301NEW'
+  expect(compositionCells(restored, placed)[0]!.marks.map(m => m[5])).toEqual(['A1', '7/9', 'NEW', '1234e\u0301'])
+  restored.records[0]!.values.code = 'AB'
+  expect(compositionCells(restored, placed)[0]!.marks.map(m => m[5])).toEqual(['A1', '7/9', '', 'AB'])
+})
+
+it('shares extra graphemes and skips empty outlined runs without painting over adjacent content', () => {
+  const input = page([text(18, 'ABCDEFG'), { type: 'path', x: 32, y: 60, width: 3, height: 10,
+    d: 'M0 0L3 0L3 10Z', compositionText: { value: 'W', size: 10 }, fill: { type: 'linearGradient',
+      x1: 0, y1: 0, x2: 1, y2: 1, stops: [{ offset: 0, color: '#000000' }, { offset: 1, color: '#fff000' }] } },
+    text(70, 'after'), text(150, 'next')])
+  const sheet = extractCompositionPage(input, { ...plan, fields: [] }, '0')
+  const { pattern, section } = inferPageSection([sheet], 'p', 1)
+  const placed = paginateComposition({ patterns: { p: pattern }, sections: [section] })[0]!
+  bindCompositionCells(sheet, placed, [{ cell: 0, role: 'code', ids: [[0, 1]] }])
+  sheet.records[0]!.values.code = '1234567890123456'
+  expect(compositionCells(sheet, placed)[0]!.marks.map(m => m[5])).toEqual(['12345678901234', '56', 'after'])
+  expect(() => compositionPart(placed, sheet, 'body')).toThrow('solid fill')
+  sheet.records[0]!.values.code = 'XYZ'
+  const result = compositionPart(placed, sheet, 'body')
+  expect(JSON.stringify(result.template)).toContain('XYZ')
+  expect(JSON.stringify(result.template)).toContain('after')
+  expect(JSON.stringify(result.template)).not.toContain('linearGradient')
 })
 
 it('rejects invalid, ambiguous and conflicting assignments atomically', () => {

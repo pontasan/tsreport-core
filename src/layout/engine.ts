@@ -27,7 +27,7 @@ import { parseExpressionSource, type ExpressionAstNode } from '../expression-lan
 import { layoutText, type TextLayoutOptions, type LayoutLine } from './text-layout.js'
 import { fitColumns, pendingImageBoxes, tableCut, tableWindow } from './flow-table.js'
 import { composeInline } from './flow-inline.js'
-import { composeParagraphs } from './flow-paragraph.js'
+import { composeParagraphs, type FlowLine } from './flow-paragraph.js'
 import { getBaseDirection } from './bidi.js'
 import { parseMarkup, type StyledRun } from './markup-parser.js'
 import type { TextMeasurer } from '../measure/text-measurer.js'
@@ -177,7 +177,7 @@ export function createReport(
   return createRootLayoutEngine(template, dataSource, fontMap, options).run()
 }
 
-function createRootLayoutEngine(
+export function createRootLayoutEngine(
   template: ReportTemplate | ReportDocument,
   dataSource: DataSource,
   fontMap: FontMap | undefined,
@@ -446,6 +446,32 @@ interface FlowPosition {
   column: number
   y: number
   consumed: boolean
+}
+
+interface FlowNote {
+  lines: FlowLine[]
+  breaks: Set<number>
+  orphans: number
+  widows: number
+  inset: number
+  height: number
+}
+
+function noteFragment(note: FlowNote, start: number, room: number) {
+  let end = start, height = start ? 0 : note.inset
+  let from = start
+  while (end < note.lines.length && height + note.lines[end]!.height <= room + PAGINATION_EPSILON) {
+    height += note.lines[end++]!.height
+    if (note.breaks.has(end)) from = end
+  }
+  if (end !== from) {
+    let until = end
+    while (!note.breaks.has(until)) until++
+    const last = Math.min(end, until - note.widows)
+    const keep = last - from >= note.orphans ? last : from
+    while (end > keep) height -= note.lines[--end]!.height
+  }
+  return { end, height }
 }
 
 function byBandPosition(a: ElementDef, b: ElementDef): number { return a.y - b.y || a.x - b.x }
@@ -1816,6 +1842,45 @@ export class LayoutEngine {
     return { text, paragraphs, pad: elem.padding ?? style.padding }
   }
 
+  private prepareFlowNote(note: BandDef): FlowNote {
+    const settings = note.paragraph!
+    const orphans = settings.orphans ?? 2, widows = settings.widows ?? 2
+    if (!Number.isInteger(orphans) || orphans < 1 || !Number.isInteger(widows) || widows < 1)
+      throw new Error('Footnote orphans and widows must be positive integers')
+    if (note.elements?.length !== 1 || settings.footnote || settings.float)
+      throw new Error('A flowing footnote requires a single text element without nested notes or floats')
+    const elem = this.resolveElementForRender(note.elements[0]!)
+    const lines: FlowLine[] = []
+    const breaks = new Set<number>()
+    if (!elem) return { lines, breaks, orphans, widows, inset: 0, height: 0 }
+    const { paragraphs, pad } = this.prepareParagraph(elem, settings)
+    const inset = (note.spacingBefore ?? 0) + elem.y + (pad?.top ?? 0)
+    let height = inset
+    for (const paragraph of paragraphs) {
+      for (const line of paragraph) {
+        lines.push(line)
+        height += line.height
+      }
+      breaks.add(lines.length)
+    }
+    const extra = Math.max(pad?.bottom ?? 0, (note.spacingBefore ?? 0) + Math.max(note.height, elem.y + elem.height) - height)
+      + (note.spacingAfter ?? 0)
+    if (lines.length) lines[lines.length - 1]!.height += extra
+    return { lines, breaks, orphans, widows, inset, height: height + extra }
+  }
+
+  private placeNote(note: FlowNote, start: number, end: number, height: number): void {
+    const bottom = this.getOverflowBottomY() - height
+    let offset = start ? 0 : note.inset
+    const children: RenderNode[] = []
+    for (let i = start; i < end; i++) {
+      for (const node of note.lines[i]!.nodes) children.push({ ...node, y: node.y + offset })
+      offset += note.lines[i]!.height
+    }
+    this.currentPage.children.push({ type: 'group', x: this.columnX, y: bottom, width: this.columnWidth, height, children })
+    this.reserveFlowBottom(bottom)
+  }
+
   private measureParagraphHeight(band: BandDef, elem: ElementDef): number {
     const { paragraphs, pad } = this.prepareParagraph(elem, band.paragraph!)
     let height = (pad?.top ?? 0) + (pad?.bottom ?? 0)
@@ -1823,12 +1888,13 @@ export class LayoutEngine {
     const settings = band.paragraph!
     const footnote = settings.footnote
     return Math.max(band.height, elem.y + Math.max(elem.height, height, settings.float?.element.height ?? 0)) +
-      (footnote && this.willRenderBand(footnote) ? this.estimateBandHeight(footnote) : 0)
+      (footnote && this.willRenderBand(footnote) ? (footnote.paragraph ? this.prepareFlowNote(footnote).height : this.estimateBandHeight(footnote)) : 0)
   }
 
   private renderParagraph(band: BandDef, bandType: string, elem: ElementDef, relocated = false): void {
     const { float, footnote: note } = band.paragraph!
     const footnote = this.willRenderBand(note) ? note : undefined
+    const flowNote = footnote?.paragraph ? this.prepareFlowNote(footnote) : undefined
     const orphans = band.paragraph!.orphans ?? 2
     const widows = band.paragraph!.widows ?? 2
     if (!Number.isInteger(orphans) || !Number.isInteger(widows) || orphans < 1 || widows < 1) {
@@ -1837,15 +1903,42 @@ export class LayoutEngine {
     const { text, paragraphs, pad } = this.prepareParagraph(elem, band.paragraph!)
     let before = elem.y + (pad?.top ?? 0)
     let used = 0
+    let noteStart = 0
     for (let p = 0; p < paragraphs.length; p++) {
       const lines = paragraphs[p]!
       let start = 0
       let moved = relocated && p === 0
       while (start < lines.length) {
         const first = p === 0 && start === 0
-        const noteHeight = first && footnote ? this.estimateBandHeight(footnote) : 0
-        const room = this.getOverflowBottomY() - this.cursorY - noteHeight + PAGINATION_EPSILON
         const figureHeight = first && float ? before + float.element.height : 0
+        const available = this.getOverflowBottomY() - this.cursorY
+        let noteHeight = first && footnote && !flowNote ? this.estimateBandHeight(footnote) : 0
+        let noteEnd = noteStart
+        if (flowNote && noteStart < flowNote.lines.length) {
+          const take = lines.length - start < orphans + widows ? lines.length : start + orphans
+          let minimum = before
+          for (let i = start; i < take; i++) minimum += lines[i]!.height
+          if (take === lines.length && p === paragraphs.length - 1)
+            minimum = Math.max(minimum + (pad?.bottom ?? 0), Math.max(band.height, elem.y + elem.height) - used)
+          const part = noteFragment(flowNote, noteStart, available - Math.max(minimum, figureHeight))
+          if (part.end === noteStart && !first) {
+            const alone = noteFragment(flowNote, noteStart, available)
+            if (alone.end === noteStart) throw new Error('Footnote constraints exceed the printable area')
+            this.placeNote(flowNote, noteStart, alone.end, alone.height)
+            noteStart = alone.end
+            this.breakColumnOrPage(bandType)
+            moved = true
+            continue
+          }
+          if (part.end === noteStart) {
+            if (moved) throw new Error('Footnote cannot fit with its paragraph')
+            this.breakColumnOrPage(bandType)
+            return this.renderParagraph(band, bandType, elem, true)
+          }
+          noteHeight = part.height
+          noteEnd = part.end
+        }
+        const room = available - noteHeight + PAGINATION_EPSILON
         let end = start
         let height = before
         while (end < lines.length && height + lines[end]!.height <= room) {
@@ -1876,11 +1969,15 @@ export class LayoutEngine {
         }
         if (!p && !start && elem.type === 'textField' && this.shouldSuppressRepeatedText(elem, text)) return
         const children: RenderNode[] = []
+        if (flowNote && noteEnd > noteStart) {
+          this.placeNote(flowNote, noteStart, noteEnd, noteHeight)
+          noteStart = noteEnd
+        }
         if (first) {
           if ((elem.type === 'staticText' || elem.type === 'textField') && elem.anchorName) {
             this.anchors.set(elem.anchorName, { pageIndex: this.pages.indexOf(this.currentPage), y: this.cursorY + before })
           }
-          if (footnote) {
+          if (footnote && !flowNote) {
             const bottom = this.getOverflowBottomY() - noteHeight
             this.renderFixedBandAt(footnote, bottom, 'groupFooter')
             this.reserveFlowBottom(bottom)
@@ -1908,11 +2005,18 @@ export class LayoutEngine {
         used += height
         before = 0
         start = end
-        if (start < lines.length) {
+        if (start < lines.length || (p + 1 < paragraphs.length && flowNote && noteStart < flowNote.lines.length)) {
           this.breakColumnOrPage(bandType)
           moved = true
         }
       }
+    }
+    while (flowNote && noteStart < flowNote.lines.length) {
+      this.breakColumnOrPage(bandType)
+      const part = noteFragment(flowNote, noteStart, this.getOverflowBottomY() - this.cursorY)
+      if (part.end === noteStart) throw new Error('Footnote constraints exceed the printable area')
+      this.placeNote(flowNote, noteStart, part.end, part.height)
+      noteStart = part.end
     }
   }
 
@@ -5958,6 +6062,17 @@ export function renderTextToGroup(
   measurer: TextMeasurer | null,
   stretchWithOverflow: boolean,
 ): RenderNode {
+  // A variable font's default instance may be Thin. Choose the face before shaping.
+  if (style.variation?.wght === undefined && measurer?.font.isVariable &&
+      (style.bold ? !measurer.font.metrics.isBold : measurer.font.variationCoordinates === null)) {
+    const weight = style.bold ? 700 : 400
+    for (const axis of measurer.font.variationAxes) {
+      if (axis.tag === 'wght' && axis.defaultValue !== weight && axis.minValue <= weight && axis.maxValue >= weight) {
+        style = { ...style, variation: { ...style.variation, wght: weight } }
+        break
+      }
+    }
+  }
   if (measurer === null || style.variation === undefined) {
     return renderTextToGroupAtVariation(text, elem, style, measurer, stretchWithOverflow)
   }
@@ -6234,6 +6349,7 @@ function renderTextToGroupAtVariation(
     overprintMode: elem.overprintMode,
   }
 
+  if (result.truncated) group.textTruncated = true
   return group
 }
 

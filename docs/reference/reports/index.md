@@ -21,4 +21,4 @@
 * [Page layout documents and print plans](publication.md) - Resolve references and paginate ordered sections.
 * [Patterns, areas and bound records](patterns.md) - Bind records and connect multiple areas on a sheet.
 * [Page analysis and source bindings](extraction.md) - Import an approved PDF with `compositionText: true`.
-* [Pattern sharing, revisions and catalog rules](revision.md) - Use `canSharePatterns` before planning.
+* [Pattern sharing, revisions and catalog rules](revision.md) - `LayoutFlow`, `LayoutCondition`, `CatalogRules`, `LayoutConflictError`, `canSharePatterns` and `planRevision`.

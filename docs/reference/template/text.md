@@ -2,7 +2,7 @@
 type: reference
 title: "Styles, text and form controls"
 description: "StyleDef, StaticTextDef, TextFieldDef, FormFieldDef and shared text properties."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Styles, text and form controls

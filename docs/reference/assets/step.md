@@ -2,7 +2,7 @@
 type: reference
 title: "Read, edit, render and write 3D STEP models"
 description: "ISO 10303-21 physical files, AP203/AP214/AP242 B-Rep and NURBS tessellation, WebGL meshes, 2D vector projection and bidirectional 3D PDF (U3D/PRC) conversion."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Read, edit, render and write 3D STEP models
@@ -57,6 +57,8 @@ const model = extractStepModel(readStep(stpzBytes))
 * Supported shape definitions include `box`, `cylinder`, `cone` (frustum or pointed apex), `sphere`, `torus`, `extrude` (outer polygon with arbitrary inner holes), `faceted-brep`, `mesh` (`TRIANGULATED_SURFACE_SET`), `nurbs-surface` (polynomial or rational B-spline surface) and `wireframe` (`line`, `polyline`, `circle`, `arc`, `bspline`).
 * `writeStep` serializes either uncompressed ISO 10303-21 text bytes (`format: 'p21'`) or RFC 1952 gzip-compressed `.stpZ` bytes (`format: 'stpz'`). `readStep` auto-detects `.stp`/`.step`/`.p21` text and `.stpZ` gzip bytes.
 
+For the remaining examples, supply `stepBytes` or `rawBytes` as a `Uint8Array` containing a STEP file. The rendering examples accept `doc` from `createStep` above or `readStep(stepBytes)`. Run each example in a separate module.
+
 ## Extract 3D WebGL / WebGPU meshes and assembly trees
 
 ```ts
@@ -89,7 +91,6 @@ import {
   PdfBackend,
   SvgBackend,
   render,
-  PdfImporter,
   parseSvgPath,
   stepFromPaths,
 } from 'tsreport-core'
@@ -109,13 +110,12 @@ const svg = new SvgBackend()
 render({ pages: [page] }, svg)
 const svgMarkup = svg.getPages()[0]!
 
-// Convert 2D vector paths from PDF or SVG into an extruded 3D STEP solid (or wireframe when depth is omitted):
-const imported = PdfImporter.open(pdfBytes).importPage(0)
-const paths = imported.elements
-  .filter((el): el is Extract<typeof el, { type: 'path' }> => el.type === 'path')
-  .map(el => parseSvgPath(el.d))
-const solidDoc = stepFromPaths(paths, { depth: 10 })
+// Extrude closed SVG contours in a single top-down coordinate system.
+const paths = [parseSvgPath('M0 0 L30 0 L30 20 L0 20 Z'), parseSvgPath('M40 0 L50 0 L50 10 L40 10 Z')]
+const solidDoc = stepFromPaths(paths, { depth: 10, flipY: true })
 ```
+
+For PDF paths, `PathDef.d` can be local to an element. Transform each contour into a common page coordinate system using its placement and any affine transform before combining paths. Otherwise unrelated parts can overlap or become holes.
 
 * `renderStepToNodes` and `renderStepToPage` support `'shaded-edges'` (with analytical hidden-line clipping), `'shaded'`, `'hidden-line'` (technical line art with occluded edges removed), `'wireframe'` and `'silhouette'` styles, `'orthographic'` and `'perspective'` projections, and standard preset views (`'front'`, `'back'`, `'left'`, `'right'`, `'top'`, `'bottom'`, `'isometric'`, `'dimetric'`) or arbitrary `viewDirection` / `upDirection` vectors.
 
@@ -149,8 +149,13 @@ const pdf3d = new PdfBackend({
 })
 render({ pages: [{ width: 592, height: 452, children: [] }] }, pdf3d)
 
-const imported3d = PdfImporter.open(pdf3d.toUint8Array()).importAnnotations(0)[0]!
-const roundTrippedStep = stepFromPdf3DScene(imported3d.threeDimensional!.scene)
+const reader = PdfImporter.open(pdf3d.toUint8Array())
+try {
+  const imported3d = reader.importAnnotations(0)[0]!
+  const roundTrippedStep = stepFromPdf3DScene(imported3d.threeDimensional!.scene)
+} finally {
+  reader.close()
+}
 ```
 
 * `encodeStepToU3d` writes an ECMA-363 Universal 3D (`U3D`) stream with physical millimeter unit scaling (`unitsInMeters = 0.001`), per-face/part colors, vertex normals, lighting and an isometric default view.

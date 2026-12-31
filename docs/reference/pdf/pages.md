@@ -2,7 +2,7 @@
 type: reference
 title: "Page options, labels, separations and conformance"
 description: "PdfPageOptions, page boxes, PdfPageLabel, output intents and PDF profiles."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Page options, labels, separations and conformance
@@ -10,6 +10,8 @@ package_version: "1.1.0"
 Index pageOptions by final zero-based page position. Boxes use PDF default user space. Imported page boxes use top-left coordinates. Supply the intended ICC profile for print conversion.
 
 [`tsreport-core`](../lookup.md) · [Check print colors, compositing and output profiles](../../advanced/paint.md)
+
+For PDF/X-1a use exactly one finished box (`trimBox` or `artBox`) in the output. Avoid transparency, links, interactive forms and encryption. A supplied output profile must be ICC v2 CMYK output class (`prtr`). Both PDF/X and PDF/A manage `outputIntents` internally and disallow encryption. PDF/A-1 also prohibits transparency. See [PDF export](../../output/pdf.md).
 
 ## Type-only exports
 

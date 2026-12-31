@@ -2,7 +2,7 @@
 type: reference
 title: "Merge adjacent table records"
 description: "Build measured row and column spans and legal page breaks for fixed-width tables."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Merge adjacent table records

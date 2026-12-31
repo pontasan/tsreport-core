@@ -1,3 +1,6 @@
+import { graphemeClusters } from './grapheme-break.js'
+import { measurementFonts, fitTemplate, type FitCells, type CellMetrics, type FitSource } from './report-fit.js'
+import { paginateFlow } from './flow-pages.js'
 import { catalogSection, type CatalogRules } from './catalog.js'
 import { areaTop, paginateAreas, type CompositionArea } from './composition-areas.js'
 import { createReportBook, type ResolvedSubreportTemplate, type ReportBookPart, type ReportBookInput, type CreateReportOptions } from './engine.js'
@@ -17,6 +20,15 @@ export type PagePattern = {
 }
 
 export interface PageRecord {
+  /** The source design binds multiple text runs to one field. */
+  groupedText?: true
+  report?: string
+  generated?: boolean
+  decisions?: number[]
+  locks?: { section:string; page:number; row:number; column:number; area?:string; pattern:string }[]
+  fitCells?: FitCells
+  fit?: CellMetrics
+  measuredByWidth?: Record<string,number>
   sourceValues?: Record<string, unknown>
   variant?: string
   revision?: import('../document/revision.js').RevisionSource
@@ -34,6 +46,8 @@ export interface PageDesign {
   /** Keys are paths into the element tree, including enclosing frames. */
   fields: Record<string, string>
   styles: StyleDef[]
+  /** Ordered source runs for a single editable text value. */
+  textGroups?: Record<string, { paths: string[]; pieces: string[] }>
   /** Semantic names were attached directly to the source elements. */
   directFields?: boolean
   /** Depth-first paint positions in the source page, including shared frames. */
@@ -47,6 +61,11 @@ export interface PageSection {
   offset?: Offset & { left?: Offset; right?: Offset }
   rules?: CatalogRules
   measured?: number[]
+  [measurementFonts]?: import('./engine.js').FontMap
+  cells?: FitCells[]
+  fitSources?: Record<string,FitSource>
+  fitBindings?: Record<string,string>
+  fitted?: Record<string,number>[]
   sectionId?: string
   start?: 'page' | 'after'
   gap?: number
@@ -57,6 +76,7 @@ export interface PageSection {
 }
 
 export interface PageComposition {
+  ruleReports?: Record<string, NonNullable<PagePattern['content']>>
   patterns: Record<string, PagePattern>
   sections: PageSection[]
   designs: Record<string, PageDesign>
@@ -64,12 +84,19 @@ export interface PageComposition {
 }
 
 export interface CompositionPage {
+  decision?: number
   pattern?: string
   master: GridMaster
   number: number
   furniture?: PageRecord
   sectionIndex?: number
-  items: { pattern?: string; sectionIndex?: number; area?: string; record: PageRecord; x: number; y: number; width: number; height: number; row: number; column: number; repeated?: true; repeatDesign?: string }[]
+  items: {
+    /** The owning section's printable origin when two sections share a sheet. */
+    sectionOrigin?: { x: number; y: number }
+    /** Resolved span in the owning grid, including full-width placements. */
+    columnSpan?: number
+    pattern?: string; sectionIndex?: number; area?: string; record: PageRecord; x: number; y: number; width: number; height: number; row: number; column: number; repeated?: true; repeatDesign?: string
+  }[]
 }
 
 function penalty(page: GridPage<PageRecord>, last: boolean, spacing: PagePattern['spacing']): number {
@@ -165,7 +192,7 @@ export function positionPattern(pattern: PagePattern, offset: PageSection['offse
     width: a.width * sx, height: a.height * sy })) }
 }
 
-export function paginateComposition(book: Pick<PageComposition, 'patterns' | 'sections'>, first = 1): CompositionPage[] {
+export function paginateComposition(book: Pick<PageComposition, 'patterns' | 'sections'>, first = 1, fonts?: import('./engine.js').FontMap): CompositionPage[] {
   const result: CompositionPage[] = []
   for (const [sectionIndex, original] of book.sections.entries()) {
     const section = catalogSection(original, book.patterns)
@@ -191,12 +218,14 @@ export function paginateComposition(book: Pick<PageComposition, 'patterns' | 'se
       bottom = master.height - Math.max(previous.master.margins?.bottom ?? 0, master.margins?.bottom ?? 0) - offset
     }
     const grid = section.rules?.group ? { ...pattern, keep: Math.max(1, pattern.keep) } : pattern
-    const pages = pattern.areas
+    const flow = section.rules?.flow
+    const dynamic = flow && (section.records.some(r=>r.locks?.some(l=>l.section===section.sectionId)) || flow.fitReports?.length || flow.fitText || flow.groups?.length || flow.pages?.length || flow.details?.length || flow.pageFields || flow.sum || flow.multiple || flow.fill || flow.balance)
+    const pages = dynamic ? paginateFlow(section, book.patterns, start, bottom, positionPattern, fonts ?? section[measurementFonts]) : pattern.areas
       ? paginateAreas(pattern, section, start, bottom, (records, chain, capacity) => sectionGrids(grid, records, start, chain, bottom, capacity))
       : sectionGrids(grid, section.records, start, undefined, bottom)
     const skipped = share && pages[0]?.items.length === 0 ? 1 : 0
     for (let i = 0; i < pages.length; i++) {
-      const page: CompositionPage = { ...pages[i]!, pattern: section.pattern }
+      const page: CompositionPage = { ...pages[i]!, pattern: dynamic ? (pages[i] as CompositionPage).pattern : section.pattern }
       page.sectionIndex = sectionIndex
       for (const heading of page.items) {
         if (heading.record.variant) heading.pattern = heading.record.variant
@@ -205,8 +234,9 @@ export function paginateComposition(book: Pick<PageComposition, 'patterns' | 'se
         if (design !== undefined) heading.repeatDesign = design
       }
       if (share && i === 0) {
+        const sectionOrigin = { x: page.master.margins?.left ?? 0, y: (page.master.margins?.top ?? 0) + offset }
         for (const item of page.items) {
-          previous.items.push({ ...item, pattern: item.pattern ?? section.pattern, sectionIndex, y: item.y + offset })
+          previous.items.push({ ...item, sectionOrigin, pattern: item.pattern ?? page.pattern, sectionIndex, y: item.y + offset })
         }
         continue
       }
@@ -220,6 +250,26 @@ export function paginateComposition(book: Pick<PageComposition, 'patterns' | 'se
 
 function styleKey(design: string, name: string): string {
   return design.length + ':' + design + name
+}
+
+export function sourceValue(design: PageDesign, record: PageRecord, path: string, name: string) {
+  const value = record.values[name]
+  if (typeof value !== 'string') throw new Error('Missing composition field: ' + name)
+  const group = design.textGroups?.[name]
+  if (!group) return value
+  const part = group.paths.indexOf(path)
+  if (part < 0) throw new Error('Unknown text fragment: ' + path)
+  if (group.pieces.join('') === value) return group.pieces[part]!
+  // Preserve run boundaries on shortening. Distribute growth by source capacity.
+  const clusters = graphemeClusters(value)
+  let start = 0, end = 0, total = 0
+  for (let i = 0; i < group.pieces.length; i++) {
+    if (i === part) start = total
+    total += graphemeClusters(group.pieces[i]!).length
+    if (i === part) end = total
+  }
+  const scale = Math.max(1, clusters.length / total)
+  return clusters.slice(Math.round(start * scale), Math.round(end * scale)).join('')
 }
 
 function bind(elements: ElementDef[], record: PageRecord, design: PageDesign, prefix: string, styles: StyleDef[], font: string,
@@ -238,16 +288,17 @@ function bind(elements: ElementDef[], record: PageRecord, design: PageDesign, pr
       output.push(e)
       continue
     }
-    if (replaced?.includes(name)) {
+    const replacedField = replaced?.includes(name)
+    const value = replacedField ? undefined : sourceValue(design, record, path, name)
+    if (value === undefined || (value === '' && design.textGroups?.[name])) {
       // Paint indices address the unfiltered source tree.
       if (omitted) { omitted.add(source); output.push(source) }
       continue
     }
-    const value = record.values[name]
-    if (typeof value !== 'string') throw new Error('Missing composition field: ' + name)
     if (e.type === 'staticText') {
       const { actualText, ...text } = e
-      output.push({ ...text, text: value })
+      output.push(design.textGroups?.[name] && value !== text.text
+        ? { ...text, text: value, wrap: false, shrinkToFit: true } : { ...text, text: value })
     } else if (e.type === 'image') {
       if (value === e.source) output.push(e)
       else {
@@ -334,7 +385,7 @@ function collectLayers(elements: ElementDef[], originals: ElementDef[], indices:
 // Reassemble an imported page before changing cell ownership. Never flatten
 // edited bindings into the original artwork or discard additional data.
 export function sourceArtwork(page: CompositionPage, designs: PageComposition['designs'], prefix: string,
-  direct?: Map<ElementDef, { name: string; group: number; order: number }>) {
+  direct?: Map<ElementDef, { name: string; group: number; order: number; part?: number; count?: number }>) {
   const layers: Layer[] = []
   const used = new Set<string>()
   function add(record: PageRecord, x: number, y: number) {
@@ -343,7 +394,7 @@ export function sourceArtwork(page: CompositionPage, designs: PageComposition['d
       throw new Error('Expected original page designs')
     }
     used.add(record.design)
-    if (Object.keys(record.values).length !== Object.keys(design.fields).length) throw new Error('Modified source fields')
+    if (Object.keys(record.values).length !== (design.textGroups ? new Set(Object.values(design.fields)).size : Object.keys(design.fields).length)) throw new Error('Modified source fields')
     const elements = design.elements.map(e => ({ ...e, x: e.x + x, y: e.y + y }))
     for (const [path, name] of Object.entries(design.fields)) {
       let list = elements
@@ -352,14 +403,16 @@ export function sourceArtwork(page: CompositionPage, designs: PageComposition['d
         const element: ElementDef = list[Number(index)]!
         if (direct && element.type !== 'frame' && !/^(text|image)(_[0-9]+)?$/.test(name)) {
           const [base, suffix] = name.split('_')
-          direct.set(element, { name: base!, group: used.size, order: suffix ? Number(suffix) : 1 })
+          const paths = design.textGroups?.[name]?.paths
+          direct.set(element, { name: base!, group: used.size, order: suffix ? Number(suffix) : 1,
+            part: paths?.indexOf(path), count: paths?.length })
         }
         if (element.type === 'frame') list = element.elements!
         else if (element.type === 'staticText') value = element.text
         else if (element.type === 'image') value = element.source
         else if (element.type === 'path') value = element.compositionText?.value
       }
-      if (value !== record.values[name]) throw new Error('Modified source field: ' + name)
+      if (value !== sourceValue(design, record, path, name)) throw new Error('Modified source field: ' + name)
     }
     collectLayers(elements, design.elements, design.paint.indices, { value: 0 }, layers)
   }
@@ -386,7 +439,7 @@ function compositionResources(images: PageComposition['images'], resources?: Cre
   return { ...resources, images: resources?.images ? { ...resources.images, ...images } : images }
 }
 
-export function compositionPart(page: CompositionPage, book: Pick<PageComposition, 'designs' | 'images'> & Partial<Pick<PageComposition, 'patterns'>>,
+export function compositionPart(page: CompositionPage, book: Pick<PageComposition, 'designs' | 'images' | 'ruleReports'> & Partial<Pick<PageComposition, 'patterns'>>,
   font: string, options?: CreateReportOptions, reportOptions?: (id: string) => CreateReportOptions): ReportBookPart {
   const { width, height } = page.master
   const styles: StyleDef[] = []
@@ -394,6 +447,7 @@ export function compositionPart(page: CompositionPage, book: Pick<PageCompositio
   const seen = new Set<string>()
   const pattern = page.pattern === undefined ? undefined : book.patterns?.[page.pattern]
   function contentOf(item: CompositionPage['items'][number]) {
+    if (item.record.report) return book.ruleReports?.[item.record.report]
     const owner = item.pattern === undefined ? pattern : book.patterns?.[item.pattern]
     return item.area === undefined ? owner?.content : owner?.areas?.find(a => a.id === item.area)?.content
   }
@@ -409,7 +463,7 @@ export function compositionPart(page: CompositionPage, book: Pick<PageCompositio
       }
       seen.add(record.design)
     }
-    const omitted = replaced?.length && design.paint ? new Set<ElementDef>() : undefined
+    const omitted = (replaced?.length || design.textGroups) && design.paint ? new Set<ElementDef>() : undefined
     const local = bind(design.elements, record, design, '', styles, font, replaced, omitted)
     for (let i = 0; i < local.length; i++) {
       const item = local[i]!
@@ -434,7 +488,7 @@ export function compositionPart(page: CompositionPage, book: Pick<PageCompositio
     for (const element of orderedLayers(group)) elements.push(element)
   }
   const parameters: Record<string, unknown> = {}
-  if (pattern?.content || pattern?.areas || page.items.some(item => item.pattern !== undefined)) {
+  if (book.ruleReports || pattern?.content || pattern?.areas || page.items.some(item => item.pattern !== undefined)) {
     const templates = new Map<string, ResolvedSubreportTemplate>()
     for (let i = 0; i < page.items.length; i++) {
       const { area, record, x, y, width, height } = page.items[i]!
@@ -444,12 +498,12 @@ export function compositionPart(page: CompositionPage, book: Pick<PageCompositio
       const content = contentOf(item)
       const template = content?.[kind]
       if (!template) continue
-      const ref = 'composition:' + kind + ':' + encodeURIComponent(JSON.stringify([item.pattern ?? page.pattern, area, width, height])).replace(/'/g, '%27')
+      const ref = 'composition:' + kind + ':' + encodeURIComponent(JSON.stringify([item.pattern ?? page.pattern, area, width, height, record.report, record.fit])).replace(/'/g, '%27')
       if (!templates.has(ref)) {
         const linked = content?.linked?.[kind]
         const local = linked && { ...reportOptions?.(linked.id), ...linked.options }
         templates.set(ref, {
-          template: cellTemplate(template, width, height),
+          template: record.fit ? fitTemplate(template,width,record.fit) : cellTemplate(template, width, height),
           workingDirectory: local?.workingDirectory,
           resources: local?.resources && { ...local.resources, pageImages: book.images },
           resolveSubreportTemplate: local?.resolveSubreportTemplate,
@@ -484,7 +538,7 @@ export function compositionPart(page: CompositionPage, book: Pick<PageCompositio
 /** An insertion index counts grid pages before the band report. */
 export function composePages(book: PageComposition, font: string, options?: CreateReportOptions,
   insertions: { index: number; report: ReportBookInput }[] = []): RenderDocument {
-  const sheets = paginateComposition(book)
+  const sheets = paginateComposition(book, 1, options?.fontMap)
   const parts: ReportBookInput[] = sheets.map(page => compositionPart(page, book, font, options))
   for (const entry of [...insertions].reverse().sort((a, b) => b.index - a.index)) {
     if (!Number.isInteger(entry.index) || entry.index < 0 || entry.index > sheets.length) throw new RangeError('Invalid insertion index')

@@ -240,7 +240,7 @@ describe.skipIf(PDFTOTEXT === null)('pdftotext text-extraction oracle', () => {
     }
   })
 
-  // Path-mode text (synthetic bold/italic, variable-font instances or color
+  // Path-mode text (synthetic bold/italic or color
   // glyphs) is painted as vector paths with no text-showing operator, so
   // the /ToUnicode CMap is never exercised and the run would extract as nothing.
   // An invisible text overlay (render mode 3) keeps such text searchable.

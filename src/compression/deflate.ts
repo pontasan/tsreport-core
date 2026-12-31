@@ -258,13 +258,14 @@ function lz77Compress(data: Uint8Array, maxChain: number = DEFAULT_CHAIN_LENGTH)
       lengths[count] = _matchLength
       distances[count] = _matchDistance
       count++
-      // Update the hash chain
-      for (let i = 0; i < _matchLength; i++) {
-        if (pos + i + 2 < dataLen) {
-          const h = hashBytes(data, pos + i)
-          prev[(pos + i) & (WINDOW_SIZE - 1)] = head[h]!
-          head[h] = pos + i
-        }
+      // A match repeats at its distance. Each skipped interior triple has
+      // a full search chain of newer copies before the last two bytes.
+      const first = Math.max(0, _matchLength - 2 - Math.ceil(maxChain) * _matchDistance)
+      const limit = Math.min(_matchLength, dataLen - pos - 2)
+      for (let i = first; i < limit; i++) {
+        const h = hashBytes(data, pos + i)
+        prev[(pos + i) & (WINDOW_SIZE - 1)] = head[h]!
+        head[h] = pos + i
       }
       pos += _matchLength
     } else {

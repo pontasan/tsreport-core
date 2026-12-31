@@ -2,7 +2,7 @@
 type: reference
 title: "Parse objects, resolve page trees and merge files"
 description: "parsePdf, parsePdfObject, PdfDocument, page trees and mergePdfFiles."
-package_version: "1.3.0"
+package_version: "1.4.0"
 ---
 
 # Parse objects, resolve page trees and merge files
@@ -160,8 +160,6 @@ interface CollectedPage {
 }
 ```
 
-## Referenced definitions (no direct import)
-
 ### PdfParseOptions
 
 ```text
@@ -172,6 +170,8 @@ interface PdfParseOptions {
   externalFileResolver?: (fileSpecification: PdfValue) => Uint8Array; // Resolves a file specification used by an external-file stream dictionary.
 }
 ```
+
+## Referenced definitions (no direct import)
 
 ### PdfMergeOptions (local to mergePdfFiles)
 

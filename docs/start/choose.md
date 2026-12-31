@@ -2,7 +2,7 @@
 type: guide
 title: "Choose an API by input and required result"
 description: "Select by input type, result type and whether layout must change."
-package_version: "1.3.0"
+package_version: "1.4.0"
 ---
 
 # Choose an API by input and required result
@@ -11,10 +11,11 @@ Use the row matching the value in hand. Keep the template and data for changes t
 
 | Input | Required result | API | Check |
 | --- | --- | --- | --- |
-| Editable .layout | Edit and repaginate | [openPageLayout and composePageLayout](../layout/publication.md) | Resolve linked reports, preserve the parent and check printed pages |
-| Editable .report | Edit ordered bands | [openReportDocument](../reference/reports/documents.md) | Round-trip with saveReportDocument |
-| ReportTemplate + DataSource | RenderDocument | [createReport](program.md) | Text and totals by page |
+| ReportTemplate or ReportDocument + DataSource | RenderDocument | [createReport](program.md) | Text and totals by page |
 | Node .report path + DataSource | RenderDocument | [createReportFromFile](file.md) | Resource base and fileRoot |
+| Editable .report | Edit ordered bands | [openReportDocument](../reference/reports/documents.md) | Round-trip with saveReportDocument |
+| JSON rows and a shared detail design | Place records across pages | [Shared detail](../layout/publication.md#shared-design-with-ten-records) and [layout rules](../layout/publication.md#conditional-layouts) | Check the filtered sequence and page count before printing |
+| Editable .layout | Edit and repaginate | [openPageLayout and composePageLayout](../layout/publication.md) | Resolve linked reports, preserve the parent and check printed pages |
 | Merge consecutive table records | Variable column spans, row spans and heights | [layoutTableBands](../reference/reports/table-bands.md) | Pass indivisible bands to linked frames |
 | Keyed comparison table | Multiple choices per cell, wide tables | [layoutMatrix + renderMatrix](../reference/reports/matrix.md) | Paginate both axes with shared row heights |
 | Facing pages | Columns or illustrations across a spine | [layoutSpreads + renderSpreads](../reference/reports/spreads.md) | Plan two physical pages together |
@@ -30,6 +31,11 @@ Use the row matching the value in hand. Keep the template and data for changes t
 | RenderPage | One backend pass | [renderPage](../output/preview.md) | Supply resources and handle pending images |
 | RenderPage | PNG Blob | [await renderPageToPng](../output/preview.md) | Pixel dimensions |
 | PDF Uint8Array | Browser canvas | [await viewer.render](../output/preview.md) | One call at a time per PdfCanvasViewer |
+| PDF Uint8Array | Page dimensions in points | [PdfImporter.open + importPageBoxes](../reference/pdf/import.md#importedpageboxes) | Preserve the source dimensions without applying rotation or unit scaling twice |
+| Large PDF file in Node | Pages via callback | [importPdfFilePages](../output/import.md) from `tsreport-core/pdf-batch` | Set the per-job memory budget |
+| Random-access PdfByteSource | Selected pages | [PdfImporter.open](../output/import.md) | Close in finally |
+| Unencrypted, non-linearized PDF | Signed PDF or signature checks | [signPdf / verifyPdfSignatures](../reference/signatures/sign.md) | Check signature validity and file coverage separately |
+| PDF with redaction annotations | Rebuilt PDF | [applyPdfRedactions](../reference/pdf/edit.md) | Check retained artwork and text outlines |
 | PDF Uint8Array | Editable ImportedPage | [PdfImporter.open + importPage](../output/import.md) | Styles, fonts and image IDs |
 | PDF Uint8Array | DxfDocument or DXF Uint8Array | [pdfToDxf / pdfToDxfBytes / pdfToDxfWithAssets](../reference/assets/dxf.md) | Entities, layers and extracted images |
 | PDF Uint8Array | One-page drawing | [PdfImporter.open + rebuildPageDrawing](../output/import.md) | Compare pixels separately from annotations |

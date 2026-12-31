@@ -88,6 +88,7 @@ function byTop(a: Located, b: Located): number {
 class PageCheck {
   painted = false
   boxes: Located[] = []
+  truncated: Located[] = []
   content: string[] = []
   constructor(
     private page: number,
@@ -175,6 +176,11 @@ class PageCheck {
             y = n.rotationOriginY ?? 0
           local = multiply(local, [c, s, -s, c, x - c * x + s * y, y - s * x - c * y])
         }
+        if (n.textTruncated) {
+          const first = n.children.find(child => child.type === 'text')
+          this.issues.push({ code: 'text-overflow', page: this.page, path, text: first?.text })
+          this.truncated.push({ ...bounds(local, 0, 0, n.width, n.height), path })
+        }
         let limit = clip
         if (n.clip) {
           const box = bounds(local, 0, 0, n.width, n.height)
@@ -241,6 +247,7 @@ export function preflight(document: RenderDocument, options: PreflightOptions = 
     const placements = options.placements?.[i]
     if (placements?.length) {
       const boxes = new Map(check.boxes.map(box => [box.path, box]))
+      for (const box of check.truncated) boxes.set(box.path, box)
       for (let j = first; j < issues.length; j++) {
         const issue = issues[j]!
         const box = boxes.get(issue.path)

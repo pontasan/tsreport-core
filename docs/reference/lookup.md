@@ -2,12 +2,12 @@
 type: guide
 title: "Resolve an API name and verify the build"
 description: "Select a package entry, resolve a symbol and derive nested types without private imports."
-package_version: "1.3.0"
+package_version: "1.4.0"
 ---
 
 # Resolve an API name and verify the build
 
-Check `npm ls tsreport-core` in the consumer. The [version guide](../development/api.md) lists changes through 1.3.0. See [contracts](index.md) for signatures.
+Check `npm ls tsreport-core` in the consumer. The [version guide](../development/api.md) lists changes through 1.4.0. See [contracts](index.md) for signatures.
 
 | Entry | Use |
 | --- | --- |
@@ -20,6 +20,10 @@ Check `npm ls tsreport-core` in the consumer. The [version guide](../development
 1. Find the exact spelling in [values](runtime.md) or [types](types.md). For a method look up the class. From the installed package root run `rg --no-ignore '^### ReportTemplate( |$)' docs/reference` with the requested name.
 2. Check the section heading. Use `import` for runtime values and `import type` for type-only exports. Referenced definitions are local to a contract. Excerpts omit module qualifiers and nonpublic members. Use `Font.load`, `PdfImporter.open` and `parsePdf` for the three classes with private constructors.
 3. Follow `extends` and narrow unions by their tag. Required properties have no `?`. Type-check object literals with `satisfies`. Validate parsed JSON before layout.
+
+### Type-only declarations
+
+Use the [type index](types.md) to distinguish types from values. For example, `MathStyle`, `CompositeMode`, `ExtendMode`, `GlocTable`, `GlatTable`, `SillTable` and `GraphiteFeatTable` are type-only exports even where the original declaration is a class or a const enum. Do not access them as runtime properties.
 
 ## Nested types
 

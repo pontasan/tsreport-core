@@ -795,6 +795,7 @@ console.log(pageCount, page.width, page.height, page.elements.length)
 ```
 
 `elements` và `styles` nhập vào có thể đặt thẳng vào các band của template. Mật khẩu cho PDF mã hóa, nhập chú thích, chuyển văn bản nhập vào thành outline, và nhiều thứ khác được điều khiển qua `PdfImportOptions`.
+
 ## Làm chủ biểu thức
 
 Mọi thứ "động" trong báo cáo đều được viết bằng biểu thức: nội dung mà `textField` in ra, điều kiện in trong `printWhenExpression`, dữ liệu mã vạch, đường dẫn hình ảnh, dữ liệu truyền cho báo cáo con — mọi thuộc tính có kiểu `Expression` đều chấp nhận cùng một ngôn ngữ biểu thức.
@@ -1863,6 +1864,35 @@ Dữ liệu mẫu (chỉ in cho dòng đầu tiên):
 ```
 
 Band cũng chấp nhận `printWhenExpression` cùng tên, cho phép chặn xuất cả band (ví dụ chỉ phát band ghi chú khi `param.showNotes` được đặt). Khi template được định nghĩa bằng TypeScript, callback `onBeforeRender` của phần tử cho mức kiểm soát tinh hơn nữa — trả về `null` để bỏ in phần tử, hoặc trả về một `ElementDef` để in với các thuộc tính như văn bản, kích thước, màu sắc được ghi đè ngay tại chỗ.
+
+## Tự động dàn trang theo điều kiện
+
+Mỗi trang thực đơn có một hàng với hai cột. Chỉ hiển thị các món còn hàng và có giá từ 20 trở lên. Risotto chiếm cả hai cột nên ravioli chuyển sang trang tiếp theo.
+
+```ts
+import { bindLayoutRows, emptyLayout, paginateComposition } from 'tsreport-core'
+
+const rows = [
+  { name: 'Risotto', price: 24, stock: 3, featured: 1 },
+  { name: 'Soup', price: 12, stock: 4, featured: 0 },
+  { name: 'Pasta', price: 28, stock: 0, featured: 0 },
+  { name: 'Ravioli', price: 25, stock: 2, featured: 0 },
+]
+const menu = await bindLayoutRows(emptyLayout(480, 240, 2, 1), 0, rows, { design: 'blank', values: {} })
+menu.data.sections[0]!.rules = {
+  flow: {
+    parameters: { minPrice: 20 },
+    filter: { expression: 'field.stock > 0 && field.price >= param.minPrice' },
+    details: [{ when: { expression: 'field.featured === 1' }, placement: { columnSpan: 'all' } }],
+  },
+}
+const pages = paginateComposition(menu.data)
+console.log(pages.map(page => page.items.map(item => item.record.values.name)))
+// [['Risotto'], ['Ravioli']]
+```
+
+[Mẫu chi tiết dùng chung và cách in](./docs/layout/publication.md) · [Quy tắc dàn trang](./docs/layout/publication.md#conditional-layouts)
+
 ## Tham chiếu thuộc tính phần tử
 
 "Danh sách thuộc tính" đính kèm mỗi ví dụ phần tử chỉ bao gồm các thuộc tính riêng của phần tử đó. Ngoài ra, mọi phần tử còn nhận các thuộc tính chung về vị trí, kích thước, điều kiện in, màu sắc và hơn thế. Phần này tổng hợp các thuộc tính chung cho mọi phần tử cùng các thuộc tính của style được định nghĩa trong `styles` của template.

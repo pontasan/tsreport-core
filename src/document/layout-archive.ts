@@ -32,7 +32,7 @@ export function layoutArchiveParts(version: number, metadata: object, assets: Bl
 export async function readLayoutArchive<Audit>(file: Blob): Promise<LayoutArchive<Audit>> {
   const prefix = new DataView(await file.slice(0, 8).arrayBuffer())
   const signature = prefix.getUint32(0)
-  const version = signature === 0x54535033 ? 0x54535031 : signature === 0x54535034 ? 0x54535032 : signature
+  const version = signature === 0x54535033 || signature === 0x54535035 ? 0x54535031 : signature === 0x54535034 ? 0x54535032 : signature
   if (version !== 0x54535031 && version !== 0x54535032) throw new Error('Invalid page composition')
   let position = 8 + prefix.getUint32(4)
   if (position > file.size) throw new Error('Invalid page composition')

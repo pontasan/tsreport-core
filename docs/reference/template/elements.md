@@ -2,7 +2,7 @@
 type: reference
 title: "Element union, callbacks and nested data"
 description: "ElementDef, ElementBase, Expression, table cells, subreports and crosstabs."
-package_version: "1.3.0"
+package_version: "1.4.0"
 ---
 
 # Element union, callbacks and nested data
@@ -153,6 +153,8 @@ interface SvgElementDef extends ElementBase {
 
 ### HyperlinkDef
 
+`localPage` and `remotePage` targets are one-based. See [PDF destinations](actions.md#pdfdestinationdef) for the zero-based low-level form.
+
 ```text
 interface HyperlinkDef {
   type: 'reference' | 'localAnchor' | 'localPage' | 'remoteAnchor' | 'remotePage'; // Link type
@@ -162,6 +164,8 @@ interface HyperlinkDef {
 ```
 
 ### TableElementDef
+
+`autoWidth` and its column limits require flow layout and a font map. See [table sizing](../../elements/table.md).
 
 ```text
 interface TableElementDef extends ElementBase {

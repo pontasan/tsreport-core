@@ -2,7 +2,7 @@
 type: reference
 title: "Paginate records on a grid"
 description: "Plan repeated items across rows, columns and facing pages, then render them in local coordinates."
-package_version: "1.3.0"
+package_version: "1.4.0"
 ---
 
 # Paginate records on a grid
@@ -364,16 +364,20 @@ the item's `repeatDesign` if present. A field edit still affects every occurrenc
 
 ## Editable publications
 
-`openComposition(blob)` reads the TSP1 header of a saved layout and retains independent compressed page blobs. `saveComposition(project)` writes the same format. A pattern's `detail` and `heading` sources in `project.templates` are [editable report documents](create.md). The caller owns the optional metadata in each audit entry.
+The following fragments use named imports from `tsreport-core`. Supply the input `file: Blob`, a zero-based printed page `index`, the registered `fontId: string` and `options: CreateReportOptions` for single-page output. Use nonempty arrays of objects for `rows`, `products`, `accessories`, `otherRows` and `lastRows`. See [runnable setup and pagination](../../layout/publication.md#shared-design-with-ten-records).
+
+`openComposition(blob)` reads TSP1, TSP3 and TSP5 and retains independent compressed page blobs. `saveComposition(project)` selects the [composition signature](../../layout/publication.md#persistence-and-host-integration) from the features used. For a full .layout project use `openPageLayout` and `savePageLayout`. A pattern's `detail` and `heading` sources in `project.templates` are [editable report documents](documents.md). The caller owns the optional metadata in each audit entry.
 
 ```ts
 const project = await openComposition(file)
 const pages = paginateComposition(project.data)
-const pageBook = await materializeComposition(project, project.data, index)
-const single = createReportBook([compositionPart(pages[index], pageBook, fontId, options)])
+const sheet = pages[index]
+if (!sheet) throw new RangeError('No printed page at this index')
+const pageBook = await materializeComposition(project, project.data, sheet)
+const single = createReportBook([compositionPart(sheet, pageBook, fontId, options)])
 ```
 
-Use a zero-based page index for selective resource loading. Recalculate pages after edits. `bindLayoutRows(project, sectionIndex, rows, prototype)` replaces ungrouped rows. Supply the complete section JSON for grouped data. Unbound placement guides are never saved as data.
+Use a zero-based page index for selective resource loading. Recalculate pages after edits. `bindLayoutRows(project, sectionIndex, rows, prototype)` replaces ungrouped rows. Pass a record array or `{ rows }`. A section containing heading records cannot be rebound with this API. To regenerate groups from flat records, use `LayoutFlow.groups` on the source section. Unbound placement guides are never saved as data.
 
 `await composeProject(project, fontId, options, resolve)` creates the whole render document and loads all page resources. When a report is inserted, the caller must resolve its workspace and path to a `ReportBookInput` containing either a native template or an editable document. The `before` position is one-based. Pass the resulting document to `renderToPdf` with the required fonts.
 
@@ -425,6 +429,8 @@ See the [page layout guide](../../layout/publication.md) for definitions, printe
 
 `PageLayoutProject.layout.sections` is the ordered list of definitions. A report section selects a report and a dataset. A pattern section selects a pattern and one or more datasets. A pattern's detail and heading reference the same registry of editable `ReportDocument` objects as a standalone report. Records never own report elements. Explicit workspace links are resolved once per file per operation by the caller. Supply an authorized resolver returning the editable template, data and optional layout options.
 
+The next two fragments share `original`, a project with a first pattern section. Supply `summaryReport: ReportDocument`, `summaryData: DataSource` and a `resolve: LayoutReportResolver` for linked reports.
+
 ```ts
 const original = await openPageLayout(file)
 const project = insertLayoutReport(original, 1, summaryReport, summaryData)
@@ -448,10 +454,12 @@ const separate = insertLayoutPattern(shared, 2, {
 }, lastRows, resolved)
 ```
 
-Reuse keeps the original grid and all report bindings. Duplicate creates a separate grid. Each selected report ID becomes one independent embedded report, even when used in multiple areas. Omitted IDs remain shared. Pass an empty `copyReports` array to keep all links. For copied external reports, `layout.reportOrigins` retains the original resource location for images and subreports. The report file itself is no longer needed by that copy. Resource access still requires authorization. Pass a nonempty row array or an object with `rows`. Supply independent area inputs in `areaData`, keyed by area ID. Main, continuation, child and mirrored areas follow the pattern's data flow.
+Reuse keeps the original grid and all report bindings. Duplicate creates a separate grid. Each selected report ID becomes one independent embedded report, even when used in multiple areas. Omitted IDs remain shared. Pass an empty `copyReports` array to keep all links. For copied external reports, `layout.reportOrigins` retains the original resource location for images and subreports. The report file itself is no longer needed by that copy. Resource access still requires authorization. Omit the input to design an unbound pattern. To supply data, pass a nonempty row array or an object with a nonempty `rows` array. Supply independent area inputs in `areaData`, keyed by area ID. Main, continuation, child and mirrored areas follow the pattern's data flow.
 
 Each standalone report starts on a fresh sheet. Its actual page count determines the next pattern's first folio. Consecutive patterns can continue on one sheet. The page map uses zero-based definition indices. Pattern placement indices refer to the pattern projection, excluding standalone reports. Use `layoutComposition(project, resolved)` to edit grids and `pageLayoutFromComposition(view, project, resolved)` to apply changes. Updating a shared report updates every use of its ID. Edit workspace links at their source.
 
-`openPageLayout` also reads TSP1, preserving its one physical insertion anchor. New insertions use section order. The binary resources remain individually addressable. For large projects use `layoutSequence` and `paginateLayout` with actual report counts, then materialize the selected sheet. Full composition expands all assets.
+`openPageLayout` also reads TSP1, TSP3 and TSP5, preserving the composition’s single physical insertion anchor. New insertions use section order. The binary resources remain individually addressable. For large projects use `layoutSequence` and `paginateLayout` with actual report counts, then materialize the selected sheet. Full composition expands all assets.
 
 For runtimes that limit a single Blob to 32-bit sizes, stream each Blob in `pageLayoutParts(project)` in order to a file. Use a range-backed reader with the true file size when opening the archive.
+
+See [Margins](../template/structure.md#margins-local-to-pagesettings) for the four page edges.

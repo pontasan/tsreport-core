@@ -2,7 +2,7 @@
 type: reference
 title: "Document, page and drawable nodes"
 description: "RenderDocument, RenderPage, RenderNode and RenderGroup traversal."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Document, page and drawable nodes
@@ -66,6 +66,8 @@ type RenderNode = RenderGroup | RenderText | RenderLine | RenderRect | RenderEll
 // Group (composite) The only node type that has children. Represents bands, frames, clipping regions, etc.
 interface RenderGroup extends RenderTransparencyState {
   type: 'group';
+  /** The final line layout omitted text that did not fit the available height. */
+  textTruncated?: boolean;
   x: number; // X coordinate relative to parent (pt)
   y: number; // Y coordinate relative to parent (pt)
   width: number; // Width (pt)

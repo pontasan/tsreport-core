@@ -795,6 +795,7 @@ console.log(pageCount, page.width, page.height, page.elements.length)
 ```
 
 يمكن وضع `elements` و`styles` المستوردة مباشرة في أشرطة القالب. أما كلمات مرور ملفات PDF المشفرة، واستيراد التعليقات التوضيحية، وتحويل النص المستورد إلى مسارات، وغير ذلك، فيُتحكم فيها عبر `PdfImportOptions`.
+
 ## إتقان التعبيرات
 
 كل ما هو «ديناميكي» في التقرير يُكتب كتعبير: المحتوى الذي يطبعه `textField`، وشرط الطباعة في `printWhenExpression`، وبيانات الباركود، ومسارات الصور، والبيانات الممرَّرة إلى تقرير فرعي — كل خاصية نوعها `Expression` تقبل لغة التعبيرات نفسها.
@@ -1864,6 +1865,35 @@ fonts.math = math
 ```
 
 تقبل الأشرطة أيضًا `printWhenExpression` بالاسم نفسه، فيكبت إخراج الشريط بأكمله (مثلًا: إخراج شريط ملاحظات فقط عند تعيين `param.showNotes`). وعندما يكون القالب معرّفًا في TypeScript، تمنح دالة الاستدعاء `onBeforeRender` الخاصة بالعنصر تحكمًا أدق — أعد `null` لتخطي طباعة العنصر، أو أعد `ElementDef` للطباعة بسمات مستبدَلة في الحال مثل النص والأبعاد والألوان.
+
+## تنسيق قائمة الطعام تلقائيًا وفق شروط
+
+تتألف كل صفحة من صف واحد بعمودين. تظهر فقط الأطباق المتوفرة التي لا يقل سعرها عن 20. يشغل الريزوتو العمودين، فتنتقل الرافيولي إلى الصفحة التالية.
+
+```ts
+import { bindLayoutRows, emptyLayout, paginateComposition } from 'tsreport-core'
+
+const rows = [
+  { name: 'Risotto', price: 24, stock: 3, featured: 1 },
+  { name: 'Soup', price: 12, stock: 4, featured: 0 },
+  { name: 'Pasta', price: 28, stock: 0, featured: 0 },
+  { name: 'Ravioli', price: 25, stock: 2, featured: 0 },
+]
+const menu = await bindLayoutRows(emptyLayout(480, 240, 2, 1), 0, rows, { design: 'blank', values: {} })
+menu.data.sections[0]!.rules = {
+  flow: {
+    parameters: { minPrice: 20 },
+    filter: { expression: 'field.stock > 0 && field.price >= param.minPrice' },
+    details: [{ when: { expression: 'field.featured === 1' }, placement: { columnSpan: 'all' } }],
+  },
+}
+const pages = paginateComposition(menu.data)
+console.log(pages.map(page => page.items.map(item => item.record.values.name)))
+// [['Risotto'], ['Ravioli']]
+```
+
+[قالب التفاصيل المشترك والطباعة](./docs/layout/publication.md) · [قواعد التنسيق](./docs/layout/publication.md#conditional-layouts)
+
 ## مرجع خصائص العناصر
 
 تغطي «قائمة الخصائص» المرفقة بعينة كل عنصر الخصائص الخاصة بذلك العنصر فقط. إضافة إلى ذلك، يقبل كل عنصر خصائص مشتركة للموضع والحجم وشروط الطباعة والألوان وغير ذلك. يلخص هذا القسم الخصائص المشتركة بين جميع العناصر وخصائص الأنماط المعرّفة في `styles` القالب.

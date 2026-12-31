@@ -2,7 +2,7 @@
 type: recipe
 title: "Paginate tables and parallel subreports"
 description: "Use linked details, automatic column widths, merged cells and nested page state."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Paginate tables and parallel subreports
@@ -28,3 +28,7 @@ Insert this `TableElementDef` in `bands.summary.elements[]` with band height 0 a
 * `TableElementDef.autoWidth` measures plain text and direct detail fields matching `^field\.(\w+)$`. No nested elements or computed expressions in auto-sized cells. Column `width` supplies positive allocation weights. Optional `minWidth` and `maxWidth` are pt constraints. The available total must be feasible. For fixed columns omit `autoWidth`.
 * The engine repeats headers, groups row spans and keeps the final record with its footer where possible. Oversized cells split only at a common cut that preserves text runs and atomic items. An oversized header or no legal cut throws. Check extracted text for duplicates as well as page images.
 * Low-level additions are optional `TableColumnDef.minWidth`, `TableColumnDef.maxWidth` and `TableLayoutContext.reuseMeasurements`. The standalone `layoutTable` still returns a single group. Automatic sizing and pagination belong to the template engine.
+
+## API reference
+
+[Tables](../reference/reports/tables.md) · [Subreports](../reference/reports/create.md)

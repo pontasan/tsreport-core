@@ -1,3 +1,4 @@
+import { sourceValue } from './composition.js'
 import { decodeJpegToRgba } from '../image/jpeg-decoder.js'
 import { decodePng } from '../image/png-parser.js'
 import { equalImageBytes } from './composition-fields.js'
@@ -7,7 +8,7 @@ import type { CompositionPage } from './composition.js'
 /** Element IDs are local to one finalized cell, in visible source paint order. */
 export type CompositionMark = [id: number, x: number, y: number, width: number, height: number, text: string | null]
 export type CompositionCell = { cell: number; marks: CompositionMark[] }
-export type CompositionBinding = { cell: number; role: string; ids: number[] }
+export type CompositionBinding = { cell: number; role: string; ids: (number | number[])[] }
 
 export function compositionCells(sheet: PageExtraction, page: CompositionPage): CompositionCell[] {
   const cells: CompositionCell[] = []
@@ -21,7 +22,7 @@ export function compositionCells(sheet: PageExtraction, page: CompositionPage): 
       marks.push([id, Math.round((f.x + f.width / 2) * 1000 / item.width),
         Math.round((f.y + f.height / 2) * 1000 / item.height),
         Math.round(f.width * 1000 / item.width), Math.round(f.height * 1000 / item.height),
-        f.element.type === 'image' ? null : record.values[f.name] as string])
+        f.element.type === 'image' ? null : sourceValue(sheet.designs[record.design]!, record, f.path, f.name)])
     }
     if (marks.length) cells.push({ cell, marks })
   }
@@ -108,7 +109,11 @@ export function compositionBindingIssue(cells: readonly CompositionCell[], bindi
     const key = cell + ':' + role
     if (roles.has(key) || !ids.length) conflicts.add(key)
     roles.add(key)
-    for (const id of ids) {
+    for (const item of ids) {
+      if (Array.isArray(item) && item.some(id => marks[id]?.[5] === '')) issues.add('Empty text fragment for ' + key)
+      if (Array.isArray(item) && (item.length < 2 || role === 'photo')) issues.add('Invalid text group for ' + key)
+    }
+    for (const id of ids.flat()) {
       if (!Number.isSafeInteger(id) || !marks[id]) {
         issues.add('Unknown element ' + cell + ':' + id)
         continue
@@ -137,6 +142,7 @@ export function bindCompositionCells(sheet: PageExtraction, page: CompositionPag
   if (issue) throw new Error(issue)
   const changes = new Map<number, Map<string, string>>()
   const sources = new Map<number, ReturnType<typeof sourceFields>>()
+  const groups = new Map<number, Record<string, { paths: string[]; pieces: string[] }>>()
   for (const { cell, role, ids } of bindings) {
     const record = sheet.records[cell]!
     let fields = sources.get(cell)
@@ -148,7 +154,12 @@ export function bindCompositionCells(sheet: PageExtraction, page: CompositionPag
     for (const [i, id] of ids.entries()) {
       const name = i ? role + '_' + (i + 1) : role
       if (Object.prototype.hasOwnProperty.call(record.values, name)) throw new Error('Existing composition field ' + name)
-      changes.get(cell)!.set(fields[id]!.name, name)
+      if (Array.isArray(id)) {
+        const parts = id.map(index => fields![index]!)
+        if (!groups.has(cell)) groups.set(cell, Object.create(null))
+        groups.get(cell)![name] = { paths: parts.map(p => p.path), pieces: parts.map(p => record.values[p.name] as string) }
+        for (const part of parts) changes.get(cell)!.set(part.name, name)
+      } else changes.get(cell)!.set(fields[id]!.name, name)
     }
   }
   for (const record of sheet.records) {
@@ -156,7 +167,12 @@ export function bindCompositionCells(sheet: PageExtraction, page: CompositionPag
   }
   for (const [cell, names] of changes) {
     const record = sheet.records[cell]!
-    const fields = sheet.designs[record.design]!.fields
+    const design = sheet.designs[record.design]!
+    const fields = design.fields
+    if (groups.has(cell)) {
+      design.textGroups = groups.get(cell)!
+      record.groupedText = true
+    }
     const values: Record<string, unknown> = {}
     let images = 0
     let texts = 0
@@ -168,7 +184,7 @@ export function bindCompositionCells(sheet: PageExtraction, page: CompositionPag
         const n = image ? ++images : ++texts
         name = (image ? 'image' : 'text') + (n === 1 ? '' : '_' + n)
       }
-      values[name] = record.values[old]
+      values[name] = design.textGroups?.[name]?.pieces.join('') ?? record.values[old]
       fields[path] = name
     }
     record.values = values

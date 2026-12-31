@@ -2,7 +2,7 @@
 type: reference
 title: "Structure tags and accessibility attributes"
 description: "StructureTag, roles, namespaces and accessibility attributes."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Structure tags and accessibility attributes

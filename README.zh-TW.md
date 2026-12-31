@@ -1864,6 +1864,34 @@ fonts.math = math
 
 帶區也可以指定同名的 `printWhenExpression`，抑制整個帶區的輸出（例: 只在 `param.showNotes` 時輸出備註帶區）。以 TypeScript 定義範本時，可用元素的 `onBeforeRender` 回呼做更細緻的控制——回傳 `null` 即跳過該元素的列印，回傳 `ElementDef` 則以當場覆寫後的字串、尺寸、顏色等屬性列印。
 
+## 依條件自動編排菜單
+
+每頁一列兩欄，只列出有庫存且價格至少為 20 的餐點。推薦的義式燉飯占滿兩欄，因此義大利餃會排到下一頁。
+
+```ts
+import { bindLayoutRows, emptyLayout, paginateComposition } from 'tsreport-core'
+
+const rows = [
+  { name: 'Risotto', price: 24, stock: 3, featured: 1 },
+  { name: 'Soup', price: 12, stock: 4, featured: 0 },
+  { name: 'Pasta', price: 28, stock: 0, featured: 0 },
+  { name: 'Ravioli', price: 25, stock: 2, featured: 0 },
+]
+const menu = await bindLayoutRows(emptyLayout(480, 240, 2, 1), 0, rows, { design: 'blank', values: {} })
+menu.data.sections[0]!.rules = {
+  flow: {
+    parameters: { minPrice: 20 },
+    filter: { expression: 'field.stock > 0 && field.price >= param.minPrice' },
+    details: [{ when: { expression: 'field.featured === 1' }, placement: { columnSpan: 'all' } }],
+  },
+}
+const pages = paginateComposition(menu.data)
+console.log(pages.map(page => page.items.map(item => item.record.values.name)))
+// [['Risotto'], ['Ravioli']]
+```
+
+[共用明細報表與列印](./docs/layout/publication.md) · [排版規則](./docs/layout/publication.md#conditional-layouts)
+
 ## 元素屬性參考
 
 各元素範例所附的「屬性清單」是該元素獨有的屬性。此外，任何元素都可以指定位置、尺寸、列印條件、顏色等共通屬性。這裡彙整全元素共通的屬性，以及在範本 `styles` 中定義的樣式的屬性。

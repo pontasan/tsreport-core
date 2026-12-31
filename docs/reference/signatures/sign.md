@@ -2,7 +2,7 @@
 type: reference
 title: "PDF signatures and policy"
 description: "signPdf, verifyPdfSignatures and preparePdfDocumentTimestamp."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # PDF signatures and policy
@@ -10,6 +10,8 @@ package_version: "1.1.0"
 Sign complete PDF bytes with matching key and certificate material. Inspect each expected field and revision. Check digest, signature and policy flags independently.
 
 [`tsreport-core`](../lookup.md) · [Verify document protection, timestamps and signatures](../../advanced/signatures.md)
+
+Use unencrypted, non-linearized input for `signPdf`, `preparePdfDocumentTimestamp` and `appendPdfLongTermValidation`. Finish all full-file rewrites first. Set a unique `fieldName` for each new signature. The default for `signPdf` is `Signature1`.
 
 ## Runtime exports
 
@@ -62,7 +64,7 @@ interface PdfSignatureVerification {
   byteRange: number[]; // /ByteRange pairs as stored (offset, length, ...)
   signedRevisionLength: number; // End offset of the PDF revision protected by this signature.
   vriKey: string; // Uppercase SHA-1 key used by the document security store /VRI dictionary.
-  coversWholeDocument: boolean; // True when the byte ranges cover the entire file except the /Contents hex string gap — i.e. the signature covers the whole revision.
+  coversWholeDocument: boolean; // Checks coverage against the current file length. Appending another revision makes this false for earlier signatures.
   digestAlgorithm: string; // Digest algorithm used over the byte ranges (e.g. "SHA-256")
   signatureAlgorithm: 'RSA-PKCS1-v1_5' | 'RSA-PSS' | 'DSA' | 'ECDSA' | 'EdDSA'; // Cryptographic signature primitive declared by CMS.
   signerIdentifier: 'issuer-and-serial' | 'subject-key-identifier'; // CMS SignerIdentifier representation.

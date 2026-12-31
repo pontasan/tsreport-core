@@ -2,7 +2,7 @@
 type: reference
 title: "Color glyph paint trees"
 description: "PaintNode variants, ColorLine, ClipBox and palette entries."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Color glyph paint trees
@@ -12,6 +12,8 @@ Start with font.getPaintTree(glyphId). Check for null, dispatch on type and reso
 [`tsreport-core`](../lookup.md) · [Inspect and convert font resources](../../advanced/font-files.md)
 
 ## Type-only exports
+
+`CompositeMode` and `ExtendMode` are type-only exports. Use the declared numeric literals in comparisons. There is no enum object to import.
 
 ### PaintNode
 

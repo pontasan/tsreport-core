@@ -2,7 +2,7 @@
 type: reference
 title: "Patterns, areas and bound records"
 description: "Public contracts for patterns, areas and bound records."
-package_version: "1.3.0"
+package_version: "1.4.0"
 ---
 
 # Patterns, areas and bound records
@@ -21,8 +21,10 @@ function applyCompositionEdit(original: ReportDocument, edited: ReportDocument, 
 
 ### areaDataSource
 
+Pass `patternId` to resolve an alternate page pattern. Without it the section’s base pattern is used. A continuation resolves to the area that owns its records.
+
 ```text
-function areaDataSource(data: CompositionData, sectionIndex: number, areaId: string): CompositionArea;
+function areaDataSource(data: CompositionData, sectionIndex: number, areaId: string, patternId?: string): CompositionArea;
 ```
 
 ### assembleComposition
@@ -33,8 +35,14 @@ function assembleComposition(input: SheetObservation[]): CompositionData;
 
 ### bindLayoutRows
 
+For new JSON data use `{ design: 'blank', values: {} }` as the prototype. Other design IDs refer to existing extracted artwork. For imported designs use the source record as prototype.
+
+Use the returned project. Supply a nonempty array of objects or `{ rows: [...] }`. A continuation updates the owning source. Release fixed positions before replacement. Existing heading records require the complete section JSON.
+
+When replacing main rows in a measured section (`cells`, `measured` or `fitted`), pass `remeasure` as argument six. Use `undefined` for argument five if there is no area ID. The callback receives the updated project and must return the project with fresh measurements before validation. See [measurement inputs](../../layout/publication.md#switching-reports-and-measuring-content).
+
 ```text
-function bindLayoutRows<Audit = unknown>(project: CompositionProject<Audit>, sectionIndex: number, input: unknown, prototype: PageRecord, areaId?: string): Promise<CompositionProject<Audit>>;
+function bindLayoutRows<Audit = unknown>(project: CompositionProject<Audit>, sectionIndex: number, input: unknown, prototype: PageRecord, areaId?: string, remeasure?: (updated: CompositionProject<Audit>) => Promise<CompositionProject<Audit>>): Promise<CompositionProject<Audit>>;
 ```
 
 ### commonReportFields
@@ -75,8 +83,10 @@ function compositionAreas(project: CompositionProject, id: string): CompositionA
 ### compositionDefinition
 
 ```text
-function compositionDefinition(project: CompositionProject, sectionIndex: number): CompositionPage;
+function compositionDefinition(project: CompositionProject, sectionIndex: number, printed?: readonly CompositionPage[]): CompositionPage;
 ```
+
+For measured reports, pass the pattern sheets from `paginateLayout` to reuse their placement decisions, including the physical folio in mixed documents. The sample uses the first sheet containing this section and base pattern. Empty areas retain editable slots with `record.vacant`.
 
 ### compositionFieldElements
 
@@ -89,11 +99,15 @@ function compositionFieldElements(project: CompositionProject, design: string, r
 
 ### compositionPart
 
+Use the book returned by `materializeComposition`. It compiles the editable reports in `CompositionProject.ruleReports` into `PageComposition.ruleReports` for records that select a report by ID. Preserve the parent project with `savePageLayout` when saving a publication with a report registry.
+
 ```text
-function compositionPart(page: CompositionPage, book: Pick<PageComposition, 'designs' | 'images'> & Partial<Pick<PageComposition, 'patterns'>>, font: string, options?: CreateReportOptions, reportOptions?: (id: string) => CreateReportOptions): ReportBookPart;
+function compositionPart(page: CompositionPage, book: Pick<PageComposition, 'designs' | 'images' | 'ruleReports'> & Partial<Pick<PageComposition, 'patterns'>>, font: string, options?: CreateReportOptions, reportOptions?: (id: string) => CreateReportOptions): ReportBookPart;
 ```
 
 ### emptyLayout
+
+Creates one empty section at index 0 pointing to `data.patterns.pattern1`. The master has no explicit `order`. The grid fills rows by default. Set `master.order = 'column'` to fill down each column. Read the ID from `data.sections[0]!.pattern` when working with an existing layout.
 
 ```text
 function emptyLayout<Audit = unknown>(width: number, height: number, columns: number, rows: number): CompositionProject<Audit>;
@@ -143,7 +157,7 @@ function packAssets(assets: SheetAssets): Promise<Blob>;
 ### paginateComposition
 
 ```text
-function paginateComposition(book: Pick<PageComposition, 'patterns' | 'sections'>, first?: number): CompositionPage[];
+function paginateComposition(book: Pick<PageComposition, 'patterns' | 'sections'>, first?: number, fonts?: FontMap): CompositionPage[];
 ```
 
 ### paginateSection
@@ -254,12 +268,15 @@ type CompositionData = Pick<PageComposition, 'sections' | 'patterns'>;
 
 ```text
 interface CompositionPage {
+  decision?: number;
   pattern?: string;
   master: GridMaster;
   number: number;
   furniture?: PageRecord;
   sectionIndex?: number;
   items: {
+    sectionOrigin?: { x: number; y: number };
+    columnSpan?: number; // Resolved span in the owning grid, including full-width placements.
     pattern?: string;
     sectionIndex?: number;
     area?: string;
@@ -283,6 +300,7 @@ type CompositionProject<Audit = unknown> = {
   data: CompositionData;
   audit: Audit[];
   assets: Blob[];
+  ruleReports?: Record<string, AreaTemplates>;
   templates?: Record<string, PatternTemplates>;
   insertion?: {
     before: number;
@@ -295,6 +313,7 @@ type CompositionProject<Audit = unknown> = {
 
 ```text
 interface PageComposition {
+  ruleReports?: Record<string, NonNullable<PagePattern['content']>>;
   patterns: Record<string, PagePattern>;
   sections: PageSection[];
   designs: Record<string, PageDesign>;
@@ -310,6 +329,11 @@ interface PageDesign {
   /** Keys are paths into the element tree, including enclosing frames. */
   fields: Record<string, string>;
   styles: StyleDef[];
+  /** Ordered source runs for a single editable text value. */
+  textGroups?: Record<string, {
+    paths: string[];
+    pieces: string[];
+  }>;
   /** Semantic names were attached directly to the source elements. */
   directFields?: boolean;
   /** Depth-first paint positions in the source page, including shared frames. */
@@ -347,6 +371,22 @@ type PagePattern = {
 
 ```text
 interface PageRecord {
+  /** The source design binds multiple text runs to one field. */
+  groupedText?: true;
+  report?: string;
+  generated?: boolean;
+  decisions?: number[];
+  locks?: {
+    section: string;
+    page: number;
+    row: number;
+    column: number;
+    area?: string;
+    pattern: string;
+  }[];
+  fitCells?: FitCells;
+  fit?: CellMetrics;
+  measuredByWidth?: Record<string, number>;
   sourceValues?: Record<string, unknown>;
   variant?: string;
   revision?: RevisionSource;
@@ -371,6 +411,10 @@ interface PageSection {
   };
   rules?: CatalogRules;
   measured?: number[];
+  cells?: FitCells[];
+  fitSources?: Record<string, FitSource>;
+  fitBindings?: Record<string, string>;
+  fitted?: Record<string, number>[];
   sectionId?: string;
   start?: 'page' | 'after';
   gap?: number;
@@ -413,6 +457,20 @@ type SheetObservation = Omit<PageExtraction, 'designs' | 'images'>;
 ## Referenced contracts
 
 Use `reportModel.TemplateElement` for editable elements. Derive the archive input from `Parameters<typeof readComposition>[0]`.
+
+Measurement types are local to the implementation. For public code use `NonNullable<PageRecord['fit']>`, `NonNullable<PageRecord['fitCells']>` and `NonNullable<PageSection['fitSources']>[string]` respectively. Recompute measurements after changing data or resources.
+
+```text
+interface CellMetrics {
+  height: number;
+  letter: number;
+  line: number;
+  size: number;
+  leading: Record<string, number>;
+}
+type FitCells = Record<string, Record<string, CellMetrics | string>>;
+type FitSource = { template: ReportTemplate; options?: CreateReportOptions };
+```
 
 ```text
 type Offset = {

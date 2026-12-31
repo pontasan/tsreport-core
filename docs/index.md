@@ -1,15 +1,16 @@
 ---
 okf_version: "0.3"
 title: "tsreport-core AI manual"
-description: "Choose a 1.3.0 API by input, generate typed code and check the result."
+description: "Choose a 1.4.0 API by input, generate typed code and check the result."
 ---
 
-# tsreport-core 1.3.0
+# tsreport-core 1.4.0
 
-* [Version scope](development/api.md) - Check the installed version before choosing a feature.
+* [Version scope](development/api.md) - Check the installed version before choosing a feature. `package_version` identifies the documented release. See the version guide for when a feature became available.
 * [Select an API](start/choose.md) - Match the input and output. Check the [entry point](reference/lookup.md) before importing.
 * [Generate a report](start/index.md) - [Invoice](start/program.md) or [Node .report file](start/file.md) to PDF.
-* [Edit a page layout](layout/publication.md) - Repeating designs, JSON rows, linked reports, pagination, revisions and saved .layout files.
+* [Edit a .layout file](layout/publication.md) - `openPageLayout`, `bindLayoutRows`, shared `ReportDocument`, `composePageLayout`, `savePageLayout`.
+* [Conditional pagination](layout/publication.md#conditional-layouts) - `LayoutFlow`, `rules.flow.filter`, `field`, `param`, `columnSpan`, `paginateComposition`, `No pages`.
 * [Display PDF bytes](output/preview.md) - Browser worker, PdfCanvasViewer, Canvas, PNG and SVG.
 * [Import PDF bytes](output/import.md) - Editable elements, retained paints or a rebuilt page drawing.
 * [Read, render or convert CAD](reference/assets/dxf.md) - DXF <-> PDF/SVG/Canvas, Slide archives and [3D STEP](reference/assets/step.md).

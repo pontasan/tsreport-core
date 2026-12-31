@@ -2,7 +2,7 @@
 type: reference
 title: "Imported logical structure"
 description: "ImportedStructureModel, semantic children and marked-content artifacts."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Imported logical structure

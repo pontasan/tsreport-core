@@ -2,7 +2,7 @@
 type: reference
 title: "Page analysis and source bindings"
 description: "Public contracts for page analysis and source bindings."
-package_version: "1.3.0"
+package_version: "1.4.0"
 ---
 
 # Page analysis and source bindings
@@ -10,6 +10,8 @@ package_version: "1.3.0"
 [`tsreport-core`](../lookup.md) · [Workflow](../../layout/publication.md)
 
 Import an approved PDF with `compositionText: true`. Give each page a unique `imageIdPrefix`. Validate the analysis with `compositionIssue` before extraction. Measure cells after placement. Each mark uses a local ID, center x/y, width, height (thousandths of the cell) and text or null for images. Use `compositionBindingIssue` before applying a complete response. Image statistics contain cell, local ID, page occurrence count of identical pixels, pixel width and height, transparency flag and opacity-weighted luminance deviation (null for fully transparent images). Statistics do not assign semantic roles.
+
+A flat list such as `ids: [4, 5]` creates two independent values. Use `ids: [[4, 5], 8]` to join text runs 4 and 5 into one value and give run 8 its own value. IDs are local to one cell. Keep the source order inside a group. Use at least two distinct text IDs, never images or deeper arrays. The original artwork is preserved until a value changes. Edits respect grapheme boundaries and retain each run's origin. Longer edits distribute additional graphemes across runs in proportion to the original counts. Shorter edits leave unused runs unpainted. Keep color, units and related items separate.
 
 ## Runtime exports
 
@@ -111,7 +113,7 @@ function reconcilePageAnalyses(input: readonly PageEvidence[]): PageAnalysis[];
 type CompositionBinding = {
   cell: number;
   role: string;
-  ids: number[];
+  ids: (number | number[])[];
 };
 ```
 

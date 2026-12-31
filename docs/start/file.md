@@ -2,12 +2,12 @@
 type: tutorial
 title: "Load a .report file and JSON rows"
 description: "Use createReportFromFile in Node.js and control which local files the engine can read."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Load a .report file and JSON rows
 
-Node only. Use the [TypeScript setup](program.md) and `body.ttf`. Save the two JSON files under the working directory. The first is a complete `ReportTemplate`, the second a `DataSource`. JSON cannot store callbacks.
+Node only. Use the [TypeScript setup](program.md) and `body.ttf`. Save the two JSON files under the working directory. The first is a complete `ReportTemplate`, the second a `DataSource`. For either native or editable .report JSON use `readReportTemplate(json)` to obtain a printing template. `openReportDocument` is only for editable files with a bands array. JSON cannot store callbacks.
 
 `reports/label.report`
 

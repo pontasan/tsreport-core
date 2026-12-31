@@ -2,7 +2,7 @@
 type: reference
 title: "Editable reports and template JSON"
 description: "Public contracts for editable reports and template json."
-package_version: "1.3.0"
+package_version: "1.4.0"
 ---
 
 # Editable reports and template JSON
@@ -106,15 +106,15 @@ function stringifyTemplateJson(value: unknown, space?: number): string;
 ```text
 type ReportDocument = {
   reportVersion?: 1;
-  underlay?: ReportUnderlay;
+  underlay?: reportModel.ReportUnderlay;
   name: string;
   layoutMode?: 'flow';
   reflow?: {
     maxPasses?: number;
   };
-  pageSettings: PageSettings;
-  bands: Band[];
-  groups: ReportGroup[];
+  pageSettings: reportModel.PageSettings;
+  bands: reportModel.Band[];
+  groups: reportModel.ReportGroup[];
   titleNewPage: boolean;
   summaryNewPage: boolean;
   summaryWithPageHeaderAndFooter: boolean;
@@ -498,23 +498,7 @@ interface DesignUnderlay<Image> {
 function validUnderlayGeometry(u: DesignUnderlay<unknown>): boolean;
 type ReportUnderlay = DesignUnderlay<Uint8Array<ArrayBuffer>>;
 /** Editable source. Only output bands enter the layout engine. */
-type ReportDocument = {
-  reportVersion?: 1;
-  underlay?: ReportUnderlay;
-  name: string;
-  layoutMode?: 'flow';
-  reflow?: {
-    maxPasses?: number;
-  };
-  pageSettings: PageSettings;
-  bands: Band[];
-  groups: ReportGroup[];
-  titleNewPage: boolean;
-  summaryNewPage: boolean;
-  summaryWithPageHeaderAndFooter: boolean;
-  /** Opaque authoring metadata. Never used to locate print data. */
-  testDataPath: string;
-};
+type ReportDocument = import('tsreport-core').ReportDocument;
 /** Subreports and layout references never inherit the source paper. */
 function withoutReportUnderlay(document: ReportDocument): ReportDocument;
 type TableSectionKey = 'header' | 'detail' | 'footer';

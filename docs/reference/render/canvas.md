@@ -2,7 +2,7 @@
 type: reference
 title: "Canvas surfaces, cache and viewport"
 description: "CanvasBackend.renderPage, PdfCanvasViewer, renderPageToPng and CanvasRenderCache."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Canvas surfaces, cache and viewport
@@ -158,3 +158,5 @@ interface CanvasLike {
 * [RenderDeviceParams, RenderTransferFunction](device.md)
 * [RenderFormField](shapes.md)
 * [BlendMode, OverprintMode, RenderNode, RenderPage, RenderPageTransparencyGroup, RenderingIntent](tree.md)
+
+For [browser preview](../../output/preview.md) use an HTML canvas and its 2D context. Rendering sets the backing dimensions, CSS size and transform. Image loading can use `Image` and blob URLs. Worker `OffscreenCanvas` is not a general substitute for these DOM APIs.

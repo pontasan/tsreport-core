@@ -2,7 +2,7 @@
 type: reference
 title: "Measurement viewports, units and point data"
 description: "PdfMeasurementViewport, page coordinates, measurement formatting and point data."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Measurement viewports, units and point data

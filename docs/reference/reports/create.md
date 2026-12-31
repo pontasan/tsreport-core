@@ -2,7 +2,7 @@
 type: reference
 title: "Build and edit reports"
 description: "createReport, createReportFromFile, FontMap, ReportResources and element lookup."
-package_version: "1.3.0"
+package_version: "1.4.0"
 ---
 
 # Build and edit reports
@@ -14,6 +14,8 @@ Use createReport for parsed objects or createReportFromFile for Node paths. Comb
 ## Editable documents
 
 Use the shared `ReportDocument` type for editable files and composition patterns. Its ordered `bands` array retains disabled bands, drafts, group names and element IDs. The authoring client owns selection, undo history and the interpretation of `testDataPath`. Core never reads test data from this field.
+
+Import `openReportDocument`, `createReport` and `saveReportDocument` from `tsreport-core`. Supply the .report string `json`, the array of data objects `rows` and `options: CreateReportOptions`.
 
 ```ts
 const source = openReportDocument(json)
@@ -43,6 +45,8 @@ function createReportFromFile<T extends DataSource>(templateFilePath: string, da
 ```
 
 ### findElementById
+
+Both this helper and `ResolvedSubreportTemplate.template` require a `ReportTemplate`. Compile an editable document first with `compileReportDocument`.
 
 ```text
 function findElementById(template: ReportTemplate, id: string): ElementDef | undefined;

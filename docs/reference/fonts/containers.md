@@ -2,7 +2,7 @@
 type: reference
 title: "Font collections, subsets, WOFF and signatures"
 description: "SFNT collections, WOFF, WOFF2, glyph remapping and resource signatures."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Font collections, subsets, WOFF and signatures
@@ -10,6 +10,8 @@ package_version: "1.1.0"
 Start with Font.load for bytes. Low-level subset functions accept parsed structures. Retain the old-to-new glyph map. Sign the final resource after rebuilding collections.
 
 [`tsreport-core`](../lookup.md) · [Inspect and convert font resources](../../advanced/font-files.md)
+
+Functions taking `SfntData` require parsed tables. The package exposes no public byte parser returning that internal structure. For a Node Buffer use `const font = Font.load(Uint8Array.from(bytes).buffer)` and call [Font methods](face.md) such as `font.toWoff2()`, `font.subsetWithMapping(text)` and `font.verifySignatures()`.
 
 ## Runtime exports
 

@@ -5,7 +5,7 @@ import type { TextContentStyle, FontMap } from './engine.js'
 import type { FlowLine } from './flow-paragraph.js'
 import { graphemeClusters } from './grapheme-break.js'
 import { canBreakAt } from './line-break.js'
-import { parseMarkup, type StyledRun } from './markup-parser.js'
+import { currentStyle, decodeEntities, parseMarkup, type StyledRun } from './markup-parser.js'
 import { computeLineHeight, layoutText } from './text-layout.js'
 
 type Element = StaticTextDef | TextFieldDef
@@ -28,16 +28,22 @@ interface Run extends StyledRun {
 function runs(text: string, rich: boolean): Run[] {
   if (!rich) return [{ text }]
   const result: Run[] = []
+  const stack: Partial<StyledRun>[] = [{}]
+  text = text.replace(/<ruby>[\s\S]*?<\/ruby>/giu, ruby => ruby.replace(/<rp>[^<]*<\/rp>/giu, ''))
   let at = 0
-  const tags = /<ruby>(?:<rb>)?([^<]+)(?:<\/rb>)?<rt>([^<]+)<\/rt><\/ruby>|<(tcy|warichu)>([^<]+)<\/\3>/giu
+  const tags = /<ruby>((?:(?:<rb>)?[^<]+(?:<\/rb>)?<rt>[^<]+<\/rt>)+)<\/ruby>|<(tcy|warichu)>([^<]+)<\/\2>/giu
   for (const m of text.matchAll(tags)) {
-    result.push(...parseMarkup(text.slice(at, m.index)))
-    if (m[1]) result.push({ text: m[1], ruby: m[2] })
-    else
-      result.push({ text: m[4]!, combine: m[3]!.toLowerCase() === 'tcy', note: m[3]!.toLowerCase() === 'warichu' })
+    result.push(...parseMarkup(text.slice(at, m.index), stack))
+    if (m[1]) {
+      // Each explicit base/reading pair remains indivisible at a line break.
+      const pairs = /(?:<rb>)?([^<]+)(?:<\/rb>)?<rt>([^<]+)<\/rt>/giu
+      for (const pair of m[1].matchAll(pairs)) result.push({ ...currentStyle(stack), text: decodeEntities(pair[1]!), ruby: decodeEntities(pair[2]!) })
+    } else {
+      result.push({ ...currentStyle(stack), text: decodeEntities(m[3]!), combine: m[2]!.toLowerCase() === 'tcy', note: m[2]!.toLowerCase() === 'warichu' })
+    }
     at = m.index! + m[0].length
   }
-  result.push(...parseMarkup(text.slice(at)))
+  result.push(...parseMarkup(text.slice(at), stack))
   return result
 }
 
@@ -50,6 +56,30 @@ function lengthOf(node: RenderText): number {
 function shift(node: RenderText, along: number, across: number, vertical: boolean): void {
   node.x += vertical ? across : along
   node.y += vertical ? along : across
+}
+
+type Figure = NonNullable<Paragraph['float']>
+
+// Intersect every edge with the line strip. A concave contour can cross
+// either boundary several times, so both clipped endpoints matter.
+function exclusion(figure: Figure, top: number, bottom: number): number {
+  const points = figure.contour
+  const gap = figure.gap ?? 0
+  if (!points) return figure.element.width + gap
+  let edge = -Infinity
+  let a = points[points.length - 1]!
+  for (const b of points) {
+    const low = a.y <= b.y ? a : b
+    const high = a.y <= b.y ? b : a
+    if (low.y < bottom && high.y > top) {
+      const slope = high.y === low.y ? 0 : (high.x - low.x) / (high.y - low.y)
+      const x1 = low.y >= top ? low.x : low.x + slope * (top - low.y)
+      const x2 = high.y <= bottom ? high.x : high.x - slope * (high.y - bottom)
+      edge = Math.max(edge, figure.side === 'left' ? Math.max(x1, x2) : figure.element.width - Math.min(x1, x2))
+    }
+    a = b
+  }
+  return edge === -Infinity ? 0 : edge + gap
 }
 
 class Composer {
@@ -68,6 +98,14 @@ class Composer {
   ) {
     this.mode = style.writingMode
     this.vertical = this.mode === 'vertical-rl' || this.mode === 'vertical-lr'
+    const figure = paragraph.float
+    if (figure?.contour) {
+      const points = figure.contour
+      if (points.length < 3 || points.some(p => !(p.x >= 0 && p.x <= figure.element.width &&
+        p.y >= 0 && p.y <= figure.element.height && Number.isFinite(p.x) && Number.isFinite(p.y)))) {
+        throw new Error('Invalid float contour')
+      }
+    }
     const font = fonts.get(style.fontFamily)
     if (!font) throw new Error('Missing paragraph font: ' + style.fontFamily)
     const pad = elem.padding ?? style.padding
@@ -213,9 +251,10 @@ class Composer {
       do {
         const figure = paragraph.float
         const wrap = !vertical && figure && y < figure.element.height
-        const reserve = wrap ? figure.element.width + (figure.gap ?? 0) : 0
+        let reserve = wrap ? exclusion(figure, y, y + this.pitch) : 0
+        let above = 0, below = style.fontSize, candidate = reserve
         const indent = start === 0 ? (elem.firstLineIndent ?? 0) : 0
-        const available = (vertical ? elem.height : this.extent) - indent - reserve
+        const lineWidth = (vertical ? elem.height : this.extent) - indent
         const fields = tabbed ? new TabLine(elem.tabStops, elem.tabStopWidth) : undefined
         let width = 0,
           end = start
@@ -228,8 +267,16 @@ class Composer {
             width = fields.width
           } else width += gap + a.advance
           const hang = paragraph.hangingPunctuation && /^[、。]$/u.test(a.source) ? a.advance : 0
-          if (width - hang > available + 1e-6) break
-          if (i === atoms.length - 1 || canBreakAt(chars, ends[i]!)) end = i + 1
+          if (wrap && figure.contour) {
+            above = Math.max(above, a.before)
+            below = Math.max(below, a.after)
+            if (above + below > this.pitch) candidate = exclusion(figure, y, y + above + below)
+          }
+          if (width - hang > lineWidth - candidate + 1e-6) break
+          if (i === atoms.length - 1 || canBreakAt(chars, ends[i]!)) {
+            end = i + 1
+            reserve = candidate
+          }
         }
         if (end === start && atoms.length)
           throw new Error('No legal break for the inline content in this paragraph')
@@ -262,7 +309,7 @@ class Composer {
           extent += a.advance + (i > start ? a.gap : 0)
         }
         const align = elem.hAlign ?? style.hAlign
-        const extra = Math.max(0, available - extent)
+        const extra = Math.max(0, lineWidth - reserve - extent)
         let pos = indent + (align === 'center' ? extra / 2 : align === 'right' ? extra : 0)
         if (!vertical) pos += elem.x + this.inset + (wrap && figure.side === 'left' ? reserve : 0)
         const pitch = Math.max(this.pitch, before + after)

@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  composeLayoutBook, compositionAreas, setCompositionAreas, pageLayoutParts, bindLayoutReport, bindLayoutRows, composePageLayout, emptyLayout, insertLayoutPattern, insertLayoutReport, layoutComposition,
+  freezeLayout, setLayoutPatternFrame, layoutPatternLimits, layoutPatternFrame, compositionDefinition, validateComposition, paginateComposition, composeLayoutBook, compositionAreas, setCompositionAreas, pageLayoutParts, bindLayoutReport, bindLayoutRows, composePageLayout, emptyLayout, insertLayoutPattern, insertLayoutReport, layoutComposition,
   measureLayoutReports, paginateLayout, preparePageLayout, renderLayoutPart, moveLayoutSection, openPageLayout, openReportDocument, pageLayoutFromComposition, removeLayoutReport,
   resolveLayoutReports, saveComposition, savePageLayout, validatePageLayout,
 } from '../../src/node.js'
@@ -368,5 +368,119 @@ describe('Placing existing layout patterns', () => {
     expect(() => insertLayoutPattern(p, 1, { ...use, mode: 'duplicate', copyReports: ['bad'] }, rows(1))).toThrow('pattern report')
     expect(() => insertLayoutPattern(p, 1, use, [])).toThrow('array of records')
     expect(JSON.stringify(p)).toBe(original)
+  })
+})
+
+describe('pattern editing before binding', () => {
+  const reuse = { mode: 'reuse', patternId: 'pattern1', start: 'after', gap: 0 } as const
+  it('keeps empty placements out of print and preserves the shared grid after saving', async () => {
+    const original = pageLayoutFromComposition(emptyLayout(300, 400, 2, 4))
+    const again = insertLayoutPattern(original, 1, reuse)
+    const copy = insertLayoutPattern(again, 2, { ...reuse, mode: 'duplicate', copyReports: [] })
+    const added = insertLayoutPattern(copy, 3, { mode: 'new', master: { width: 300, height: 400, rows: 3, columns: 1 }, start: 'page', gap: 0 })
+    const box = { x: 20, y: 30, width: 240, height: 320 }
+    const saved = await openPageLayout(savePageLayout(setLayoutPatternFrame(added, 1, box)))
+    expect(layoutPatternFrame(saved.layout, 0)).toEqual(box)
+    expect(layoutPatternFrame(saved.layout, 2)).toEqual({ x: 0, y: 0, width: 300, height: 400 })
+    const project = layoutComposition(saved, {})
+    expect(validateComposition(project)).toHaveLength(0)
+    expect(compositionDefinition(project, 3).items).toHaveLength(3)
+    expect(compositionDefinition(project, 1).items[0]).toMatchObject({ x: 20, y: 30, width: 120, height: 80 })
+    const bound = await bindLayoutRows(project, 1, rows(10), blank)
+    const pages = paginateComposition(bound.data)
+    expect(pages.map(p => p.items.length)).toEqual([8, 2])
+    expect(pages[1]!.items[0]).toMatchObject({ x: 20, y: 30, width: 120, height: 80 })
+    expect(() => setLayoutPatternFrame(added, 0, { ...box, width: 300 })).toThrow('grid geometry')
+    expect(() => setLayoutPatternFrame(added, 0, { ...box, width: 0 })).toThrow('positive dimensions')
+  })
+
+  it('intersects shared offsets and facing margins before a drag can leave the paper', () => {
+    const project = insertLayoutPattern(pageLayoutFromComposition(emptyLayout(300, 400, 2, 2)), 1, reuse)
+    const pattern = project.layout.patterns.pattern1!
+    pattern.master.margins = { left: 20, right: 30, top: 50, bottom: 50 }
+    pattern.left = { ...pattern.master, margins: { left: 10, right: 40, top: 50, bottom: 50 } }
+    const second = project.layout.sections[1]!
+    if (second.kind !== 'pattern') throw new Error('Expected pattern')
+    second.offset = { x: 15, y: -25 }
+    const limits = layoutPatternLimits(project.layout, 0)
+    expect(limits).toEqual({ x: 10, y: 25, right: 285, bottom: 400, minWidth: 2, minHeight: 2 })
+    const frame = { x: limits.x, y: limits.y, width: 275, height: 375 }
+    expect(layoutPatternFrame(setLayoutPatternFrame(project, 0, frame).layout, 1)).toMatchObject({ x: 25, y: 0 })
+  })
+
+  it('edits one linked area in placed coordinates without converting or moving its neighbour', () => {
+    const layout = emptyLayout(300, 400, 2, 2)
+    const a = { ...compositionAreas(layout, 'pattern1')[0]!, height: 150 }
+    const project = pageLayoutFromComposition(setCompositionAreas(layout, 'pattern1', [a,
+      { ...a, id: 'B', source: { type: 'continue', from: 'A' }, y: 200 }]))
+    const section = project.layout.sections[0]!
+    if (section.kind !== 'pattern') throw new Error('Expected pattern')
+    section.offset = { x: 20, y: 0, endX: -40 }
+    const box = { x: 28, y: 205, width: 200, height: 145 }
+    const next = setLayoutPatternFrame(project, 0, box, 'B')
+    expect(layoutPatternFrame(next.layout, 0, 'B')).toEqual(box)
+    expect(layoutPatternFrame(next.layout, 0, 'A')).toEqual(layoutPatternFrame(project.layout, 0, 'A'))
+    expect(() => setLayoutPatternFrame(next, 0, { ...box, y: 100 }, 'B')).toThrow('Overlapping')
+  })
+})
+
+describe('Workspace JSON references', () => {
+  const source = { workspace: 'shared', path: 'menus/items.json' }
+  const specials = { workspace: 'drafts', path: 'specials.json' }
+  it('round trips main and independent links while changing rows and leaves snapshots self-contained', async () => {
+    const original = emptyLayout(300, 400, 2, 2)
+    const a = { ...compositionAreas(original, 'pattern1')[0]!, height: 150 }
+    const split = setCompositionAreas(original, 'pattern1', [a,
+      { ...a, id: 'B', source: { type: 'independent' }, y: 200 }])
+    const main = await bindLayoutRows(split, 0, rows(5), blank, 'A')
+    const parent = pageLayoutFromComposition(await bindLayoutRows(main, 0, [{ special: 'Soup' }], blank, 'B'))
+    const section = parent.layout.sections[0]!
+    if (section.kind !== 'pattern') throw new Error('Expected a pattern')
+    const independent = section.areaDataKeys!.B!
+    parent.layout.dataFiles = { [section.dataKey]: source, [independent]: specials }
+    const saved = await openPageLayout(savePageLayout(parent))
+    expect(saved.layout.dataFiles).toEqual(parent.layout.dataFiles)
+    const changed = await bindLayoutRows(layoutComposition(saved), 0, { rows: [{ special: 'Fruit' }] }, blank, 'B')
+    const updated = pageLayoutFromComposition(changed, saved)
+    expect(updated.layout.dataFiles).toEqual(parent.layout.dataFiles)
+    expect(updated.datasets[section.dataKey]).toEqual(saved.datasets[section.dataKey])
+    expect(updated.datasets[independent]).toEqual([{ design: 'blank', values: { special: 'Fruit' } }])
+    const frozen = freezeLayout(updated, {}, { images: {}, subreports: {} })
+    expect(frozen.layout).not.toHaveProperty('dataFiles')
+    expect(updated.layout.dataFiles![independent]).toEqual(specials)
+    const snapshot = await openPageLayout(savePageLayout(frozen))
+    expect(snapshot.layout).not.toHaveProperty('dataFiles')
+    expect(snapshot.datasets).toEqual(updated.datasets)
+    expect(snapshot.layout.snapshot!.dataFiles).toEqual(updated.layout.dataFiles)
+    const { snapshot: capture, ...layout } = snapshot.layout
+    const live = await openPageLayout(savePageLayout({ ...snapshot, layout: { ...layout, dataFiles: capture!.dataFiles } }))
+    expect(live.layout.dataFiles).toEqual(updated.layout.dataFiles)
+    expect(live.layout).not.toHaveProperty('snapshot')
+    snapshot.layout.snapshot!.dataFiles = { missing: source }
+    expect(() => savePageLayout(snapshot)).toThrow('Unknown dataset')
+    snapshot.layout.snapshot!.dataFiles = updated.layout.dataFiles
+    snapshot.layout.dataFiles = updated.layout.dataFiles
+    expect(() => savePageLayout(snapshot)).toThrow(/snapshot/)
+  })
+
+  it('validates dataset keys and JSON references before writing an archive', async () => {
+    const project = await book()
+    project.layout.dataFiles = { unknown: source }
+    expect(() => savePageLayout(project)).toThrow('Unknown dataset')
+    for (const value of [null, 1, [], { data1: null }, { data1: { workspace: '', path: 'menu.json' } },
+      { data1: { workspace: 'shared', path: ' ' } }, { data1: { workspace: 'shared', path: 1 } }]) {
+      project.layout.dataFiles = value as typeof project.layout.dataFiles
+      expect(() => savePageLayout(project)).toThrow(/Invalid .*data file/)
+    }
+  })
+
+  it('updates the shared dataset once for all linked placements and keeps the JSON source', async () => {
+    const parent = await book(2)
+    parent.layout.dataFiles = { data1: source }
+    parent.layout.sections.push({ id: 'other', kind: 'pattern', patternId: 'pattern1', dataKey: 'data1', furniture: [] })
+    const changed = await bindLayoutRows(layoutComposition(parent), 1, [{ label: 'new' }], blank)
+    const saved = await openPageLayout(savePageLayout(pageLayoutFromComposition(changed, parent)))
+    expect(saved.layout.dataFiles).toEqual({ data1: source })
+    expect(paginateComposition(layoutComposition(saved).data).map(s => s.items[0]!.record.values.label)).toEqual(['new', 'new'])
   })
 })

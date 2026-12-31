@@ -2,7 +2,7 @@
 type: reference
 title: "FDF and XFA data exchange"
 description: "parseFdf, writeFdf, validatePdfXfa and decodePdfXfaXml."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # FDF and XFA data exchange

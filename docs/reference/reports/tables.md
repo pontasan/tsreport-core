@@ -2,7 +2,7 @@
 type: reference
 title: "Lay out tables and crosstabs directly"
 description: "layoutTable, TableDef, TableLayoutContext, layoutCrosstab and CrosstabDef."
-package_version: "1.2.0"
+package_version: "1.4.0"
 ---
 
 # Lay out tables and crosstabs directly
@@ -183,3 +183,5 @@ interface CrosstabBorderDef {
 * [TextMeasurer](../fonts/metrics.md)
 * [RenderGroup, RenderNode](../render/tree.md)
 * [BorderDef, LineSpacingDef](../template/text.md)
+
+`layoutTable` takes final column widths. Use [flow layout](../../development/composition.md) for automatic column fitting with `minWidth` and `maxWidth`.

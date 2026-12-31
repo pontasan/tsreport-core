@@ -2,12 +2,12 @@
 type: tutorial
 title: "Build an invoice in TypeScript"
 description: "Use createReport, check glyphs and export a two-row invoice with a grand total."
-package_version: "1.3.0"
+package_version: "1.4.0"
 ---
 
 # Build an invoice in TypeScript
 
-Node.js 18+, TypeScript and `@types/node`. Install `npm install --save-exact tsreport-core@1.3.0`. Supply an embeddable font covering the invoice text as `body.ttf`. Save as `invoice.mts` and run `npx tsc invoice.mts --module nodenext --target es2022 --strict && node invoice.mjs`.
+Node.js 18+, TypeScript and `@types/node`. Install `npm install --save-exact tsreport-core@1.4.0`. Supply an embeddable font covering the invoice text as `body.ttf`. Save as `invoice.mts` and run `npx tsc invoice.mts --module nodenext --target es2022 --strict && node invoice.mjs`.
 
 ```ts
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -21,7 +21,7 @@ const fontMap = new Map([['default', new TextMeasurer(font)]])
 const fonts = { default: font }
 const template = {
   page: { size: 'A4', margins: { top: 36, right: 36, bottom: 36, left: 36 } },
-  styles: [{ name: 'body', isDefault: true, fontFamily: 'default', fontSize: 11 }],
+  styles: [{ name: 'body', isDefault: true, fontFamily: 'default', fontSize: 11, padding: { left: 3, right: 3 } }],
   variables: [{ name: 'total', calculation: 'sum', expression: 'field.amount' }],
   bands: {
     title: { height: 32, elements: [
@@ -53,7 +53,7 @@ if (getPdfPageCount(pdf) !== 1) throw new Error('Expected one page')
 writeFileSync('invoice.pdf', pdf)
 ```
 
-Expect one page in `invoice.pdf` with `Invoice`, `A` and `1,200`, `B` and `300`, then `Total` and `1,500`. `createReport` and `renderToPdf` are synchronous. Adapt the expected text to the data. Inspect any [preflight findings](../development/preflight.md) before export.
+Expect one page in `invoice.pdf` with `Invoice`, `A` and `1,200`, `B` and `300`, then `Total` and `1,500`. `createReport` and `renderToPdf` are synchronous. The horizontal padding leaves room for glyphs whose ink extends beyond their advance. Adapt the expected text to the data. Inspect any [preflight findings](../development/preflight.md) before export.
 
 To change the input, see [data binding](../data/binding.md) or [file loading](file.md). To verify the amounts, [inspect the render tree](../verify/checks.md). For screen output, [preview the same document](../output/preview.md).
 

@@ -2,7 +2,7 @@
 type: tutorial
 title: "Enable flow layout"
 description: "Set layoutMode on ReportTemplate and verify the resulting paragraph."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Enable flow layout
@@ -42,3 +42,7 @@ Expected result is a single PDF page. The [output APIs](../output/index.md) stay
 * A child setting alone cannot enable parent flow. The standalone [flowLayout function](../advanced/nodes.md) independently consumes prebuilt blocks.
 * `BandDef.paragraph` or an individual [text paragraph](paragraphs.md) activates paragraph composition. Plain bands can remain fixed. Tables and subreports participate in [live placement](composition.md) automatically under the opt-in.
 * `ReportTemplate.reflow` enables [page references](references.md). [preflight](preflight.md) inspects an existing RenderDocument, including traditional layout, without enabling flow.
+
+## API reference
+
+[createReport](../reference/reports/create.md)

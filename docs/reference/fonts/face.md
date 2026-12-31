@@ -2,7 +2,7 @@
 type: reference
 title: "Font methods and properties"
 description: "Font.load, shaping, variation, glyphs, subsetting and conversion."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # Font methods and properties
@@ -18,6 +18,8 @@ Font has a private constructor. Load an ArrayBuffer with Font.load and select th
 * For device output use `getHintedGlyph`, `rasterizeTrueTypeGlyph` or `getBitmapGlyphRender`.
 * Inspect `variationAxes` before `setVariation`. Use `getPaintTree` for color layers and `getOpenTypeLayoutFeatures` for substitutions and positioning.
 * Use `subsetWithMapping` for remapped glyph IDs and `subsetPreservingTables` to retain original IDs.
+
+For Node Buffer slices use `Font.load(Uint8Array.from(bytes).buffer)` so the face receives only the selected bytes. Inspect `font.embeddingPermissions` for OS/2 `fsType` constraints before creating subsets or PDFs.
 
 ## Runtime exports
 

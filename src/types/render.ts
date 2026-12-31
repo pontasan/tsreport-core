@@ -423,6 +423,8 @@ export interface RenderTransparencyState {
  */
 export interface RenderGroup extends RenderTransparencyState {
   type: 'group'
+  /** The final line layout omitted text that did not fit the available height. */
+  textTruncated?: boolean
   /** X coordinate relative to parent (pt) */
   x: number
   /** Y coordinate relative to parent (pt) */

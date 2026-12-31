@@ -2,7 +2,7 @@
 type: reference
 title: "OpenType features, positioning and axes"
 description: "OpenType features, variation axes, positioning, carets and baselines."
-package_version: "1.1.0"
+package_version: "1.4.0"
 ---
 
 # OpenType features, positioning and axes
